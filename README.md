@@ -1,0 +1,33 @@
+# RepoGuard: Java/Spring Boot PR Review Agent
+
+> Status: WIP — building MVP. Not production-ready.
+
+Java/Spring Boot PR 审查 Agent：AST 切片 + 混合检索 + MCP 工具 + 多 Agent + 自建评测。
+
+## Why
+Spring/MyBatis 项目里，事务失效、N+1、Long 精度、缓存一致性、MQ 幂等等问题，
+通用审查工具往往只给“可能有风险”，缺少可定位证据和项目上下文。
+
+## MVP Scope
+- Java / Spring Boot only
+- 本地 git diff + CLI
+- 12 条规则
+- 50 条评测样本
+- Markdown / JSON 报告
+
+## Architecture
+PR diff → AST 索引 → 混合检索 → 规则预筛 → Planner → Reviewer → Reporter → Report
+
+## Eval
+- 50 cases, 6:2:2 split
+- Metrics: severe recall, F1, false positive, P95 latency, cost/PR
+
+## Roadmap
+- [ ] M0 规则 + 评测集
+- [ ] M1 diff/AST/retrieval
+- [ ] M2 多 Agent + 报告
+- [ ] M3 MVP freeze
+- [ ] V1 GitHub Webhook
+
+## License
+MIT
