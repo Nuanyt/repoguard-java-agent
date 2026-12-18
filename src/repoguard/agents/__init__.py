@@ -1,4 +1,4 @@
-"""T3-1 Agents 基础层：LLM 适配层与 Prompt 模板。
+"""T3-1/T3-2 Agents 基础层：LLM 适配层与 Planner。
 
 注意：``hello_adapter`` 不在包初始化时导入，确保核心模块不会隐式加载 HelloAgents。
 """
@@ -28,6 +28,13 @@ from .llm import (
     create_llm_backend_from_env,
     normalize_messages,
 )
+from .planner import (
+    PlanGroup,
+    Planner,
+    PlannerCandidate,
+    PlannerOutputError,
+    PlannerResult,
+)
 from .prompts import (
     PLANNER_PROMPT_NAME,
     PromptTemplate,
@@ -53,6 +60,11 @@ __all__ = [
     "LLMUsageSummary",
     "OpenAICompatibleBackend",
     "PLANNER_PROMPT_NAME",
+    "PlanGroup",
+    "Planner",
+    "PlannerCandidate",
+    "PlannerOutputError",
+    "PlannerResult",
     "PromptTemplate",
     "RawCompletion",
     "TokenPricing",
