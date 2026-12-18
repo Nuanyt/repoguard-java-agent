@@ -1,0 +1,355 @@
+{
+  "schema_version": "retrieval-eval-0.1",
+  "metadata": {
+    "split": "val",
+    "dataset_hash": "sha256:a35ebe9100a847a0788d6b293d9c46276fcd99ee729e7177ed88c34c30f4ad11",
+    "split_manifest_hash": "sha256:ffd1d5b030b61a8ee3016f4e9e31e5e2d3742ef8f427ba7a1f6df7d07a1207b5",
+    "code_version": "08bccd0+dirty",
+    "generated_at": "2026-12-18T10:22:53Z",
+    "retriever": "BM25Plus (rank-bm25) + metadata path filter",
+    "chunking": {
+      "max_chunk_lines": 35,
+      "overlap": 8
+    },
+    "query_source": "rule_id + tags + rule category + label evidence (candidate evidence proxy)",
+    "corpus": "head-side files reconstructed from each case diff into an isolated mini repo",
+    "k": 5,
+    "elapsed_ms": 395.01
+  },
+  "summary": {
+    "case_count": 10,
+    "positive_case_count": 6,
+    "negative_case_count": 4,
+    "positive_label_count": 8,
+    "variants": {
+      "bm25_global": {
+        "recall@1": 0.875,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 0.9375
+      },
+      "bm25_metadata_path": {
+        "recall@1": 0.875,
+        "recall@3": 1.0,
+        "recall@5": 1.0,
+        "mrr": 0.9375
+      }
+    },
+    "comparison_note": "metadata path filter 将检索限定到候选所在文件；val v0 为合成受控补丁，该记录仅作为 BM25 基线，不构成真实仓库泛化结论。"
+  },
+  "vector_decision": {
+    "enabled": false,
+    "implemented": false,
+    "interface": "repoguard.retrieval.vector.VectorBackend",
+    "decision": "disabled_pending_val_evaluation",
+    "reason": "vector retrieval is intentionally disabled in MVP: BM25 baseline must show a validation gain before adding an embedding backend",
+    "baseline_variant": "bm25_global",
+    "baseline_metrics": {
+      "recall@1": 0.875,
+      "recall@3": 1.0,
+      "recall@5": 1.0,
+      "mrr": 0.9375
+    }
+  },
+  "cases": [
+    {
+      "case_id": "v-pos-01",
+      "kind": "positive",
+      "source": "synthetic",
+      "tags": [
+        "rule:CC-001",
+        "executors-factory"
+      ],
+      "chunk_count": 4,
+      "labels": [
+        {
+          "rule_id": "CC-001",
+          "file_path": "src/main/java/com/repoguard/shop/report/ReportExportService.java",
+          "line_start": 10,
+          "line_end": 10,
+          "query": "CC-001 concurrency executors-factory Executors.newFixedThreadPool 使用无界 LinkedBlockingQueue 队列",
+          "bm25_global_rank": 1,
+          "bm25_metadata_path_rank": 1,
+          "top_global_refs": [
+            "src/main/java/com/repoguard/shop/report/ReportExportService.java:7-11",
+            "src/main/java/com/repoguard/shop/report/ReportExportService.java:12-14",
+            "src/main/java/com/repoguard/shop/report/ReportExportService.java:16-18",
+            "src/main/java/com/repoguard/shop/report/ReportExportService.java:19-19"
+          ],
+          "top_metadata_path_refs": [
+            "src/main/java/com/repoguard/shop/report/ReportExportService.java:7-11",
+            "src/main/java/com/repoguard/shop/report/ReportExportService.java:12-14",
+            "src/main/java/com/repoguard/shop/report/ReportExportService.java:16-18",
+            "src/main/java/com/repoguard/shop/report/ReportExportService.java:19-19"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "v-pos-02",
+      "kind": "positive",
+      "source": "synthetic",
+      "tags": [
+        "rule:CC-001",
+        "unbounded-pool"
+      ],
+      "chunk_count": 3,
+      "labels": [
+        {
+          "rule_id": "CC-001",
+          "file_path": "src/main/java/com/repoguard/shop/config/ImportExecutorConfig.java",
+          "line_start": 15,
+          "line_end": 20,
+          "query": "CC-001 concurrency unbounded-pool ThreadPoolExecutor 使用 Integer.MAX_VALUE 最大线程和无界 LinkedBlockingQueue，且未显式配置拒绝策略",
+          "bm25_global_rank": 1,
+          "bm25_metadata_path_rank": 1,
+          "top_global_refs": [
+            "src/main/java/com/repoguard/shop/config/ImportExecutorConfig.java:13-21",
+            "src/main/java/com/repoguard/shop/config/ImportExecutorConfig.java:10-12",
+            "src/main/java/com/repoguard/shop/config/ImportExecutorConfig.java:22-22"
+          ],
+          "top_metadata_path_refs": [
+            "src/main/java/com/repoguard/shop/config/ImportExecutorConfig.java:13-21",
+            "src/main/java/com/repoguard/shop/config/ImportExecutorConfig.java:10-12",
+            "src/main/java/com/repoguard/shop/config/ImportExecutorConfig.java:22-22"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "v-pos-03",
+      "kind": "positive",
+      "source": "synthetic",
+      "tags": [
+        "rule:CC-002",
+        "check-then-act"
+      ],
+      "chunk_count": 5,
+      "labels": [
+        {
+          "rule_id": "CC-002",
+          "file_path": "src/main/java/com/repoguard/shop/stock/StockDeductService.java",
+          "line_start": 20,
+          "line_end": 22,
+          "query": "CC-002 concurrency check-then-act 先查库存再 if 判断后更新，缺少原子条件更新/锁/版本号，存在超卖竞态",
+          "bm25_global_rank": 1,
+          "bm25_metadata_path_rank": 1,
+          "top_global_refs": [
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:18-24",
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:26-32",
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:7-12",
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:13-16",
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:33-33"
+          ],
+          "top_metadata_path_refs": [
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:18-24",
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:26-32",
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:7-12",
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:13-16",
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:33-33"
+          ]
+        },
+        {
+          "rule_id": "CC-002",
+          "file_path": "src/main/java/com/repoguard/shop/stock/StockDeductService.java",
+          "line_start": 28,
+          "line_end": 30,
+          "query": "CC-002 concurrency check-then-act 先查余额再 if 判断后扣减，缺少原子条件更新/锁/版本号，存在超扣竞态",
+          "bm25_global_rank": 2,
+          "bm25_metadata_path_rank": 2,
+          "top_global_refs": [
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:18-24",
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:26-32",
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:7-12",
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:13-16",
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:33-33"
+          ],
+          "top_metadata_path_refs": [
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:18-24",
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:26-32",
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:7-12",
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:13-16",
+            "src/main/java/com/repoguard/shop/stock/StockDeductService.java:33-33"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "v-pos-04",
+      "kind": "positive",
+      "source": "synthetic",
+      "tags": [
+        "rule:MQ-001",
+        "rocketmq-listener"
+      ],
+      "chunk_count": 4,
+      "labels": [
+        {
+          "rule_id": "MQ-001",
+          "file_path": "src/main/java/com/repoguard/shop/mq/CouponConsumer.java",
+          "line_start": 17,
+          "line_end": 17,
+          "query": "MQ-001 messaging rocketmq-listener RocketMQ 消费入口直接插入发券记录，缺少幂等键/去重约束",
+          "bm25_global_rank": 1,
+          "bm25_metadata_path_rank": 1,
+          "top_global_refs": [
+            "src/main/java/com/repoguard/shop/mq/CouponConsumer.java:15-18",
+            "src/main/java/com/repoguard/shop/mq/CouponConsumer.java:6-10",
+            "src/main/java/com/repoguard/shop/mq/CouponConsumer.java:11-13",
+            "src/main/java/com/repoguard/shop/mq/CouponConsumer.java:19-19"
+          ],
+          "top_metadata_path_refs": [
+            "src/main/java/com/repoguard/shop/mq/CouponConsumer.java:15-18",
+            "src/main/java/com/repoguard/shop/mq/CouponConsumer.java:6-10",
+            "src/main/java/com/repoguard/shop/mq/CouponConsumer.java:11-13",
+            "src/main/java/com/repoguard/shop/mq/CouponConsumer.java:19-19"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "v-pos-05",
+      "kind": "positive",
+      "source": "synthetic",
+      "tags": [
+        "rule:SE-001",
+        "long-id-json"
+      ],
+      "chunk_count": 12,
+      "labels": [
+        {
+          "rule_id": "SE-001",
+          "file_path": "src/main/java/com/repoguard/shop/order/vo/OrderVO.java",
+          "line_start": 5,
+          "line_end": 5,
+          "query": "SE-001 serialization long-id-json Controller 返回的 OrderVO.orderId 为 Long 且未转字符串，JS 可能丢精度",
+          "bm25_global_rank": 1,
+          "bm25_metadata_path_rank": 1,
+          "top_global_refs": [
+            "src/main/java/com/repoguard/shop/order/vo/OrderVO.java:3-8",
+            "src/main/java/com/repoguard/shop/order/vo/OrderVO.java:13-15",
+            "src/main/java/com/repoguard/shop/order/web/OrderController.java:18-21",
+            "src/main/java/com/repoguard/shop/order/vo/OrderVO.java:9-11",
+            "src/main/java/com/repoguard/shop/order/web/OrderController.java:14-16"
+          ],
+          "top_metadata_path_refs": [
+            "src/main/java/com/repoguard/shop/order/vo/OrderVO.java:3-8",
+            "src/main/java/com/repoguard/shop/order/vo/OrderVO.java:13-15",
+            "src/main/java/com/repoguard/shop/order/vo/OrderVO.java:9-11",
+            "src/main/java/com/repoguard/shop/order/vo/OrderVO.java:17-19",
+            "src/main/java/com/repoguard/shop/order/vo/OrderVO.java:21-23"
+          ]
+        },
+        {
+          "rule_id": "SE-001",
+          "file_path": "src/main/java/com/repoguard/shop/order/vo/OrderVO.java",
+          "line_start": 6,
+          "line_end": 6,
+          "query": "SE-001 serialization long-id-json Controller 返回的 OrderVO.userId 为 Long 且未转字符串，JS 可能丢精度",
+          "bm25_global_rank": 1,
+          "bm25_metadata_path_rank": 1,
+          "top_global_refs": [
+            "src/main/java/com/repoguard/shop/order/vo/OrderVO.java:3-8",
+            "src/main/java/com/repoguard/shop/order/vo/OrderVO.java:21-23",
+            "src/main/java/com/repoguard/shop/order/vo/OrderVO.java:17-19",
+            "src/main/java/com/repoguard/shop/order/web/OrderController.java:18-21",
+            "src/main/java/com/repoguard/shop/order/vo/OrderVO.java:13-15"
+          ],
+          "top_metadata_path_refs": [
+            "src/main/java/com/repoguard/shop/order/vo/OrderVO.java:3-8",
+            "src/main/java/com/repoguard/shop/order/vo/OrderVO.java:21-23",
+            "src/main/java/com/repoguard/shop/order/vo/OrderVO.java:17-19",
+            "src/main/java/com/repoguard/shop/order/vo/OrderVO.java:13-15",
+            "src/main/java/com/repoguard/shop/order/vo/OrderVO.java:9-11"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "v-pos-06",
+      "kind": "positive",
+      "source": "synthetic",
+      "tags": [
+        "rule:CA-001",
+        "cache-penetration"
+      ],
+      "chunk_count": 4,
+      "labels": [
+        {
+          "rule_id": "CA-001",
+          "file_path": "src/main/java/com/repoguard/shop/product/ProductQueryService.java",
+          "line_start": 37,
+          "line_end": 39,
+          "query": "CA-001 cache cache-penetration 已用锁防止击穿，但空结果未缓存 null/哨兵值且无布隆过滤器，仍存在缓存穿透",
+          "bm25_global_rank": 1,
+          "bm25_metadata_path_rank": 1,
+          "top_global_refs": [
+            "src/main/java/com/repoguard/shop/product/ProductQueryService.java:24-45",
+            "src/main/java/com/repoguard/shop/product/ProductQueryService.java:9-15",
+            "src/main/java/com/repoguard/shop/product/ProductQueryService.java:16-22",
+            "src/main/java/com/repoguard/shop/product/ProductQueryService.java:46-46"
+          ],
+          "top_metadata_path_refs": [
+            "src/main/java/com/repoguard/shop/product/ProductQueryService.java:24-45",
+            "src/main/java/com/repoguard/shop/product/ProductQueryService.java:9-15",
+            "src/main/java/com/repoguard/shop/product/ProductQueryService.java:16-22",
+            "src/main/java/com/repoguard/shop/product/ProductQueryService.java:46-46"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "v-neg-01",
+      "kind": "negative",
+      "source": "hard-negative",
+      "tags": [
+        "hard-negative",
+        "rule:TX-001",
+        "cross-bean"
+      ],
+      "chunk_count": 8,
+      "labels": []
+    },
+    {
+      "case_id": "v-neg-02",
+      "kind": "negative",
+      "source": "hard-negative",
+      "tags": [
+        "hard-negative",
+        "rule:TX-002",
+        "swallowed-checked"
+      ],
+      "chunk_count": 4,
+      "labels": []
+    },
+    {
+      "case_id": "v-neg-03",
+      "kind": "negative",
+      "source": "hard-negative",
+      "tags": [
+        "hard-negative",
+        "rule:MB-001",
+        "local-map-loop"
+      ],
+      "chunk_count": 3,
+      "labels": []
+    },
+    {
+      "case_id": "v-neg-04",
+      "kind": "negative",
+      "source": "hard-negative",
+      "tags": [
+        "hard-negative",
+        "rule:MB-002",
+        "whitelist-parameter"
+      ],
+      "chunk_count": 7,
+      "labels": []
+    }
+  ],
+  "limitations": [
+    "v0 val 为合成受控 diff；语料仅由 diff head 重构，没有完整真实仓库上下文。",
+    "BM25 查询使用 label evidence 作为候选证据代理；Phase 3 将使用规则候选真实 evidence 复测。",
+    "向量检索未启用：尚未接入 embedding 后端，也没有证据表明相对 BM25 有检索或最终 F1 增益。"
+  ]
+}

@@ -2,7 +2,7 @@
 
 本目录用于存放评测数据集与报告；口径唯一来源是 [`docs/eval-rubric.md`](../docs/eval-rubric.md) v0.1。
 
-## 当前进度（Phase 1 T1-2 ~ T1-5）
+## 当前进度（Phase 1 T1-2 ~ T1-5，Phase 2 T2-3）
 
 已实现评测底座（T1-2）：
 
@@ -55,6 +55,20 @@
 - **结论边界**：以上 100% 结果来自 v0 的 50 条受控合成补丁（规则与样本均按 `docs/rules.md` v0.1 构造，分布高度匹配），只用于验证规则引擎、评测 harness 与匹配口径可跑通，**不能代表真实 PR 泛化能力，不可作为简历/对外声称的最终效果**；真实效果需要后续真实 PR 样本与 Agent/Reviewer 消融验证。
 - 报告落盘：`eval/reports/rules-v0-dev.{json,md}`、`eval/reports/rules-v0-val.{json,md}`、`eval/reports/rules-v0-test.{json,md}`。
 
+### BM25 检索对照记录（T2-3，val）
+
+T2-3 在 val split（10 cases：6 正 / 4 负，8 个正样本标签）上建立 BM25 检索基线；**未使用 test split 调参**。语料由每个 case diff 的 head 侧重构为隔离的小型仓库，按 35 行 / overlap 8 切块（方法、类型、XML statement、XML 片段、脱敏配置），查询词为 `rule_id + tags + rule category + label evidence`（候选 evidence 代理）。
+
+| 变体 | Recall@1 | Recall@3 | Recall@5 | MRR |
+|---|---:|---:|---:|---:|
+| `bm25_global` | 0.8750 | 1.0000 | 1.0000 | 0.9375 |
+| `bm25_metadata_path`（限定到候选所在文件） | 0.8750 | 1.0000 | 1.0000 | 0.9375 |
+
+- 向量检索保持关闭：`vector_retrieval_status()` 返回 `enabled=false, implemented=false, decision="disabled_pending_val_evaluation"`，接口 `VectorBackend` 保留在 `src/repoguard/retrieval/vector.py`；在 BM25 基线证明有增益前不引入 embedding 后端。
+- 配置切块只使用脱敏后的 `ConfigEntry`（例如 `[REDACTED]`），检索语料不包含配置原文中的凭据值。
+- **结论边界**：val v0 为合成受控补丁，语料仅含 diff head 重建文件，查询使用 label evidence 代理；该记录只验证检索/打包链路与 BM25 基线，不代表完整真实仓库或 Phase 3 真实候选 evidence 的泛化效果。
+- 报告落盘：`eval/reports/retrieval-bm25-val.{json,md}`。
+
 ## 基准集 v0 复现与校验
 
 所有命令在仓库根目录、`.venv` 下执行（Git Bash 可加 `PYTHONUTF8=1`）：
@@ -96,6 +110,13 @@ PYTHONUTF8=1 .venv/Scripts/python.exe -m repoguard eval \
   --dataset eval/cases.jsonl --split val --mode rules \
   --output eval/reports/rules-v0-val.json \
   --markdown-output eval/reports/rules-v0-val.md
+
+# 5) 生成 BM25 检索 val 对照记录（T2-3；不触碰 test）
+PYTHONUTF8=1 .venv/Scripts/python.exe -m repoguard.retrieval.benchmark \
+  --dataset eval/cases.jsonl --split val --k 5 \
+  --code-version "<commit-or-dirty>" \
+  --output eval/reports/retrieval-bm25-val.json \
+  --markdown-output eval/reports/retrieval-bm25-val.md
 ```
 
 ### 基准集数据约定与冻结
