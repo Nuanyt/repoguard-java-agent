@@ -178,6 +178,36 @@ def index_command(
     )
 
 
+@app.command("mcp")
+def mcp_command(
+    repo_root: Path = typer.Option(
+        Path("."),
+        "--repo-root",
+        help="待索引并限制访问的仓库根目录（默认当前目录）。",
+    ),
+    cache_dir: Optional[Path] = typer.Option(
+        None,
+        "--cache-dir",
+        help="索引缓存目录（默认 <repo>/.repoguard/index）。",
+    ),
+    audit_log: Optional[Path] = typer.Option(
+        None,
+        "--audit-log",
+        help="可选 JSONL 审计日志路径（不记录源码内容或凭据）。",
+    ),
+) -> None:
+    """以 stdio 启动只读 MCP 工具服务（5 个工具）。"""
+    if not repo_root.is_dir():
+        _fail(f"仓库目录不存在: {repo_root}", 2)
+    from .tools.mcp_server import run_mcp_server_stdio
+    from .tools.repo_tools import ToolInitError
+
+    try:
+        run_mcp_server_stdio(repo_root, cache_dir=cache_dir, audit_log=audit_log)
+    except ToolInitError as exc:
+        _fail(str(exc), 1)
+
+
 def main() -> None:
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
