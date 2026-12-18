@@ -1,0 +1,98 @@
+{
+  "path": "OrderMapper.java",
+  "package": "com.repoguard.fixture.mapper",
+  "imports": [
+    "java.sql.SQLException",
+    "java.util.List",
+    "org.apache.ibatis.annotations.Mapper",
+    "org.apache.ibatis.annotations.Select"
+  ],
+  "types": [
+    {
+      "name": "OrderMapper",
+      "kind": "interface",
+      "annotations": [
+        {
+          "name": "Mapper",
+          "arguments": "",
+          "text": "@Mapper",
+          "line_start": 8,
+          "line_end": 8
+        }
+      ],
+      "modifiers": [
+        "public"
+      ],
+      "superclass": "",
+      "interfaces": [],
+      "line_start": 8,
+      "line_end": 14,
+      "owner": ""
+    }
+  ],
+  "fields": [],
+  "methods": [
+    {
+      "name": "selectByKeyword",
+      "return_type": "List<Order>",
+      "parameters": [
+        {
+          "name": "keyword",
+          "type_name": "String",
+          "text": "String keyword",
+          "line": 11
+        }
+      ],
+      "annotations": [
+        {
+          "name": "Select",
+          "arguments": "\"SELECT * FROM orders WHERE status = 1 ORDER BY ${orderBy}\"",
+          "text": "@Select(\"SELECT * FROM orders WHERE status = 1 ORDER BY ${orderBy}\")",
+          "line_start": 10,
+          "line_end": 10
+        }
+      ],
+      "modifiers": [],
+      "throws": [
+        "SQLException"
+      ],
+      "owner": "OrderMapper",
+      "line_start": 10,
+      "line_end": 11,
+      "name_line": 11,
+      "body_start": 11,
+      "body_end": 11,
+      "is_constructor": false
+    },
+    {
+      "name": "insert",
+      "return_type": "int",
+      "parameters": [
+        {
+          "name": "order",
+          "type_name": "Order",
+          "text": "Order order",
+          "line": 13
+        }
+      ],
+      "annotations": [],
+      "modifiers": [],
+      "throws": [],
+      "owner": "OrderMapper",
+      "line_start": 13,
+      "line_end": 13,
+      "name_line": 13,
+      "body_start": 13,
+      "body_end": 13,
+      "is_constructor": false
+    }
+  ],
+  "calls": [],
+  "creations": [],
+  "loops": [],
+  "tries": [],
+  "catches": [],
+  "throws": [],
+  "errors": [],
+  "has_error": false
+}

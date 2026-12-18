@@ -1,0 +1,372 @@
+{
+  "path": "OrderService.java",
+  "package": "com.repoguard.fixture.service",
+  "imports": [
+    "java.io.IOException",
+    "java.util.HashMap",
+    "java.util.List",
+    "java.util.Map",
+    "org.springframework.beans.factory.annotation.Autowired",
+    "org.springframework.stereotype.Service",
+    "org.springframework.transaction.annotation.Propagation",
+    "org.springframework.transaction.annotation.Transactional"
+  ],
+  "types": [
+    {
+      "name": "OrderService",
+      "kind": "class",
+      "annotations": [
+        {
+          "name": "Service",
+          "arguments": "",
+          "text": "@Service",
+          "line_start": 12,
+          "line_end": 12
+        }
+      ],
+      "modifiers": [
+        "public"
+      ],
+      "superclass": "",
+      "interfaces": [],
+      "line_start": 12,
+      "line_end": 48,
+      "owner": ""
+    }
+  ],
+  "fields": [
+    {
+      "name": "orderMapper",
+      "type_name": "OrderMapper",
+      "annotations": [
+        {
+          "name": "Autowired",
+          "arguments": "",
+          "text": "@Autowired",
+          "line_start": 14,
+          "line_end": 14
+        }
+      ],
+      "modifiers": [
+        "private"
+      ],
+      "owner": "OrderService",
+      "line_start": 14,
+      "line_end": 15,
+      "name_line": 15,
+      "initializer": ""
+    },
+    {
+      "name": "cache",
+      "type_name": "Map<String, Order>",
+      "annotations": [],
+      "modifiers": [
+        "private",
+        "final"
+      ],
+      "owner": "OrderService",
+      "line_start": 17,
+      "line_end": 17,
+      "name_line": 17,
+      "initializer": "new HashMap<>()"
+    }
+  ],
+  "methods": [
+    {
+      "name": "submit",
+      "return_type": "String",
+      "parameters": [
+        {
+          "name": "request",
+          "type_name": "OrderRequest",
+          "text": "OrderRequest request",
+          "line": 20
+        }
+      ],
+      "annotations": [
+        {
+          "name": "Transactional",
+          "arguments": "",
+          "text": "@Transactional",
+          "line_start": 19,
+          "line_end": 19
+        }
+      ],
+      "modifiers": [
+        "public"
+      ],
+      "throws": [],
+      "owner": "OrderService",
+      "line_start": 19,
+      "line_end": 23,
+      "name_line": 20,
+      "body_start": 20,
+      "body_end": 23,
+      "is_constructor": false
+    },
+    {
+      "name": "createOrder",
+      "return_type": "void",
+      "parameters": [
+        {
+          "name": "request",
+          "type_name": "OrderRequest",
+          "text": "OrderRequest request",
+          "line": 26
+        }
+      ],
+      "annotations": [
+        {
+          "name": "Transactional",
+          "arguments": "propagation = Propagation.REQUIRES_NEW",
+          "text": "@Transactional(propagation = Propagation.REQUIRES_NEW)",
+          "line_start": 25,
+          "line_end": 25
+        }
+      ],
+      "modifiers": [
+        "public"
+      ],
+      "throws": [],
+      "owner": "OrderService",
+      "line_start": 25,
+      "line_end": 34,
+      "name_line": 26,
+      "body_start": 26,
+      "body_end": 34,
+      "is_constructor": false
+    },
+    {
+      "name": "search",
+      "return_type": "List<Order>",
+      "parameters": [
+        {
+          "name": "keyword",
+          "type_name": "String",
+          "text": "String keyword",
+          "line": 37
+        }
+      ],
+      "annotations": [
+        {
+          "name": "Transactional",
+          "arguments": "",
+          "text": "@Transactional",
+          "line_start": 36,
+          "line_end": 36
+        }
+      ],
+      "modifiers": [
+        "public"
+      ],
+      "throws": [
+        "IOException"
+      ],
+      "owner": "OrderService",
+      "line_start": 36,
+      "line_end": 41,
+      "name_line": 37,
+      "body_start": 37,
+      "body_end": 41,
+      "is_constructor": false
+    },
+    {
+      "name": "refresh",
+      "return_type": "void",
+      "parameters": [],
+      "annotations": [],
+      "modifiers": [
+        "private"
+      ],
+      "throws": [],
+      "owner": "OrderService",
+      "line_start": 43,
+      "line_end": 47,
+      "name_line": 43,
+      "body_start": 43,
+      "body_end": 47,
+      "is_constructor": false
+    }
+  ],
+  "calls": [
+    {
+      "name": "createOrder",
+      "receiver": "",
+      "arguments": "request",
+      "owner_type": "OrderService",
+      "owner_method": "submit",
+      "line_start": 21,
+      "line_end": 21,
+      "text": "createOrder(request)"
+    },
+    {
+      "name": "insert",
+      "receiver": "orderMapper",
+      "arguments": "request",
+      "owner_type": "OrderService",
+      "owner_method": "createOrder",
+      "line_start": 28,
+      "line_end": 28,
+      "text": "orderMapper.insert(request)"
+    },
+    {
+      "name": "remove",
+      "receiver": "cache",
+      "arguments": "request.getId()",
+      "owner_type": "OrderService",
+      "owner_method": "createOrder",
+      "line_start": 32,
+      "line_end": 32,
+      "text": "cache.remove(request.getId())"
+    },
+    {
+      "name": "getId",
+      "receiver": "request",
+      "arguments": "",
+      "owner_type": "OrderService",
+      "owner_method": "createOrder",
+      "line_start": 32,
+      "line_end": 32,
+      "text": "request.getId()"
+    },
+    {
+      "name": "selectByKeyword",
+      "receiver": "orderMapper",
+      "arguments": "keyword",
+      "owner_type": "OrderService",
+      "owner_method": "search",
+      "line_start": 38,
+      "line_end": 38,
+      "text": "orderMapper.selectByKeyword(keyword)"
+    },
+    {
+      "name": "forEach",
+      "receiver": "orders",
+      "arguments": "order -> cache.put(order.getId(), order)",
+      "owner_type": "OrderService",
+      "owner_method": "search",
+      "line_start": 39,
+      "line_end": 39,
+      "text": "orders.forEach(order -> cache.put(order.getId(), order))"
+    },
+    {
+      "name": "put",
+      "receiver": "cache",
+      "arguments": "order.getId(), order",
+      "owner_type": "OrderService",
+      "owner_method": "search",
+      "line_start": 39,
+      "line_end": 39,
+      "text": "cache.put(order.getId(), order)"
+    },
+    {
+      "name": "getId",
+      "receiver": "order",
+      "arguments": "",
+      "owner_type": "OrderService",
+      "owner_method": "search",
+      "line_start": 39,
+      "line_end": 39,
+      "text": "order.getId()"
+    },
+    {
+      "name": "selectAll",
+      "receiver": "orderMapper",
+      "arguments": "",
+      "owner_type": "OrderService",
+      "owner_method": "refresh",
+      "line_start": 44,
+      "line_end": 44,
+      "text": "orderMapper.selectAll()"
+    },
+    {
+      "name": "put",
+      "receiver": "cache",
+      "arguments": "order.getId(), order",
+      "owner_type": "OrderService",
+      "owner_method": "refresh",
+      "line_start": 45,
+      "line_end": 45,
+      "text": "cache.put(order.getId(), order)"
+    },
+    {
+      "name": "getId",
+      "receiver": "order",
+      "arguments": "",
+      "owner_type": "OrderService",
+      "owner_method": "refresh",
+      "line_start": 45,
+      "line_end": 45,
+      "text": "order.getId()"
+    }
+  ],
+  "creations": [
+    {
+      "type_name": "HashMap<>",
+      "arguments": "",
+      "owner_type": "OrderService",
+      "owner_method": "",
+      "line_start": 17,
+      "line_end": 17,
+      "text": "new HashMap<>()"
+    },
+    {
+      "type_name": "IllegalStateException",
+      "arguments": "\"insert failed\", ex",
+      "owner_type": "OrderService",
+      "owner_method": "createOrder",
+      "line_start": 30,
+      "line_end": 30,
+      "text": "new IllegalStateException(\"insert failed\", ex)"
+    }
+  ],
+  "loops": [
+    {
+      "kind": "enhanced_for",
+      "header": "for (Order order : orderMapper.selectAll()) {",
+      "owner_type": "OrderService",
+      "owner_method": "refresh",
+      "line_start": 44,
+      "line_end": 46
+    }
+  ],
+  "tries": [
+    {
+      "line_start": 27,
+      "line_end": 33,
+      "try_body_start": 27,
+      "try_body_end": 29,
+      "has_finally": true,
+      "finally_line_start": 31,
+      "finally_line_end": 33,
+      "finally_text": "finally {\n            cache.remove(request.getId());\n        }",
+      "owner_type": "OrderService",
+      "owner_method": "createOrder"
+    }
+  ],
+  "catches": [
+    {
+      "exception_types": [
+        "RuntimeException"
+      ],
+      "variable": "ex",
+      "body": "{\n            throw new IllegalStateException(\"insert failed\", ex);\n        }",
+      "owner_type": "OrderService",
+      "owner_method": "createOrder",
+      "line_start": 29,
+      "line_end": 31
+    }
+  ],
+  "throws": [
+    {
+      "expression": "new IllegalStateException(\"insert failed\", ex)",
+      "exception_type": "IllegalStateException",
+      "owner_type": "OrderService",
+      "owner_method": "createOrder",
+      "line_start": 30,
+      "line_end": 30
+    }
+  ],
+  "errors": [],
+  "has_error": false
+}

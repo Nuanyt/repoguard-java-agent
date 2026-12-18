@@ -1,0 +1,172 @@
+{
+  "path": "OrderController.java",
+  "package": "com.repoguard.fixture.controller",
+  "imports": [
+    "java.util.List",
+    "org.springframework.beans.factory.annotation.Autowired",
+    "org.springframework.web.bind.annotation.PostMapping",
+    "org.springframework.web.bind.annotation.GetMapping",
+    "org.springframework.web.bind.annotation.RestController"
+  ],
+  "types": [
+    {
+      "name": "OrderController",
+      "kind": "class",
+      "annotations": [
+        {
+          "name": "RestController",
+          "arguments": "",
+          "text": "@RestController",
+          "line_start": 9,
+          "line_end": 9
+        }
+      ],
+      "modifiers": [
+        "public"
+      ],
+      "superclass": "",
+      "interfaces": [],
+      "line_start": 9,
+      "line_end": 25,
+      "owner": ""
+    }
+  ],
+  "fields": [
+    {
+      "name": "orderService",
+      "type_name": "OrderService",
+      "annotations": [
+        {
+          "name": "Autowired",
+          "arguments": "",
+          "text": "@Autowired",
+          "line_start": 11,
+          "line_end": 11
+        }
+      ],
+      "modifiers": [
+        "private"
+      ],
+      "owner": "OrderController",
+      "line_start": 11,
+      "line_end": 12,
+      "name_line": 12,
+      "initializer": ""
+    }
+  ],
+  "methods": [
+    {
+      "name": "listOrders",
+      "return_type": "List<Order>",
+      "parameters": [
+        {
+          "name": "keyword",
+          "type_name": "String",
+          "text": "String keyword",
+          "line": 15
+        }
+      ],
+      "annotations": [
+        {
+          "name": "GetMapping",
+          "arguments": "\"/orders\"",
+          "text": "@GetMapping(\"/orders\")",
+          "line_start": 14,
+          "line_end": 14
+        }
+      ],
+      "modifiers": [
+        "public"
+      ],
+      "throws": [],
+      "owner": "OrderController",
+      "line_start": 14,
+      "line_end": 17,
+      "name_line": 15,
+      "body_start": 15,
+      "body_end": 17,
+      "is_constructor": false
+    },
+    {
+      "name": "create",
+      "return_type": "String",
+      "parameters": [
+        {
+          "name": "userId",
+          "type_name": "Long",
+          "text": "Long userId",
+          "line": 20
+        }
+      ],
+      "annotations": [
+        {
+          "name": "PostMapping",
+          "arguments": "\"/orders\"",
+          "text": "@PostMapping(\"/orders\")",
+          "line_start": 19,
+          "line_end": 19
+        }
+      ],
+      "modifiers": [
+        "public"
+      ],
+      "throws": [],
+      "owner": "OrderController",
+      "line_start": 19,
+      "line_end": 24,
+      "name_line": 20,
+      "body_start": 20,
+      "body_end": 24,
+      "is_constructor": false
+    }
+  ],
+  "calls": [
+    {
+      "name": "search",
+      "receiver": "orderService",
+      "arguments": "keyword",
+      "owner_type": "OrderController",
+      "owner_method": "listOrders",
+      "line_start": 16,
+      "line_end": 16,
+      "text": "orderService.search(keyword)"
+    },
+    {
+      "name": "setUserId",
+      "receiver": "request",
+      "arguments": "userId",
+      "owner_type": "OrderController",
+      "owner_method": "create",
+      "line_start": 22,
+      "line_end": 22,
+      "text": "request.setUserId(userId)"
+    },
+    {
+      "name": "submit",
+      "receiver": "orderService",
+      "arguments": "request",
+      "owner_type": "OrderController",
+      "owner_method": "create",
+      "line_start": 23,
+      "line_end": 23,
+      "text": "orderService.submit(request)"
+    }
+  ],
+  "creations": [
+    {
+      "type_name": "OrderService.OrderRequest",
+      "arguments": "",
+      "owner_type": "OrderController",
+      "owner_method": "create",
+      "line_start": 21,
+      "line_end": 21,
+      "text": "new OrderService.OrderRequest()"
+    }
+  ],
+  "loops": [],
+  "tries": [],
+  "catches": [],
+  "throws": [],
+  "errors": [],
+  "has_error": false
+}
