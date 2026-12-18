@@ -1,0 +1,9 @@
+diff --git a/src/main/java/com/example/LockService.java b/src/main/java/com/example/LockService.java
+index 5555555..6666666 100644
+--- a/src/main/java/com/example/LockService.java
++++ b/src/main/java/com/example/LockService.java
+@@ -28,1 +30,4 @@ public class LockService {
++        RLock lock = redissonClient.getLock("stock:" + skuId);
++        boolean locked = lock.tryLock(3, 10, TimeUnit.SECONDS);
++        if (!locked) { throw new BizException("busy"); }
+         }

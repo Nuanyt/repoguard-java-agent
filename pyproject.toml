@@ -54,6 +54,9 @@ dev = [
   "rfc3339-validator==0.1.4",
 ]
 
+[project.scripts]
+repoguard = "repoguard.cli:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

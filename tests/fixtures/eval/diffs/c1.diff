@@ -1,0 +1,22 @@
+diff --git a/src/main/java/com/example/OrderServiceImpl.java b/src/main/java/com/example/OrderServiceImpl.java
+index 1111111..2222222 100644
+--- a/src/main/java/com/example/OrderServiceImpl.java
++++ b/src/main/java/com/example/OrderServiceImpl.java
+@@ -117,6 +117,13 @@ public class OrderServiceImpl {
+     @Transactional
+     public void createOrder(OrderDTO dto) {
+         Order order = new Order();
++        order.setUserId(dto.getUserId());
++        order.setItems(dto.getItems());
++        order.setStatus(OrderStatus.CREATED);
++        orderMapper.insert(order);
++        inventoryMapper.deduct(dto.getItems());
++        couponMapper.markUsed(dto.getCouponId());
++        messageSender.send(new OrderCreatedEvent(order.getId()));
+         log.info("order created: {}", order.getId());
+         return order.getId();
+     }
+@@ -138,2 +139,3 @@ public class OrderServiceImpl {
+         Order order = orderMapper.selectById(orderId);
++        orderMapper.selectById(orderId);
+         return order;

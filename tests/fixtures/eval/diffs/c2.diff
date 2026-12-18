@@ -1,0 +1,14 @@
+diff --git a/src/main/java/com/example/CartService.java b/src/main/java/com/example/CartService.java
+index 3333333..4444444 100644
+--- a/src/main/java/com/example/CartService.java
++++ b/src/main/java/com/example/CartService.java
+@@ -54,1 +55,9 @@ public class CartService {
++        Cart cart = cartMapper.selectById(userId);
++        if (cart == null) {
++            cart = new Cart();
++            cart.setUserId(userId);
++        }
++        cart.setUpdatedAt(LocalDateTime.now());
++        cartMapper.updateById(cart);
++        cache.put("cart:" + userId, cart);
+         return cart;
