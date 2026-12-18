@@ -1,0 +1,21 @@
+diff --git a/src/main/resources/mapper/OrderSearchMapper.xml b/src/main/resources/mapper/OrderSearchMapper.xml
+new file mode 100644
+index 0000000..51987e3
+--- /dev/null
++++ b/src/main/resources/mapper/OrderSearchMapper.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" encoding="UTF-8" ?>
++<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
++<mapper namespace="com.repoguard.shop.order.OrderSearchMapper">
++    <select id="searchByName" resultType="com.repoguard.shop.order.Order">
++        SELECT id, name, amount
++        FROM orders
++        WHERE name LIKE '%${keyword}%'
++    </select>
++
++    <select id="listSorted" resultType="com.repoguard.shop.order.Order">
++        SELECT id, name, amount
++        FROM orders
++        ORDER BY ${sortColumn}
++    </select>
++</mapper>

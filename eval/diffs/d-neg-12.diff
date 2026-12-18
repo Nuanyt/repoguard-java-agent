@@ -1,0 +1,19 @@
+diff --git a/src/main/java/com/repoguard/shop/product/PriceCommentService.java b/src/main/java/com/repoguard/shop/product/PriceCommentService.java
+new file mode 100644
+index 0000000..709238a
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/product/PriceCommentService.java
+@@ -0,0 +1,13 @@
++package com.repoguard.shop.product;
++
++import java.math.BigDecimal;
++import org.springframework.stereotype.Service;
++
++@Service
++public class PriceCommentService {
++
++    // Documented behavior: trailing zeros are not significant for price comparisons.
++    public BigDecimal normalize(BigDecimal price) {
++        return price.stripTrailingZeros();
++    }
++}

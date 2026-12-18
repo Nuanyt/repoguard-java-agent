@@ -1,0 +1,21 @@
+diff --git a/src/main/java/com/repoguard/shop/order/OrderLocalLoopService.java b/src/main/java/com/repoguard/shop/order/OrderLocalLoopService.java
+new file mode 100644
+index 0000000..ba1c61f
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/order/OrderLocalLoopService.java
+@@ -0,0 +1,15 @@
++package com.repoguard.shop.order;
++
++import java.util.List;
++import java.util.Map;
++import org.springframework.stereotype.Service;
++
++@Service
++public class OrderLocalLoopService {
++
++    public void fillItems(List<Order> orders, Map<Long, List<OrderItem>> itemMap) {
++        for (Order order : orders) {
++            order.setItems(itemMap.getOrDefault(order.getId(), List.of()));
++        }
++    }
++}

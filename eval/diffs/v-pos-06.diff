@@ -1,0 +1,52 @@
+diff --git a/src/main/java/com/repoguard/shop/product/ProductQueryService.java b/src/main/java/com/repoguard/shop/product/ProductQueryService.java
+new file mode 100644
+index 0000000..6bfe72c
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/product/ProductQueryService.java
+@@ -0,0 +1,46 @@
++package com.repoguard.shop.product;
++
++import java.util.concurrent.TimeUnit;
++import org.redisson.api.RLock;
++import org.redisson.api.RedissonClient;
++import org.springframework.data.redis.core.StringRedisTemplate;
++import org.springframework.stereotype.Service;
++
++@Service
++public class ProductQueryService {
++
++    private final ProductMapper productMapper;
++    private final StringRedisTemplate redisTemplate;
++    private final RedissonClient redissonClient;
++
++    public ProductQueryService(ProductMapper productMapper,
++                               StringRedisTemplate redisTemplate,
++                               RedissonClient redissonClient) {
++        this.productMapper = productMapper;
++        this.redisTemplate = redisTemplate;
++        this.redissonClient = redissonClient;
++    }
++
++    public Product getProduct(Long id) {
++        String key = "product:" + id;
++        Product cached = (Product) redisTemplate.opsForValue().get(key);
++        if (cached != null) {
++            return cached;
++        }
++        RLock lock = redissonClient.getLock("lock:product:" + id);
++        lock.lock();
++        try {
++            cached = (Product) redisTemplate.opsForValue().get(key);
++            if (cached != null) {
++                return cached;
++            }
++            Product product = productMapper.selectById(id);
++            if (product != null) {
++                redisTemplate.opsForValue().set(key, product, 30, TimeUnit.MINUTES);
++            }
++            return product;
++        } finally {
++            lock.unlock();
++        }
++    }
++}

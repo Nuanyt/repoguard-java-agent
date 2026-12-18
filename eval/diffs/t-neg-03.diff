@@ -1,0 +1,28 @@
+diff --git a/src/main/java/com/repoguard/shop/notify/VirtualThreadService.java b/src/main/java/com/repoguard/shop/notify/VirtualThreadService.java
+new file mode 100644
+index 0000000..bb7909c
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/notify/VirtualThreadService.java
+@@ -0,0 +1,22 @@
++package com.repoguard.shop.notify;
++
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
++import org.springframework.stereotype.Service;
++
++@Service
++public class VirtualThreadService {
++
++    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
++    private final ThreadPoolTaskExecutor boundedExecutor;
++
++    public VirtualThreadService(ThreadPoolTaskExecutor boundedExecutor) {
++        this.boundedExecutor = boundedExecutor;
++    }
++
++    public void run(Runnable task) {
++        executor.submit(task);
++        boundedExecutor.execute(task);
++    }
++}

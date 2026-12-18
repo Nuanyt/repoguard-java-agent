@@ -1,0 +1,16 @@
+diff --git a/src/main/resources/mapper/OrderMapper.xml b/src/main/resources/mapper/OrderMapper.xml
+new file mode 100644
+index 0000000..644b314
+--- /dev/null
++++ b/src/main/resources/mapper/OrderMapper.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="UTF-8" ?>
++<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
++<mapper namespace="com.repoguard.shop.order.OrderMapper">
++    <select id="searchOrders" resultType="com.repoguard.shop.order.Order">
++        SELECT id, user_id, amount
++        FROM orders
++        WHERE status = #{status}
++        ORDER BY ${sortColumn} ${sortDirection}
++    </select>
++</mapper>

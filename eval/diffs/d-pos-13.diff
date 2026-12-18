@@ -1,0 +1,31 @@
+diff --git a/src/main/java/com/repoguard/shop/product/ProductWriteService.java b/src/main/java/com/repoguard/shop/product/ProductWriteService.java
+new file mode 100644
+index 0000000..4ec43dd
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/product/ProductWriteService.java
+@@ -0,0 +1,25 @@
++package com.repoguard.shop.product;
++
++import java.math.BigDecimal;
++import java.util.concurrent.TimeUnit;
++import org.springframework.data.redis.core.StringRedisTemplate;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++@Service
++public class ProductWriteService {
++
++    private final ProductMapper productMapper;
++    private final StringRedisTemplate redisTemplate;
++
++    public ProductWriteService(ProductMapper productMapper, StringRedisTemplate redisTemplate) {
++        this.productMapper = productMapper;
++        this.redisTemplate = redisTemplate;
++    }
++
++    @Transactional(rollbackFor = Exception.class)
++    public void updatePrice(Long productId, BigDecimal price) {
++        redisTemplate.opsForValue().set("product:" + productId, price, 30, TimeUnit.MINUTES);
++        productMapper.updatePrice(productId, price);
++    }
++}

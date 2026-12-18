@@ -1,0 +1,67 @@
+diff --git a/src/main/java/com/repoguard/shop/config/JacksonConfig.java b/src/main/java/com/repoguard/shop/config/JacksonConfig.java
+new file mode 100644
+index 0000000..7132d0a
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/config/JacksonConfig.java
+@@ -0,0 +1,15 @@
++package com.repoguard.shop.config;
++
++import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
++import org.springframework.boot.autoconfigure.jackson.Jackson2ObjectMapperBuilderCustomizer;
++import org.springframework.context.annotation.Bean;
++import org.springframework.context.annotation.Configuration;
++
++@Configuration
++public class JacksonConfig {
++
++    @Bean
++    public Jackson2ObjectMapperBuilderCustomizer longToStringCustomizer() {
++        return builder -> builder.serializerByType(Long.class, ToStringSerializer.instance);
++    }
++}
+diff --git a/src/main/java/com/repoguard/shop/order/vo/OrderGlobalVO.java b/src/main/java/com/repoguard/shop/order/vo/OrderGlobalVO.java
+new file mode 100644
+index 0000000..2c6f1b2
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/order/vo/OrderGlobalVO.java
+@@ -0,0 +1,14 @@
++package com.repoguard.shop.order.vo;
++
++public class OrderGlobalVO {
++
++    private Long orderId;
++
++    public Long getOrderId() {
++        return orderId;
++    }
++
++    public void setOrderId(Long orderId) {
++        this.orderId = orderId;
++    }
++}
+diff --git a/src/main/java/com/repoguard/shop/order/web/OrderGlobalController.java b/src/main/java/com/repoguard/shop/order/web/OrderGlobalController.java
+new file mode 100644
+index 0000000..bb1e595
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/order/web/OrderGlobalController.java
+@@ -0,0 +1,20 @@
++package com.repoguard.shop.order.web;
++
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++public class OrderGlobalController {
++
++    private final OrderService orderService;
++
++    public OrderGlobalController(OrderService orderService) {
++        this.orderService = orderService;
++    }
++
++    @GetMapping("/api/global-orders/{id}")
++    public OrderGlobalVO getOrder(@PathVariable Long id) {
++        return orderService.getOrderGlobalVO(id);
++    }
++}

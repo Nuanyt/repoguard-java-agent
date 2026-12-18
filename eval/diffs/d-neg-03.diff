@@ -1,0 +1,29 @@
+diff --git a/src/main/java/com/repoguard/shop/order/OrderImportSafeService.java b/src/main/java/com/repoguard/shop/order/OrderImportSafeService.java
+new file mode 100644
+index 0000000..46b781b
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/order/OrderImportSafeService.java
+@@ -0,0 +1,23 @@
++package com.repoguard.shop.order;
++
++import java.io.IOException;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++@Service
++public class OrderImportSafeService {
++
++    private final OrderMapper orderMapper;
++    private final ReportExporter reportExporter;
++
++    public OrderImportSafeService(OrderMapper orderMapper, ReportExporter reportExporter) {
++        this.orderMapper = orderMapper;
++        this.reportExporter = reportExporter;
++    }
++
++    @Transactional(rollbackFor = Exception.class)
++    public void importOrder(Order order) throws IOException {
++        orderMapper.insert(order);
++        reportExporter.export(order);
++    }
++}

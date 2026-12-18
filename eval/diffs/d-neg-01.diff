@@ -1,0 +1,38 @@
+diff --git a/src/main/java/com/repoguard/shop/order/OrderProxyService.java b/src/main/java/com/repoguard/shop/order/OrderProxyService.java
+new file mode 100644
+index 0000000..607757d
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/order/OrderProxyService.java
+@@ -0,0 +1,32 @@
++package com.repoguard.shop.order;
++
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.context.annotation.Lazy;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Propagation;
++import org.springframework.transaction.annotation.Transactional;
++
++@Service
++public class OrderProxyService {
++
++    @Lazy
++    @Autowired
++    private OrderProxyService self;
++
++    private final OrderMapper orderMapper;
++
++    public OrderProxyService(OrderMapper orderMapper) {
++        this.orderMapper = orderMapper;
++    }
++
++    @Transactional(rollbackFor = Exception.class)
++    public void createOrder(Order order) {
++        orderMapper.insert(order);
++        self.saveOrderItem(order);
++    }
++
++    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
++    public void saveOrderItem(Order order) {
++        orderMapper.insertItem(order);
++    }
++}

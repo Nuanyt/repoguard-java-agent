@@ -2,9 +2,9 @@
 
 本目录用于存放评测数据集与报告；口径唯一来源是 [`docs/eval-rubric.md`](../docs/eval-rubric.md) v0.1。
 
-## 当前进度（Phase 1 T1-2）
+## 当前进度（Phase 1 T1-2 / T1-3）
 
-已实现评测底座：
+已实现评测底座（T1-2）：
 
 - `src/repoguard/eval/dataset.py`：JSONL case 加载与严格校验（字段、枚举、标签、diff hash、split 泄漏、manifest hash）。
 - `src/repoguard/eval/matcher.py`：finding 归一化、fingerprint/结构去重、±2 行扩展一对一贪心匹配。
@@ -12,13 +12,74 @@
 - `src/repoguard/eval/runner.py`、`report.py`：`rules` 模式 runner 与 JSON/Markdown 报告。
 - `src/repoguard/cli.py`：`repoguard eval` 命令。
 
-尚未完成（后续任务）：
+基准集 v0 已建立（T1-3，2026-12-18 冻结）：
 
-- 规则引擎与 12 条规则实现（T1-5）尚未接入；当前 `eval --mode rules` 默认预测为空集合（`prediction_source="empty"`），仅用于验证 harness 可运行。
-- 50 条基准集（T1-3）尚未建立；`tests/fixtures/eval` 是用于验证匹配器/指标口径的最小合成 fixture，**不是基准集，数字不得对外引用**。
-- `--predictions` 是离线回放/fixture 校验入口，用于在规则引擎完成前验证手算结果，不代表真实规则或 Agent 表现。
+| 项目 | 数量 |
+|---|---:|
+| 总 case | 50 |
+| 正样本 / 负样本 | 30 / 20 |
+| 标签总数 | 37（12 条规则全部覆盖） |
+| dev / val / test | 30 / 10 / 10 |
+| 正样本分布 | dev 18 / val 6 / test 6 |
+| 负样本分布 | dev 12 / val 4 / test 4 |
+| 双标记录 | 10 条（20%） |
 
-## 使用方式
+- 主文件：`eval/cases.jsonl`、`eval/diffs/*.diff`、`eval/freeze_v0.json`。
+- 双标记录：`eval/annotations/double_annotation_v0.jsonl`。
+- **重要限制（如实说明）**：v0 的 30 条正样本均为按 `docs/rules.md` v0.1 构造的受控合成 diff（`source="synthetic"`），负样本为 19 条 hard negative + 1 条 synthetic-negative；没有真实 `bugfix-revert` / `real-pr` 正样本。因此 `real_only` 主口径在 v0 上只有负样本、没有正标签，正指标应看 `with_synthetic`，且不能把 v0 数字写成真实 PR 泛化能力。test 10 条使用留出仓库（RuoYi-Vue / SpringBoot-Shiro-Vue）来源与固定 commit 归属记录，但同样是合成受控补丁，冻结前未用于规则调参。
+- 双标由两遍独立 AI 标注完成（`ai-assistant-pass-a` 与 `ai-rubric-crosscheck-pass-b`），尚无人工复核；对外引用前应做人工抽检。
+- 规则引擎与 12 条规则（T1-5）当前状态见下文更新；`tests/fixtures/eval` 仍是验证匹配器/指标口径的最小 fixture，**不是基准集**。
+
+## 基准集 v0 复现与校验
+
+所有命令在仓库根目录、`.venv` 下执行（Git Bash 可加 `PYTHONUTF8=1`）：
+
+```bash
+# 1) 加载 50 条 case，校验字段、diff 解析、标签行号、diff_hash、split 泄漏与 manifest hash
+PYTHONUTF8=1 .venv/Scripts/python.exe - <<'PY'
+from repoguard.eval.dataset import load_dataset
+d = load_dataset("eval/cases.jsonl")
+print("cases:", len(d.cases), "dataset_hash:", d.dataset_hash)
+for split in ("dev", "val", "test"):
+    cases = d.cases_for_split(split)
+    print(split, len(cases), "manifest:", d.manifest_hash(split))
+PY
+
+# 2) 对照冻结清单（eval/freeze_v0.json）检查数据集 hash、split manifest hash 与 test case 列表
+PYTHONUTF8=1 .venv/Scripts/python.exe - <<'PY'
+import json
+from pathlib import Path
+from repoguard.eval.dataset import load_dataset
+freeze = json.loads(Path("eval/freeze_v0.json").read_text(encoding="utf-8"))
+d = load_dataset("eval/cases.jsonl")
+assert d.dataset_hash == freeze["dataset_hash"]
+for split, expected in freeze["split_manifest_hashes"].items():
+    assert d.manifest_hash(split) == expected, split
+assert [c.id for c in d.cases_for_split("test")] == freeze["test_case_ids"]
+print("freeze manifest OK")
+PY
+
+# 3) 检查双标记录数量（20% = 10/50）
+PYTHONUTF8=1 .venv/Scripts/python.exe - <<'PY'
+from pathlib import Path
+rows = [line for line in Path("eval/annotations/double_annotation_v0.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+print("double-annotated cases:", len(rows), "ratio:", len(rows) / 50)
+PY
+
+# 4) 运行规则基线（T1-5 接入规则引擎后；--split 用 val 做日常评估）
+repoguard eval --dataset eval/cases.jsonl --split val --mode rules \
+  --output eval/reports/rules-v0-val.json \
+  --markdown-output eval/reports/rules-v0-val.md
+```
+
+### 基准集数据约定与冻结
+
+- 数据集字段、标签位置、`diff_hash`、split 泄漏与 `split_manifest_hash` 定义见下文“数据集约定”；`eval/freeze_v0.json` 记录 2026-12-18 冻结时的 dataset hash、三个 split 的 manifest hash 和 test case id 列表。
+- 固定 test 在规则基线结果产出前冻结；调参/改规则只看 dev/val，不根据 test 错题逐条打补丁。改动任何 test case、diff 或标签都必须解除冻结并记录版本变更，不能继续沿用 `freeze_v0.json` 的 hash。
+- 来源归属：正样本与负样本均为受控合成补丁，provenance 在每条 `notes` 与 `docs/dataset.md` / `THIRD_PARTY_NOTICES.md` 中记录固定 commit；不包含完整仓库或真实凭据。
+- 双标流程：`eval/annotations/double_annotation_v0.jsonl` 保存 10 条双标记录的 A/B 两遍标签、是否一致、分歧与仲裁说明；`d-pos-10` 记录了一次 CA-001/CA-002 分歧及按 rubric 的仲裁结果。
+
+## 使用方式（fixture 回放）
 
 ```bash
 # 运行最小 fixture（合成回放，手算结果 TP/FP/FN = 2/2/1，P=0.5，R=2/3，F1=4/7）
@@ -30,7 +91,7 @@ repoguard eval \
   --output eval/reports/rules-fixture-dev.json \
   --markdown-output eval/reports/rules-fixture-dev.md
 
-# 不提供预测：验证 rules 模式空预测可运行（prediction_source="empty"）
+# 不提供预测：规则引擎接入后使用规则候选（T1-5 前为 empty）
 repoguard eval --dataset tests/fixtures/eval/cases.jsonl --split dev --mode rules
 ```
 

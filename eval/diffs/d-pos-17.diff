@@ -1,0 +1,28 @@
+diff --git a/src/main/java/com/repoguard/shop/mq/OrderPaidConsumer.java b/src/main/java/com/repoguard/shop/mq/OrderPaidConsumer.java
+new file mode 100644
+index 0000000..89d0728
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/mq/OrderPaidConsumer.java
+@@ -0,0 +1,22 @@
++package com.repoguard.shop.mq;
++
++import org.springframework.amqp.rabbit.annotation.RabbitListener;
++import org.springframework.stereotype.Component;
++
++@Component
++public class OrderPaidConsumer {
++
++    private final PointMapper pointMapper;
++    private final CouponMapper couponMapper;
++
++    public OrderPaidConsumer(PointMapper pointMapper, CouponMapper couponMapper) {
++        this.pointMapper = pointMapper;
++        this.couponMapper = couponMapper;
++    }
++
++    @RabbitListener(queues = "order.paid")
++    public void onMessage(OrderPaidMessage message) {
++        pointMapper.addPoints(message.getUserId(), message.getPoints());
++        couponMapper.insert(new CouponRecord(message.getCouponId(), message.getUserId()));
++    }
++}

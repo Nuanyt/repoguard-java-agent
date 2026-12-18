@@ -1,0 +1,66 @@
+diff --git a/src/main/java/com/repoguard/shop/order/vo/OrderVO.java b/src/main/java/com/repoguard/shop/order/vo/OrderVO.java
+new file mode 100644
+index 0000000..545ca86
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/order/vo/OrderVO.java
+@@ -0,0 +1,32 @@
++package com.repoguard.shop.order.vo;
++
++public class OrderVO {
++
++    private Long orderId;
++    private Long userId;
++    private String status;
++
++    public Long getOrderId() {
++        return orderId;
++    }
++
++    public void setOrderId(Long orderId) {
++        this.orderId = orderId;
++    }
++
++    public Long getUserId() {
++        return userId;
++    }
++
++    public void setUserId(Long userId) {
++        this.userId = userId;
++    }
++
++    public String getStatus() {
++        return status;
++    }
++
++    public void setStatus(String status) {
++        this.status = status;
++    }
++}
+diff --git a/src/main/java/com/repoguard/shop/order/web/OrderController.java b/src/main/java/com/repoguard/shop/order/web/OrderController.java
+new file mode 100644
+index 0000000..45ddc38
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/order/web/OrderController.java
+@@ -0,0 +1,22 @@
++package com.repoguard.shop.order.web;
++
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/orders")
++public class OrderController {
++
++    private final OrderService orderService;
++
++    public OrderController(OrderService orderService) {
++        this.orderService = orderService;
++    }
++
++    @GetMapping("/{id}")
++    public OrderVO getOrder(@PathVariable Long id) {
++        return orderService.getOrderVO(id);
++    }
++}

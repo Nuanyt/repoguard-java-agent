@@ -1,0 +1,42 @@
+diff --git a/src/main/java/com/repoguard/shop/product/ProductCacheSafeService.java b/src/main/java/com/repoguard/shop/product/ProductCacheSafeService.java
+new file mode 100644
+index 0000000..ae1dc69
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/product/ProductCacheSafeService.java
+@@ -0,0 +1,36 @@
++package com.repoguard.shop.product;
++
++import java.math.BigDecimal;
++import org.springframework.cache.annotation.Cacheable;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.transaction.support.TransactionSynchronization;
++import org.springframework.transaction.support.TransactionSynchronizationManager;
++
++@Service
++public class ProductCacheSafeService {
++
++    private final ProductMapper productMapper;
++    private final CacheService cacheService;
++
++    public ProductCacheSafeService(ProductMapper productMapper, CacheService cacheService) {
++        this.productMapper = productMapper;
++        this.cacheService = cacheService;
++    }
++
++    @Cacheable(cacheNames = "product", key = "#id")
++    public Product getProduct(Long id) {
++        return productMapper.selectById(id);
++    }
++
++    @Transactional(rollbackFor = Exception.class)
++    public void updatePrice(Long productId, BigDecimal price) {
++        productMapper.updatePrice(productId, price);
++        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
++            @Override
++            public void afterCommit() {
++                cacheService.deleteProduct(productId);
++            }
++        });
++    }
++}

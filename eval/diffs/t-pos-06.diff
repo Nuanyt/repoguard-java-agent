@@ -1,0 +1,64 @@
+diff --git a/src/main/java/com/repoguard/shop/coupon/vo/MemberCouponVO.java b/src/main/java/com/repoguard/shop/coupon/vo/MemberCouponVO.java
+new file mode 100644
+index 0000000..810caac
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/coupon/vo/MemberCouponVO.java
+@@ -0,0 +1,32 @@
++package com.repoguard.shop.coupon.vo;
++
++public class MemberCouponVO {
++
++    private Long id;
++    private Long memberId;
++    private String couponName;
++
++    public Long getId() {
++        return id;
++    }
++
++    public void setId(Long id) {
++        this.id = id;
++    }
++
++    public Long getMemberId() {
++        return memberId;
++    }
++
++    public void setMemberId(Long memberId) {
++        this.memberId = memberId;
++    }
++
++    public String getCouponName() {
++        return couponName;
++    }
++
++    public void setCouponName(String couponName) {
++        this.couponName = couponName;
++    }
++}
+diff --git a/src/main/java/com/repoguard/shop/coupon/web/MemberCouponController.java b/src/main/java/com/repoguard/shop/coupon/web/MemberCouponController.java
+new file mode 100644
+index 0000000..9847449
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/coupon/web/MemberCouponController.java
+@@ -0,0 +1,20 @@
++package com.repoguard.shop.coupon.web;
++
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++public class MemberCouponController {
++
++    private final MemberCouponService memberCouponService;
++
++    public MemberCouponController(MemberCouponService memberCouponService) {
++        this.memberCouponService = memberCouponService;
++    }
++
++    @GetMapping("/api/member/coupons/{id}")
++    public MemberCouponVO getCoupon(@PathVariable Long id) {
++        return memberCouponService.getCouponVO(id);
++    }
++}

@@ -1,0 +1,39 @@
+diff --git a/src/main/java/com/repoguard/shop/stock/StockDeductService.java b/src/main/java/com/repoguard/shop/stock/StockDeductService.java
+new file mode 100644
+index 0000000..8f5f00b
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/stock/StockDeductService.java
+@@ -0,0 +1,33 @@
++package com.repoguard.shop.stock;
++
++import java.math.BigDecimal;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++@Service
++public class StockDeductService {
++
++    private final StockMapper stockMapper;
++    private final AccountMapper accountMapper;
++
++    public StockDeductService(StockMapper stockMapper, AccountMapper accountMapper) {
++        this.stockMapper = stockMapper;
++        this.accountMapper = accountMapper;
++    }
++
++    @Transactional(rollbackFor = Exception.class)
++    public void deductStock(Long skuId) {
++        Stock stock = stockMapper.selectBySkuId(skuId);
++        if (stock.getCount() > 0) {
++            stockMapper.updateCount(skuId, stock.getCount() - 1);
++        }
++    }
++
++    @Transactional(rollbackFor = Exception.class)
++    public void deductBalance(Long userId, BigDecimal amount) {
++        Account account = accountMapper.selectByUserId(userId);
++        if (account.getBalance().compareTo(amount) >= 0) {
++            accountMapper.updateBalance(userId, account.getBalance().subtract(amount));
++        }
++    }
++}

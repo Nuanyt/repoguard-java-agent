@@ -1,7 +1,7 @@
 # 数据集仓库清单（T0-4）
 
 > 核验日期：2026-12-18
-> 状态：shortlist 已确认；评测样本尚未构建。本轮只做仓库选择与许可证/构建方式核验，没有执行任何候选仓库的构建或业务代码。
+> 状态：shortlist 已确认；T1-3 已完成基准集 v0（50 条受控合成补丁）并冻结 test split，见 `eval/README.md` 与 `eval/freeze_v0.json`。本轮只做仓库选择与许可证/构建方式核验，没有执行任何候选仓库的构建或业务代码。
 
 ## 1. 选择原则
 
@@ -160,11 +160,11 @@
 - **不存整仓**：`eval/` 下只保留 `cases.jsonl`、固定 SHA 的 diff/patch、必要的最小上下文片段与标注；完整克隆仅用于临时核验，不提交。
 - **脱敏**：配置模板、演示默认值、用户名、邮箱、密钥/token、OSS 凭据、数据库 dump 等一律不进入样本；必要上下文只抽取 case 相关行并对敏感值做占位替换。记录 `diff_hash` 与脱敏说明，不在日志/样本中输出原始凭据。
 - **许可证归属**：Apache-2.0 / MIT 片段保留来源仓库、commit、文件路径与许可证说明；在 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) 与 README 记录第三方仓库与许可证；不把第三方代码重新声明为 RepoGuard 自有 MIT 代码。
-- **样本格式与切分**：字段、标注流程、匹配与指标以 `docs/eval-rubric.md` 为准；MVP 50 条样本（6:2:2）尚未构建，本文件只完成仓库 shortlist。
+- **样本格式与切分**：字段、标注流程、匹配与指标以 `docs/eval-rubric.md` 为准；MVP 50 条样本（6:2:2）已由 T1-3 构建为基准集 v0。受控与许可边界限制，v0 的 50 条 diff 均为按规则构造的合成补丁（正样本 `synthetic`，负样本 `hard-negative`/`synthetic-negative`），未复制第三方源码；上述仓库与固定 commit 仅作为来源归属与设计参考记录在 `notes` 与 `THIRD_PARTY_NOTICES.md`，不声称已抽取真实 PR 切片。
 
 ## 8. 后续动作（不阻塞 Phase 0 Gate G0）
 
 - [x] 登记 `local-life-service` 脱敏快照路径、范围与 hash（§4.1）。
 - [x] 补充 2 个覆盖缓存/并发/MyBatis `${}`/MQ 信号的 Dev 扩展仓库：`paicoding`、`aurora`（§4.4–§4.5）。
-- [ ] T1-2/T1-3 按固定 commit 与 §4.1 快照范围抽取 diff，完成样本标注与 split 清单 hash。
+- [x] T1-3 完成基准集 v0 标注、split 清单 hash 与 test 冻结（`eval/cases.jsonl`、`eval/freeze_v0.json`、`eval/annotations/double_annotation_v0.jsonl`）；v0 为受控合成 diff，后续版本补充真实 PR 切片。
 - [ ] 若后续选定候选的许可证或凭据状态发生变化，先在本文档更新排除/选用结论，再进入数据集。

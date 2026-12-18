@@ -1,0 +1,86 @@
+{
+  "dataset_version": "benchmark-v0.1",
+  "dataset_path": "cases.jsonl",
+  "annotation_rubric_version": "v0.1",
+  "frozen_at": "2026-12-18",
+  "frozen_before_rules_baseline": true,
+  "dataset_hash": "sha256:a35ebe9100a847a0788d6b293d9c46276fcd99ee729e7177ed88c34c30f4ad11",
+  "total_cases": 50,
+  "counts": {
+    "positive": 30,
+    "negative": 20,
+    "labels": 37
+  },
+  "split_counts": {
+    "dev": {
+      "total": 30,
+      "positive": 18,
+      "negative": 12,
+      "labels": 19
+    },
+    "val": {
+      "total": 10,
+      "positive": 6,
+      "negative": 4,
+      "labels": 8
+    },
+    "test": {
+      "total": 10,
+      "positive": 6,
+      "negative": 4,
+      "labels": 10
+    }
+  },
+  "split_manifest_hashes": {
+    "dev": "sha256:bd254b2fa975f2745566a796acd44015e511ddd5aa19092dbe0988442b9f8f88",
+    "val": "sha256:ffd1d5b030b61a8ee3016f4e9e31e5e2d3742ef8f427ba7a1f6df7d07a1207b5",
+    "test": "sha256:54bf3d58731041a1032bb9e879954c4a91f62f3861719674d576be88f66da429"
+  },
+  "test_frozen": true,
+  "test_case_ids": [
+    "t-pos-01",
+    "t-pos-02",
+    "t-pos-03",
+    "t-pos-04",
+    "t-pos-05",
+    "t-pos-06",
+    "t-neg-01",
+    "t-neg-02",
+    "t-neg-03",
+    "t-neg-04"
+  ],
+  "test_repo_urls": [
+    "https://github.com/Heeexy/SpringBoot-Shiro-Vue",
+    "https://github.com/yangzongzhuan/RuoYi-Vue"
+  ],
+  "double_annotation": {
+    "file": "annotations/double_annotation_v0.jsonl",
+    "cases": 10,
+    "percent_of_50": 20.0,
+    "method": "two independent AI passes (pass-a from docs/rules.md and docs/eval-rubric.md; pass-b cross-check); no human review yet"
+  },
+  "source_counts": {
+    "synthetic": 30,
+    "hard-negative": 19,
+    "synthetic-negative": 1
+  },
+  "rule_label_counts": {
+    "CA-001": 2,
+    "CA-002": 2,
+    "CA-003": 2,
+    "CC-001": 4,
+    "CC-002": 3,
+    "LK-001": 3,
+    "MB-001": 3,
+    "MB-002": 4,
+    "MQ-001": 3,
+    "SE-001": 4,
+    "TX-001": 4,
+    "TX-002": 3
+  },
+  "limitations": [
+    "All 30 positive cases are controlled synthetic diffs (source=synthetic), not reverse-applied upstream bug-fix commits; real_only scope has no positive labels.",
+    "Test cases use holdout repository URLs and fixed-commit provenance notes, but diffs are synthetic controlled patches rather than upstream commit diffs.",
+    "Double annotation was performed by AI passes and still needs human spot-check before citing benchmark numbers externally."
+  ]
+}

@@ -1,0 +1,30 @@
+diff --git a/src/main/java/com/repoguard/shop/settlement/SettlementService.java b/src/main/java/com/repoguard/shop/settlement/SettlementService.java
+new file mode 100644
+index 0000000..ffa0101
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/settlement/SettlementService.java
+@@ -0,0 +1,24 @@
++package com.repoguard.shop.settlement;
++
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++@Service
++public class SettlementService {
++
++    private final SettlementMapper settlementMapper;
++
++    public SettlementService(SettlementMapper settlementMapper) {
++        this.settlementMapper = settlementMapper;
++    }
++
++    @Transactional(rollbackFor = Exception.class)
++    public final void settleFinal(Long orderId) {
++        settlementMapper.insert(orderId);
++    }
++
++    @Transactional(rollbackFor = Exception.class)
++    private void settlePrivate(Long orderId) {
++        settlementMapper.insert(orderId);
++    }
++}

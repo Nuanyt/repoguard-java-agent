@@ -1,0 +1,25 @@
+diff --git a/src/main/java/com/repoguard/shop/mq/CouponConsumer.java b/src/main/java/com/repoguard/shop/mq/CouponConsumer.java
+new file mode 100644
+index 0000000..fb905e0
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/mq/CouponConsumer.java
+@@ -0,0 +1,19 @@
++package com.repoguard.shop.mq;
++
++import org.apache.rocketmq.spring.annotation.RocketMQMessageListener;
++import org.springframework.stereotype.Component;
++
++@Component
++public class CouponConsumer {
++
++    private final CouponMapper couponMapper;
++
++    public CouponConsumer(CouponMapper couponMapper) {
++        this.couponMapper = couponMapper;
++    }
++
++    @RocketMQMessageListener(topic = "coupon.grant", consumerGroup = "coupon-grant-group")
++    public void onMessage(CouponMessage message) {
++        couponMapper.insert(new CouponRecord(message.getUserId(), message.getCouponId()));
++    }
++}

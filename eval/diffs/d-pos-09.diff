@@ -1,0 +1,18 @@
+diff --git a/src/main/java/com/repoguard/shop/order/OrderMapper.java b/src/main/java/com/repoguard/shop/order/OrderMapper.java
+new file mode 100644
+index 0000000..5aecec1
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/order/OrderMapper.java
+@@ -0,0 +1,12 @@
++package com.repoguard.shop.order;
++
++import java.util.List;
++import org.apache.ibatis.annotations.Select;
++
++public interface OrderMapper {
++
++    @Select("SELECT id, user_id, amount FROM orders " +
++            "WHERE status = #{status} " +
++            "ORDER BY ${orderBy}")
++    List<Order> searchOrders(String orderBy, String status);
++}

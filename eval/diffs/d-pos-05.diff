@@ -1,0 +1,31 @@
+diff --git a/src/main/java/com/repoguard/shop/order/OrderQueryService.java b/src/main/java/com/repoguard/shop/order/OrderQueryService.java
+new file mode 100644
+index 0000000..c6f581a
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/order/OrderQueryService.java
+@@ -0,0 +1,25 @@
++package com.repoguard.shop.order;
++
++import java.util.List;
++import org.springframework.stereotype.Service;
++
++@Service
++public class OrderQueryService {
++
++    private final OrderMapper orderMapper;
++    private final OrderItemMapper orderItemMapper;
++
++    public OrderQueryService(OrderMapper orderMapper, OrderItemMapper orderItemMapper) {
++        this.orderMapper = orderMapper;
++        this.orderItemMapper = orderItemMapper;
++    }
++
++    public List<Order> listOrders(Long userId) {
++        List<Order> orders = orderMapper.selectByUserId(userId);
++        for (Order order : orders) {
++            List<OrderItem> items = orderItemMapper.selectByOrderId(order.getId());
++            order.setItems(items);
++        }
++        return orders;
++    }
++}

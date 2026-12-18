@@ -1,0 +1,31 @@
+diff --git a/src/main/java/com/repoguard/shop/order/OrderTxService.java b/src/main/java/com/repoguard/shop/order/OrderTxService.java
+new file mode 100644
+index 0000000..5e9d485
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/order/OrderTxService.java
+@@ -0,0 +1,25 @@
++package com.repoguard.shop.order;
++
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++@Service
++public class OrderTxService {
++
++    private final OrderMapper orderMapper;
++
++    public OrderTxService(OrderMapper orderMapper) {
++        this.orderMapper = orderMapper;
++    }
++
++    @Transactional(rollbackFor = Exception.class)
++    public void createOrder(Order order) {
++        orderMapper.insert(order);
++        saveOrderItem(order);
++    }
++
++    @Transactional(rollbackFor = Exception.class)
++    public void saveOrderItem(Order order) {
++        orderMapper.insertItem(order);
++    }
++}

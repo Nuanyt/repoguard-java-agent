@@ -1,0 +1,33 @@
+diff --git a/src/main/java/com/repoguard/shop/refund/RefundService.java b/src/main/java/com/repoguard/shop/refund/RefundService.java
+new file mode 100644
+index 0000000..13e57a1
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/refund/RefundService.java
+@@ -0,0 +1,27 @@
++package com.repoguard.shop.refund;
++
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++@Service
++public class RefundService {
++
++    private final RefundMapper refundMapper;
++
++    public RefundService(RefundMapper refundMapper) {
++        this.refundMapper = refundMapper;
++    }
++
++    @Transactional
++    public void refund(Long orderId) throws BizException {
++        refundMapper.insert(orderId);
++        throw new BizException("refund failed");
++    }
++}
++
++class BizException extends Exception {
++
++    BizException(String message) {
++        super(message);
++    }
++}
