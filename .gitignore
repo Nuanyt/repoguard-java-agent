@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# RepoGuard runtime index cache (rebuilt from source, never committed)
+.repoguard/

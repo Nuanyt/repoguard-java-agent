@@ -164,6 +164,7 @@
     }
   ],
   "loops": [],
+  "conditions": [],
   "tries": [],
   "catches": [],
   "throws": [],

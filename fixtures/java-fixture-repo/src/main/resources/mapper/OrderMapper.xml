@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mapper namespace="com.repoguard.fixture.mapper.OrderMapper">
+  <resultMap id="orderWithItems" type="com.repoguard.fixture.domain.Order">
+    <id property="id" column="id"/>
+    <collection property="items" column="id" select="selectItemsByOrderId"/>
+  </resultMap>
+
+  <!-- 历史 SQL 注释：${legacyIgnored} 不应被当作有效占位符 -->
+  <select id="selectByKeyword" resultType="Order">
+    SELECT * FROM orders
+    WHERE status = 1
+    ORDER BY ${orderBy}
+  </select>
+
+  <select id="selectItemsByOrderId" resultType="OrderItem">
+    SELECT * FROM order_items WHERE order_id = #{orderId}
+  </select>
+
+  <insert id="insert">
+    INSERT INTO orders (user_id, status) VALUES (#{userId}, #{status})
+  </insert>
+
+  <update id="cancel">
+    UPDATE orders SET status = 2 WHERE id = #{id}
+  </update>
+
+  <delete id="deleteById">
+    DELETE FROM orders WHERE id = #{id}
+  </delete>
+</mapper>

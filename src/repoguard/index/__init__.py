@@ -1,10 +1,19 @@
-"""最小 Java AST 工具（T1-4）；索引/检索扩展见 Phase 2。"""
+"""Java AST 工具、仓库索引缓存与轻量关系（T1-4 / T2-1 / T2-2）。"""
 
+from .config import (
+    REDACTED_VALUE,
+    classify_config_key,
+    is_application_config_name,
+    parse_config_text,
+    parse_properties_config,
+    parse_yaml_config,
+)
 from .java_ast import (
     JavaAnnotation,
     JavaAst,
     JavaCall,
     JavaCatch,
+    JavaCondition,
     JavaCreation,
     JavaField,
     JavaLoop,
@@ -17,12 +26,47 @@ from .java_ast import (
     parse_java,
     parse_java_file,
 )
+from .models import (
+    INDEX_SCHEMA_VERSION,
+    ConfigEntry,
+    IndexBuildStats,
+    IndexedFile,
+    MyBatisStatement,
+    MyBatisXmlIndex,
+    SqlAnnotation,
+    SqlPlaceholder,
+)
+from .repository import (
+    CACHE_DIR_NAME,
+    CACHE_FILENAME,
+    CACHE_SUBDIR,
+    IndexBuildError,
+    RepositoryIndex,
+    build_index,
+)
+from .xml import (
+    STATEMENT_TAGS,
+    extract_sql_placeholders,
+    looks_like_mybatis_xml,
+    parse_mybatis_xml,
+)
 
 __all__ = [
+    "CACHE_DIR_NAME",
+    "CACHE_FILENAME",
+    "CACHE_SUBDIR",
+    "INDEX_SCHEMA_VERSION",
+    "REDACTED_VALUE",
+    "STATEMENT_TAGS",
+    "ConfigEntry",
+    "IndexBuildError",
+    "IndexBuildStats",
+    "IndexedFile",
     "JavaAnnotation",
     "JavaAst",
     "JavaCall",
     "JavaCatch",
+    "JavaCondition",
     "JavaCreation",
     "JavaField",
     "JavaLoop",
@@ -32,6 +76,20 @@ __all__ = [
     "JavaThrow",
     "JavaTry",
     "JavaType",
+    "MyBatisStatement",
+    "MyBatisXmlIndex",
+    "RepositoryIndex",
+    "SqlAnnotation",
+    "SqlPlaceholder",
+    "build_index",
+    "classify_config_key",
+    "extract_sql_placeholders",
+    "is_application_config_name",
+    "looks_like_mybatis_xml",
+    "parse_config_text",
     "parse_java",
     "parse_java_file",
+    "parse_mybatis_xml",
+    "parse_properties_config",
+    "parse_yaml_config",
 ]

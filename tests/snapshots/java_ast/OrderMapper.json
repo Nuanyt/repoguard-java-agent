@@ -90,6 +90,7 @@
   "calls": [],
   "creations": [],
   "loops": [],
+  "conditions": [],
   "tries": [],
   "catches": [],
   "throws": [],

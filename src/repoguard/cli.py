@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from typing import Optional
@@ -17,6 +18,7 @@ from .eval.runner import (
     report_to_json,
     run_rules_eval,
 )
+from .index import IndexBuildError, build_index
 from .rules import run_rules
 
 app = typer.Typer(
@@ -129,6 +131,51 @@ def eval_command(
         except OSError as exc:
             _fail(f"无法写入 Markdown 报告 {markdown_output}: {exc}", 1)
         typer.echo(f"Markdown report written to {markdown_output}", err=True)
+
+
+@app.command("index")
+def index_command(
+    repo: Path = typer.Option(
+        Path("."),
+        "--repo",
+        help="待索引仓库根目录（默认当前目录）。",
+    ),
+    cache_dir: Optional[Path] = typer.Option(
+        None,
+        "--cache-dir",
+        help="索引缓存目录（默认 <repo>/.repoguard/index）。",
+    ),
+    force: bool = typer.Option(
+        False,
+        "--force",
+        help="忽略已有缓存，重新解析全部文件。",
+    ),
+    as_json: bool = typer.Option(
+        False,
+        "--json",
+        help="以 JSON 输出索引摘要（不包含源码内容）。",
+    ),
+) -> None:
+    """建立/增量更新仓库 AST 索引并输出统计。"""
+    if not repo.is_dir():
+        _fail(f"仓库目录不存在: {repo}", 2)
+    try:
+        index = build_index(repo, cache_dir=cache_dir, force_rebuild=force)
+    except IndexBuildError as exc:
+        _fail(str(exc), 1)
+    summary = index.summary()
+    if as_json:
+        typer.echo(json.dumps(summary, ensure_ascii=False, indent=2))
+        return
+    stats = summary["stats"]
+    counts = summary["counts"]
+    typer.echo(f"indexed {counts['files']} files -> {stats['cache_file']}")
+    typer.echo(
+        f"java={counts['java']} mybatis-xml={counts['mybatis-xml']} config={counts['config']} "
+        f"reused={stats['reused_files']} rebuilt={stats['rebuilt_files']} "
+        f"removed={stats['removed_files']} failed={stats['failed_files']} "
+        f"elapsed_ms={stats['elapsed_ms']:.1f}"
+    )
 
 
 def main() -> None:

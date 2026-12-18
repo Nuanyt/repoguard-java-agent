@@ -34,6 +34,12 @@ _LOOP_NODES: dict[str, str] = {
     "while_statement": "while",
     "do_statement": "do",
 }
+_CONDITION_NODES: dict[str, str] = {
+    "if_statement": "if",
+    "switch_expression": "switch",
+    "switch_statement": "switch",
+    "ternary_expression": "ternary",
+}
 _ANNOTATION_NODES: frozenset[str] = frozenset({"annotation", "marker_annotation"})
 _THROWS_PREFIX_RE = re.compile(r"^\s*throws\s+")
 
@@ -333,6 +339,26 @@ class JavaThrow:
 
 
 @dataclass(frozen=True)
+class JavaCondition:
+    kind: str
+    header: str
+    owner_type: str
+    owner_method: str
+    line_start: int
+    line_end: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "kind": self.kind,
+            "header": self.header,
+            "owner_type": self.owner_type,
+            "owner_method": self.owner_method,
+            "line_start": self.line_start,
+            "line_end": self.line_end,
+        }
+
+
+@dataclass(frozen=True)
 class JavaParseErrorRecord:
     path: str
     message: str
@@ -362,6 +388,7 @@ class JavaAst:
     calls: tuple[JavaCall, ...] = ()
     creations: tuple[JavaCreation, ...] = ()
     loops: tuple[JavaLoop, ...] = ()
+    conditions: tuple[JavaCondition, ...] = ()
     tries: tuple[JavaTry, ...] = ()
     catches: tuple[JavaCatch, ...] = ()
     throws: tuple[JavaThrow, ...] = ()
@@ -424,6 +451,7 @@ class JavaAst:
             "calls": [item.to_dict() for item in self.calls],
             "creations": [item.to_dict() for item in self.creations],
             "loops": [item.to_dict() for item in self.loops],
+            "conditions": [item.to_dict() for item in self.conditions],
             "tries": [item.to_dict() for item in self.tries],
             "catches": [item.to_dict() for item in self.catches],
             "throws": [item.to_dict() for item in self.throws],
@@ -631,6 +659,7 @@ def parse_java(source: str | bytes, path: str = "") -> JavaAst:
     calls: list[JavaCall] = []
     creations: list[JavaCreation] = []
     loops: list[JavaLoop] = []
+    conditions: list[JavaCondition] = []
     tries: list[JavaTry] = []
     catches: list[JavaCatch] = []
     throws: list[JavaThrow] = []
@@ -807,6 +836,23 @@ def parse_java(source: str | bytes, path: str = "") -> JavaAst:
                     line_end=end,
                 )
             )
+        elif node_type in _CONDITION_NODES:
+            start, end = _line_span(node)
+            condition_node = node.child_by_field_name("condition")
+            if condition_node is not None:
+                header = _node_text(source_bytes, condition_node)
+            else:
+                header = source_text.split("\n")[start - 1].strip()[:200]
+            conditions.append(
+                JavaCondition(
+                    kind=_CONDITION_NODES[node_type],
+                    header=header[:200],
+                    owner_type=owner_type,
+                    owner_method=owner_method,
+                    line_start=start,
+                    line_end=end,
+                )
+            )
         elif node_type == "try_statement":
             start, end = _line_span(node)
             body = node.child_by_field_name("body")
@@ -891,6 +937,7 @@ def parse_java(source: str | bytes, path: str = "") -> JavaAst:
         calls=tuple(calls),
         creations=tuple(creations),
         loops=tuple(loops),
+        conditions=tuple(conditions),
         tries=tuple(tries),
         catches=tuple(catches),
         throws=tuple(throws),
