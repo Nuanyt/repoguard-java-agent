@@ -1,7 +1,9 @@
 # RepoGuard: Java/Spring Boot PR Review Agent
 
 > Status: WIP — building MVP. Not production-ready.
+
 Implementation: Python + HelloAgents + FastAPI + MCP. Target: Java / Spring Boot repositories.
+
 Java/Spring Boot PR 审查 Agent：AST 切片 + 混合检索 + MCP 工具 + 多 Agent + 自建评测。
 
 ## Why
