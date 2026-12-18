@@ -1,0 +1,96 @@
+{
+  "description": "fixtures/java-fixture-repo 的 10 个已知缺陷场景（T2-2 关联上下文验收锚点）",
+  "defects": [
+    {
+      "id": "FIX-01",
+      "title": "同类自调用绕过事务代理",
+      "rule_ids": ["TX-001"],
+      "anchors": [
+        {"path": "src/main/java/com/repoguard/fixture/OrderService.java", "line_start": 19, "line_end": 23}
+      ],
+      "expected_tokens": ["@Transactional", "createOrder", "REQUIRES_NEW"]
+    },
+    {
+      "id": "FIX-02",
+      "title": "事务方法受检异常不回滚",
+      "rule_ids": ["TX-002"],
+      "anchors": [
+        {"path": "src/main/java/com/repoguard/fixture/OrderService.java", "line_start": 36, "line_end": 41}
+      ],
+      "expected_tokens": ["IOException", "@Transactional", "spring.transaction.default-timeout"]
+    },
+    {
+      "id": "FIX-03",
+      "title": "循环查询与 XML collection 嵌套查询（N+1）",
+      "rule_ids": ["MB-001"],
+      "anchors": [
+        {"path": "src/main/java/com/repoguard/fixture/persistence/LoopQueryService.java", "line_start": 15, "line_end": 18},
+        {"path": "src/main/resources/mapper/OrderMapper.xml", "line_start": 5, "line_end": 5}
+      ],
+      "expected_tokens": ["selectByOrderId", "<collection", "select=\"selectItemsByOrderId\""]
+    },
+    {
+      "id": "FIX-04",
+      "title": "MyBatis ${} 字符串替换",
+      "rule_ids": ["MB-002"],
+      "anchors": [
+        {"path": "src/main/java/com/repoguard/fixture/OrderMapper.java", "line_start": 10, "line_end": 11}
+      ],
+      "expected_tokens": ["@Select", "ORDER BY ${orderBy}", "mybatis-plus.mapper-locations"]
+    },
+    {
+      "id": "FIX-05",
+      "title": "缓存 miss 重建无保护且更新未失效",
+      "rule_ids": ["CA-001", "CA-002", "CA-003"],
+      "anchors": [
+        {"path": "src/main/java/com/repoguard/fixture/cache/ProductCacheService.java", "line_start": 18, "line_end": 33}
+      ],
+      "expected_tokens": ["getProduct", "updateProduct", "selectById", "updateById", "spring.cache.type"]
+    },
+    {
+      "id": "FIX-06",
+      "title": "手写 Redis 分布式锁固定 owner 且直接删除",
+      "rule_ids": ["LK-001"],
+      "anchors": [
+        {"path": "src/main/java/com/repoguard/fixture/lock/DistributedLockService.java", "line_start": 16, "line_end": 27}
+      ],
+      "expected_tokens": ["setIfAbsent", "finally", "redisTemplate.delete"]
+    },
+    {
+      "id": "FIX-07",
+      "title": "MQ 消费入口无幂等保护",
+      "rule_ids": ["MQ-001"],
+      "anchors": [
+        {"path": "src/main/java/com/repoguard/fixture/mq/CouponConsumer.java", "line_start": 15, "line_end": 18}
+      ],
+      "expected_tokens": ["@RabbitListener", "couponMapper.insert"]
+    },
+    {
+      "id": "FIX-08",
+      "title": "Executors 创建无界风险线程池",
+      "rule_ids": ["CC-001"],
+      "anchors": [
+        {"path": "src/main/java/com/repoguard/fixture/concurrency/ReportExportService.java", "line_start": 10, "line_end": 14}
+      ],
+      "expected_tokens": ["newFixedThreadPool", "spring.task.execution.pool.core-size"]
+    },
+    {
+      "id": "FIX-09",
+      "title": "库存先查后改无并发保护",
+      "rule_ids": ["CC-002"],
+      "anchors": [
+        {"path": "src/main/java/com/repoguard/fixture/concurrency/StockDeductService.java", "line_start": 14, "line_end": 18}
+      ],
+      "expected_tokens": ["selectBySkuId", "getCount", "updateCount"]
+    },
+    {
+      "id": "FIX-10",
+      "title": "Controller 返回 VO 的 Long ID 序列化为数字",
+      "rule_ids": ["SE-001"],
+      "anchors": [
+        {"path": "src/main/java/com/repoguard/fixture/web/OrderViewController.java", "line_start": 16, "line_end": 18}
+      ],
+      "expected_tokens": ["OrderVO", "orderId", "userId", "spring.jackson.serialization"]
+    }
+  ]
+}
