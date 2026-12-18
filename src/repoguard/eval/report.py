@@ -267,21 +267,26 @@ def build_eval_report(
     limitations: list[str] = []
     if prediction_source == "empty":
         limitations.append(
-            "当前 `eval --mode rules` 已实现评测底座但尚未接入规则引擎（T1-5）；"
-            "本次运行预测为空集合，仅验证 harness 可运行，不代表规则基线真实指标。"
+            "本次运行未提供任何预测（既未通过 `--predictions` 回放，也未提供规则生产者）；"
+            "预测为空集合，仅代表 harness 空跑，不代表规则基线真实指标。"
         )
     elif prediction_source == "predictions_file":
         limitations.append(
             "本次运行通过 `--predictions` 回放合成 fixture/离线预测，用于验证匹配器与指标口径；"
             "不是规则引擎或 Agent 的实际产出，不得对外引用为基线或验收结果。"
         )
+    elif prediction_source == "rules":
+        limitations.append(
+            "本次为 rules 模式纯确定性规则基线（T1-5 12 条规则，无 LLM 参与）；"
+            "基准集 v0 全部为受控合成补丁，不包含真实 PR 正例，`real-only` 口径无正例标签，"
+            "指标仅反映 synthetic 口径下的规则行为，不等同于真实仓库泛化效果。"
+        )
     limitations.extend(
         [
             "`rules` / 回放模式不涉及 LLM 结构化输出：Schema 合法率、首次通过率、"
             "dropped_by_verifier、token 与 LLM 成本均记 N/A 或 0，不按 100% 填充。",
             "延迟仅统计本地逐 case 处理耗时，未包含数据集加载、报告落盘与真实 LLM 网络延迟。",
-            "当前为评测底座与小样本 fixture 验证，尚未形成 50 条 MVP 基准集，"
-            "所有数字仅用于校验口径，不得写入 README/简历或作为验收结论。",
+            "当前为 Phase 1 规则基线对照结果，不得作为最终 Agent 验收结论写入简历或对外宣传。",
             "主口径目标核对使用 `real-only`；`with-synthetic` 同时展示供对照。",
         ]
     )

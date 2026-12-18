@@ -17,6 +17,7 @@ from .eval.runner import (
     report_to_json,
     run_rules_eval,
 )
+from .rules import run_rules
 
 app = typer.Typer(
     add_completion=False,
@@ -33,6 +34,11 @@ def _root() -> None:
 def _fail(message: str, code: int) -> None:
     typer.echo(f"error: {message}", err=True)
     raise typer.Exit(code=code)
+
+
+def _rule_producer(case):
+    """默认 rules 模式生产者：对每个 case 的 diff 运行 T1-5 规则引擎。"""
+    return [candidate.to_prediction() for candidate in run_rules(case.diff)]
 
 
 @app.command("eval")
@@ -60,7 +66,7 @@ def eval_command(
     predictions: Optional[Path] = typer.Option(
         None,
         "--predictions",
-        help="可选回放预测 JSONL（每行 {case_id, findings}），仅用于 fixture/离线验证。",
+        help="可选回放预测 JSONL（每行 {case_id, findings}）；省略时使用内置 T1-5 规则引擎，提供时优先回放。",
     ),
     markdown_output: Optional[Path] = typer.Option(
         None,
@@ -98,6 +104,7 @@ def eval_command(
             loaded_dataset,
             split,
             predictions_by_case=predictions_by_case,
+            rule_producer=None if predictions_by_case is not None else _rule_producer,
             mode=mode_normalized,
             code_version=detect_code_version(),
         )

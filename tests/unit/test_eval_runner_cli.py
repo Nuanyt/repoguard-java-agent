@@ -301,19 +301,20 @@ def test_cli_eval_stdout_json_and_empty_rules_mode():
     report = json.loads(result.stdout)
     assert report["scopes"]["real_only"]["summary"]["f1"] == pytest.approx(4 / 7)
 
-    # 无 predictions 时 rules 模式仍可运行（预测为空，明确标注 prediction_source=empty）
-    empty_result = runner.invoke(
+    # 无 predictions 时 rules 模式走内置 T1-5 规则引擎（prediction_source=rules）
+    rules_result = runner.invoke(
         app,
         ["eval", "--dataset", str(CASES), "--split", "dev", "--mode", "rules"],
     )
-    assert empty_result.exit_code == 0, empty_result.output
-    empty_report = json.loads(empty_result.stdout)
-    assert empty_report["metadata"]["prediction_source"] == "empty"
-    empty_summary = empty_report["scopes"]["real_only"]["summary"]
-    assert (empty_summary["tp"], empty_summary["fp"], empty_summary["fn"]) == (0, 0, 3)
-    assert empty_summary["precision"] is None
-    assert empty_summary["negative_trigger_rate"] == pytest.approx(0.0)
-    assert any("T1-5" in item for item in empty_report["limitations"])
+    assert rules_result.exit_code == 0, rules_result.output
+    rules_report = json.loads(rules_result.stdout)
+    assert rules_report["metadata"]["prediction_source"] == "rules"
+    rules_summary = rules_report["scopes"]["real_only"]["summary"]
+    # fixture diff 不含 Java/XML 规则可触发内容，规则引擎产出 0 条预测
+    assert (rules_summary["tp"], rules_summary["fp"], rules_summary["fn"]) == (0, 0, 3)
+    assert rules_summary["precision"] is None
+    assert rules_summary["negative_trigger_rate"] == pytest.approx(0.0)
+    assert any("T1-5" in item for item in rules_report["limitations"])
 
 
 def test_cli_eval_error_exit_codes(tmp_path):
