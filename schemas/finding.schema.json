@@ -1,0 +1,288 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://repoguard.dev/schemas/finding.schema.json",
+  "title": "RepoGuard Finding",
+  "description": "最终报告中的一条经 Evidence Verifier 校验的审查发现（v0.1）。",
+  "$comment": "JSON Schema 无法表达部分跨字段不变量，由 Evidence Verifier / 契约校验器强制执行：1) line_end >= line_start；2) file_path 必须属于本次允许的文件集合、落在文件总行数内，且主区间与至少一个新增/修改行相交；3) evidence_refs 的每条 line_end >= line_start，quote 去空白归一化后必须是所引用行区间真实文本的子串，且引用行号在文件总行数内；4) status 在最终报告中恒为 open。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "rule_id",
+    "category",
+    "severity",
+    "file_path",
+    "line_start",
+    "line_end",
+    "title",
+    "evidence",
+    "evidence_refs",
+    "suggestion",
+    "confidence",
+    "source",
+    "status"
+  ],
+  "properties": {
+    "rule_id": {
+      "type": "string",
+      "description": "docs/rules.md 中启用的 12 条规则之一。",
+      "enum": [
+        "TX-001",
+        "TX-002",
+        "MB-001",
+        "MB-002",
+        "CA-001",
+        "CA-002",
+        "CA-003",
+        "LK-001",
+        "MQ-001",
+        "CC-001",
+        "CC-002",
+        "SE-001"
+      ]
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "transaction",
+        "persistence",
+        "cache",
+        "lock",
+        "messaging",
+        "concurrency",
+        "serialization"
+      ]
+    },
+    "severity": {
+      "type": "string",
+      "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
+    },
+    "file_path": {
+      "type": "string",
+      "description": "仓库相对 POSIX 路径；禁止绝对路径、盘符、反斜杠、.. 路径段与控制字符。",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^(?!/)(?!.*:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\x00-\\x1f]+$"
+    },
+    "line_start": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "1-based 闭区间起始行；必须落在 head 侧文件总行数内。"
+    },
+    "line_end": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "1-based 闭区间结束行；必须满足 line_end >= line_start（由 Verifier 校验）。"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evidence": {
+      "type": "string",
+      "minLength": 1,
+      "description": "对问题机制与最小证据链的说明，必须可定位。"
+    },
+    "evidence_refs": {
+      "type": "array",
+      "minItems": 1,
+      "description": "至少一条证据引用；可引用上下文文件中的未变更行，但主位置必须在变更行上。",
+      "items": {
+        "$ref": "#/$defs/evidence_ref"
+      }
+    },
+    "suggestion": {
+      "type": "string",
+      "minLength": 1,
+      "description": "必须给出可执行的修复建议，不能只写“建议修复”。"
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "source": {
+      "type": "string",
+      "enum": ["rule", "rule+llm", "llm", "fallback"]
+    },
+    "status": {
+      "type": "string",
+      "const": "open",
+      "description": "最终报告仅允许 open。"
+    }
+  },
+  "$defs": {
+    "evidence_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file_path", "line_start", "line_end", "quote"],
+      "properties": {
+        "file_path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "^(?!/)(?!.*:)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\x00-\\x1f]+$"
+        },
+        "line_start": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "line_end": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "必须满足 line_end >= line_start（由 Verifier 校验）。"
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1,
+          "description": "去空白归一化后必须是所引用行区间真实文本的子串（由 Verifier 校验）。"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "rule_id": { "const": "TX-001" } },
+        "required": ["rule_id"]
+      },
+      "then": {
+        "properties": {
+          "category": { "const": "transaction" },
+          "severity": { "const": "HIGH" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "rule_id": { "const": "TX-002" } },
+        "required": ["rule_id"]
+      },
+      "then": {
+        "properties": {
+          "category": { "const": "transaction" },
+          "severity": { "const": "HIGH" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "rule_id": { "const": "MB-001" } },
+        "required": ["rule_id"]
+      },
+      "then": {
+        "properties": {
+          "category": { "const": "persistence" },
+          "severity": { "const": "HIGH" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "rule_id": { "const": "MB-002" } },
+        "required": ["rule_id"]
+      },
+      "then": {
+        "properties": {
+          "category": { "const": "persistence" },
+          "severity": { "const": "CRITICAL" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "rule_id": { "const": "CA-001" } },
+        "required": ["rule_id"]
+      },
+      "then": {
+        "properties": {
+          "category": { "const": "cache" },
+          "severity": { "const": "MEDIUM" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "rule_id": { "const": "CA-002" } },
+        "required": ["rule_id"]
+      },
+      "then": {
+        "properties": {
+          "category": { "const": "cache" },
+          "severity": { "const": "MEDIUM" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "rule_id": { "const": "CA-003" } },
+        "required": ["rule_id"]
+      },
+      "then": {
+        "properties": {
+          "category": { "const": "cache" },
+          "severity": { "const": "HIGH" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "rule_id": { "const": "LK-001" } },
+        "required": ["rule_id"]
+      },
+      "then": {
+        "properties": {
+          "category": { "const": "lock" },
+          "severity": { "const": "HIGH" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "rule_id": { "const": "MQ-001" } },
+        "required": ["rule_id"]
+      },
+      "then": {
+        "properties": {
+          "category": { "const": "messaging" },
+          "severity": { "const": "HIGH" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "rule_id": { "const": "CC-001" } },
+        "required": ["rule_id"]
+      },
+      "then": {
+        "properties": {
+          "category": { "const": "concurrency" },
+          "severity": { "const": "HIGH" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "rule_id": { "const": "CC-002" } },
+        "required": ["rule_id"]
+      },
+      "then": {
+        "properties": {
+          "category": { "const": "concurrency" },
+          "severity": { "const": "HIGH" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "rule_id": { "const": "SE-001" } },
+        "required": ["rule_id"]
+      },
+      "then": {
+        "properties": {
+          "category": { "const": "serialization" },
+          "severity": { "const": "MEDIUM" }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schema_version": "0.1",
+  "run_id": "rg-20261218-abc123",
+  "repo": "example/local-life-service",
+  "base_sha": "abc1234",
+  "head_sha": "def5678",
+  "status": "completed",
+  "degraded": false,
+  "degrade_reason": null,
+  "summary": {
+    "headline": "发现 1 个高优先级问题（1 个 HIGH）",
+    "counts_by_severity": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "MEDIUM": 0,
+      "LOW": 0
+    },
+    "top_findings": [
+      "TX-001 HIGH src/main/java/com/example/order/OrderServiceImpl.java:120-126 事务方法自调用导致 @Transactional 失效"
+    ]
+  },
+  "findings": [
+    {
+      "rule_id": "TX-001",
+      "category": "transaction",
+      "severity": "HIGH",
+      "file_path": "src/main/java/com/example/order/OrderServiceImpl.java",
+      "line_start": 120,
+      "line_end": 126,
+      "title": "事务方法自调用导致 @Transactional 失效",
+      "evidence": "createOrder() 内部通过 this.saveOrder() 调用同类事务方法，调用不经过 Spring 代理。",
+      "evidence_refs": [
+        {
+          "file_path": "src/main/java/com/example/order/OrderServiceImpl.java",
+          "line_start": 120,
+          "line_end": 123,
+          "quote": "this.saveOrder(order);"
+        }
+      ],
+      "suggestion": "将 saveOrder() 拆到另一个 Spring Bean，或注入自身代理后调用；入口方法显式声明 @Transactional(rollbackFor = Exception.class)。",
+      "confidence": 0.86,
+      "source": "rule+llm",
+      "status": "open"
+    }
+  ],
+  "metrics": {
+    "latency_ms": 18420,
+    "candidates": 7,
+    "dropped_by_verifier": 1,
+    "llm_calls": 4,
+    "token_in": 9320,
+    "token_out": 740,
+    "cost_cny": 0.086,
+    "schema_failures": 0
+  },
+  "model": {
+    "provider": "openai-compatible",
+    "name": "pinned-model-name",
+    "temperature": 0
+  },
+  "prompt_hash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "created_at": "2026-12-18T08:00:00Z"
+}

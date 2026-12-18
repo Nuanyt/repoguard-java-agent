@@ -1,0 +1,22 @@
+{
+  "rule_id": "TX-001",
+  "category": "transaction",
+  "severity": "HIGH",
+  "file_path": "src/main/java/com/example/order/OrderServiceImpl.java",
+  "line_start": 120,
+  "line_end": 126,
+  "title": "事务方法自调用导致 @Transactional 失效",
+  "evidence": "createOrder() 内部通过 this.saveOrder() 调用同类事务方法，调用不经过 Spring 代理。",
+  "evidence_refs": [
+    {
+      "file_path": "src/main/java/com/example/order/OrderServiceImpl.java",
+      "line_start": 120,
+      "line_end": 123,
+      "quote": "this.saveOrder(order);"
+    }
+  ],
+  "suggestion": "将 saveOrder() 拆到另一个 Spring Bean，或注入自身代理后调用；入口方法显式声明 @Transactional(rollbackFor = Exception.class)。",
+  "confidence": 0.86,
+  "source": "rule+llm",
+  "status": "open"
+}
