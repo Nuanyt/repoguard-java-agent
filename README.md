@@ -32,4 +32,6 @@ PR diff → AST 索引 → 混合检索 → 规则预筛 → Planner → Reviewe
 - [ ] V1 GitHub Webhook
 
 ## License
-MIT
+RepoGuard's own code is MIT-licensed (see [LICENSE](LICENSE)).
+
+Third-party dependencies and dataset sources are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). In particular, the agent backend uses `hello-agents==1.0.1` as a dependency only (CC-BY-NC-SA-4.0, [jjyaoao/HelloAgents](https://github.com/jjyaoao/HelloAgents)); its source is not copied into RepoGuard and it is isolated behind the adapter layer. Planned evaluation datasets reference Apache-2.0 / MIT repositories; only fixed-SHA diffs/snippets will be stored.

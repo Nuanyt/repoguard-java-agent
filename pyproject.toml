@@ -1,0 +1,64 @@
+# RepoGuard dependency lock skeleton — verified 2026-12-18 in .venv (Python 3.13.0).
+# See docs/adr/0002-helloagents-adapter.md and docs/adr/0003-python-stack.md.
+# Only packages actually installed and verified in .venv are pinned here.
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "repoguard"
+version = "0.1.0"
+description = "Java/Spring Boot PR review agent: AST indexing, rule pre-screen, bounded read-only tools, evidence verification and evaluation."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.12,<3.14"
+authors = [{ name = "Nuanyt" }]
+keywords = ["java", "spring-boot", "code-review", "agent", "static-analysis"]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Quality Assurance",
+]
+
+# Third-party note: hello-agents is CC-BY-NC-SA-4.0 (see THIRD_PARTY_NOTICES.md).
+# It is used only through the isolated adapter; RepoGuard does not copy its source.
+dependencies = [
+  "hello-agents==1.0.1",
+  "openai==1.109.1",
+  "pydantic==2.13.5",
+  "httpx==0.28.1",
+  "jsonschema==4.26.0",
+  "tree-sitter==0.27.0",
+  "tree-sitter-java==0.23.5",
+  "PyYAML==6.0.5",
+  "python-dotenv==1.2.4",
+  "tiktoken==0.14.0",
+  "fastapi==0.168.3",
+  "uvicorn==0.58.0",
+  "typer==0.29.4",
+  "pydantic-settings==2.16.4",
+  "rank-bm25==0.2.2",
+  "mcp==2.3.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest==9.2.0",
+  "pytest-asyncio==1.5.0",
+  "pytest-cov==7.1.0",
+  "respx==0.23.1",
+  "rfc3339-validator==0.1.4",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
