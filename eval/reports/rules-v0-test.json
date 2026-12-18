@@ -1,0 +1,1608 @@
+{
+  "schema_version": "eval-report-0.1",
+  "run_id": "20261218T095727Z-test-rules-6f73ffbe",
+  "created_at": "2026-12-18T09:57:27Z",
+  "metadata": {
+    "mode": "rules",
+    "scorer_version": "eval-rubric-v0.1",
+    "rules_version": "v0.1",
+    "dataset_path": "eval\\cases.jsonl",
+    "dataset_hash": "sha256:a35ebe9100a847a0788d6b293d9c46276fcd99ee729e7177ed88c34c30f4ad11",
+    "split": "test",
+    "split_manifest_hash": "sha256:54bf3d58731041a1032bb9e879954c4a91f62f3861719674d576be88f66da429",
+    "code_version": "d617c78a195b294c045b96905a1118bb6e326d62+dirty",
+    "prediction_source": "rules",
+    "annotation_versions": [
+      "benchmark-v0.1"
+    ],
+    "rules_catalog_version": "v0.1",
+    "model": {
+      "provider": null,
+      "name": null,
+      "temperature": null,
+      "prompt_hash": null
+    },
+    "prompt_hash": null,
+    "temperature": null,
+    "price_table_version": null
+  },
+  "data_summary": {
+    "split": "test",
+    "case_count": 10,
+    "positive_cases": 6,
+    "negative_cases": 4,
+    "label_count": 10,
+    "synthetic_cases": 6,
+    "has_synthetic": true,
+    "kind_counts": {
+      "negative": 4,
+      "positive": 6
+    },
+    "source_counts": {
+      "hard-negative": 4,
+      "synthetic": 6
+    },
+    "tag_counts": {
+      "check-then-insert": 1,
+      "custom-checked-exception": 1,
+      "executors-factory": 1,
+      "final-private": 1,
+      "global-long-to-string": 1,
+      "hard-negative": 4,
+      "long-id-json": 1,
+      "lua-safe-unlock": 1,
+      "natural-idempotent": 1,
+      "rule:CC-001": 2,
+      "rule:CC-002": 1,
+      "rule:LK-001": 1,
+      "rule:MB-002": 1,
+      "rule:MQ-001": 1,
+      "rule:SE-001": 2,
+      "rule:TX-001": 1,
+      "rule:TX-002": 1,
+      "virtual-thread-injected-bean": 1,
+      "xml-multiple-injections": 1
+    },
+    "annotation_versions": [
+      "benchmark-v0.1"
+    ],
+    "test_holdout_note": "split=test：按 rubric 应为未参与调参的留出仓库/样本；本报告不自动验证留出仓库清单。",
+    "total_dataset_cases": null
+  },
+  "scopes": {
+    "real_only": {
+      "summary": {
+        "scope": "real_only",
+        "case_count": 4,
+        "positive_cases": 0,
+        "negative_cases": 4,
+        "synthetic_cases": 0,
+        "failed_cases": 0,
+        "label_count": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "macro_f1": null,
+        "macro_f1_rule_count": 0,
+        "severe_label_count": 0,
+        "severe_tp": 0,
+        "severe_recall": null,
+        "fp_ratio": null,
+        "negative_cases_count": 4,
+        "negative_triggered_cases": 0,
+        "negative_trigger_rate": 0.0,
+        "hard_negative_cases_count": 4,
+        "hard_negative_triggered_cases": 0,
+        "hard_negative_trigger_rate": 0.0,
+        "invalid_predictions": 0,
+        "dedup_dropped": 0,
+        "schema_valid_rate": null
+      },
+      "by_rule": [
+        {
+          "rule_id": "TX-001",
+          "category": "transaction",
+          "default_severity": "HIGH",
+          "label_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null,
+          "severe_label_count": 0,
+          "severe_tp": 0,
+          "severe_recall": null,
+          "macro_included": false,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "TX-002",
+          "category": "transaction",
+          "default_severity": "HIGH",
+          "label_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null,
+          "severe_label_count": 0,
+          "severe_tp": 0,
+          "severe_recall": null,
+          "macro_included": false,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "MB-001",
+          "category": "persistence",
+          "default_severity": "HIGH",
+          "label_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null,
+          "severe_label_count": 0,
+          "severe_tp": 0,
+          "severe_recall": null,
+          "macro_included": false,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "MB-002",
+          "category": "persistence",
+          "default_severity": "CRITICAL",
+          "label_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null,
+          "severe_label_count": 0,
+          "severe_tp": 0,
+          "severe_recall": null,
+          "macro_included": false,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "CA-001",
+          "category": "cache",
+          "default_severity": "MEDIUM",
+          "label_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null,
+          "severe_label_count": 0,
+          "severe_tp": 0,
+          "severe_recall": null,
+          "macro_included": false,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "CA-002",
+          "category": "cache",
+          "default_severity": "MEDIUM",
+          "label_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null,
+          "severe_label_count": 0,
+          "severe_tp": 0,
+          "severe_recall": null,
+          "macro_included": false,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "CA-003",
+          "category": "cache",
+          "default_severity": "HIGH",
+          "label_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null,
+          "severe_label_count": 0,
+          "severe_tp": 0,
+          "severe_recall": null,
+          "macro_included": false,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "LK-001",
+          "category": "lock",
+          "default_severity": "HIGH",
+          "label_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null,
+          "severe_label_count": 0,
+          "severe_tp": 0,
+          "severe_recall": null,
+          "macro_included": false,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "MQ-001",
+          "category": "messaging",
+          "default_severity": "HIGH",
+          "label_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null,
+          "severe_label_count": 0,
+          "severe_tp": 0,
+          "severe_recall": null,
+          "macro_included": false,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "CC-001",
+          "category": "concurrency",
+          "default_severity": "HIGH",
+          "label_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null,
+          "severe_label_count": 0,
+          "severe_tp": 0,
+          "severe_recall": null,
+          "macro_included": false,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "CC-002",
+          "category": "concurrency",
+          "default_severity": "HIGH",
+          "label_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null,
+          "severe_label_count": 0,
+          "severe_tp": 0,
+          "severe_recall": null,
+          "macro_included": false,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "SE-001",
+          "category": "serialization",
+          "default_severity": "MEDIUM",
+          "label_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null,
+          "severe_label_count": 0,
+          "severe_tp": 0,
+          "severe_recall": null,
+          "macro_included": false,
+          "negative_fp_findings": 0
+        }
+      ]
+    },
+    "with_synthetic": {
+      "summary": {
+        "scope": "with_synthetic",
+        "case_count": 10,
+        "positive_cases": 6,
+        "negative_cases": 4,
+        "synthetic_cases": 6,
+        "failed_cases": 0,
+        "label_count": 10,
+        "tp": 10,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "macro_f1": 1.0,
+        "macro_f1_rule_count": 6,
+        "severe_label_count": 8,
+        "severe_tp": 8,
+        "severe_recall": 1.0,
+        "fp_ratio": 0.0,
+        "negative_cases_count": 4,
+        "negative_triggered_cases": 0,
+        "negative_trigger_rate": 0.0,
+        "hard_negative_cases_count": 4,
+        "hard_negative_triggered_cases": 0,
+        "hard_negative_trigger_rate": 0.0,
+        "invalid_predictions": 0,
+        "dedup_dropped": 0,
+        "schema_valid_rate": null
+      },
+      "by_rule": [
+        {
+          "rule_id": "TX-001",
+          "category": "transaction",
+          "default_severity": "HIGH",
+          "label_count": 2,
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "severe_label_count": 2,
+          "severe_tp": 2,
+          "severe_recall": 1.0,
+          "macro_included": true,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "TX-002",
+          "category": "transaction",
+          "default_severity": "HIGH",
+          "label_count": 1,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "severe_label_count": 1,
+          "severe_tp": 1,
+          "severe_recall": 1.0,
+          "macro_included": true,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "MB-001",
+          "category": "persistence",
+          "default_severity": "HIGH",
+          "label_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null,
+          "severe_label_count": 0,
+          "severe_tp": 0,
+          "severe_recall": null,
+          "macro_included": false,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "MB-002",
+          "category": "persistence",
+          "default_severity": "CRITICAL",
+          "label_count": 2,
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "severe_label_count": 2,
+          "severe_tp": 2,
+          "severe_recall": 1.0,
+          "macro_included": true,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "CA-001",
+          "category": "cache",
+          "default_severity": "MEDIUM",
+          "label_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null,
+          "severe_label_count": 0,
+          "severe_tp": 0,
+          "severe_recall": null,
+          "macro_included": false,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "CA-002",
+          "category": "cache",
+          "default_severity": "MEDIUM",
+          "label_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null,
+          "severe_label_count": 0,
+          "severe_tp": 0,
+          "severe_recall": null,
+          "macro_included": false,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "CA-003",
+          "category": "cache",
+          "default_severity": "HIGH",
+          "label_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null,
+          "severe_label_count": 0,
+          "severe_tp": 0,
+          "severe_recall": null,
+          "macro_included": false,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "LK-001",
+          "category": "lock",
+          "default_severity": "HIGH",
+          "label_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null,
+          "severe_label_count": 0,
+          "severe_tp": 0,
+          "severe_recall": null,
+          "macro_included": false,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "MQ-001",
+          "category": "messaging",
+          "default_severity": "HIGH",
+          "label_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null,
+          "f1": null,
+          "severe_label_count": 0,
+          "severe_tp": 0,
+          "severe_recall": null,
+          "macro_included": false,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "CC-001",
+          "category": "concurrency",
+          "default_severity": "HIGH",
+          "label_count": 2,
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "severe_label_count": 2,
+          "severe_tp": 2,
+          "severe_recall": 1.0,
+          "macro_included": true,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "CC-002",
+          "category": "concurrency",
+          "default_severity": "HIGH",
+          "label_count": 1,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "severe_label_count": 1,
+          "severe_tp": 1,
+          "severe_recall": 1.0,
+          "macro_included": true,
+          "negative_fp_findings": 0
+        },
+        {
+          "rule_id": "SE-001",
+          "category": "serialization",
+          "default_severity": "MEDIUM",
+          "label_count": 2,
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "severe_label_count": 0,
+          "severe_tp": 0,
+          "severe_recall": null,
+          "macro_included": true,
+          "negative_fp_findings": 0
+        }
+      ]
+    }
+  },
+  "targets": {
+    "severe_recall": {
+      "comparator": ">=",
+      "threshold": 0.8,
+      "actual": null,
+      "met": null,
+      "scope": "real_only"
+    },
+    "f1": {
+      "comparator": ">=",
+      "threshold": 0.65,
+      "actual": null,
+      "met": null,
+      "scope": "real_only"
+    },
+    "fp_ratio": {
+      "comparator": "<=",
+      "threshold": 0.2,
+      "actual": null,
+      "met": null,
+      "scope": "real_only"
+    },
+    "p95_latency_ms": {
+      "comparator": "<=",
+      "threshold": 60000,
+      "actual": 1.3000999460928142,
+      "met": true,
+      "scope": "real_only"
+    },
+    "avg_cost_per_case_cny": {
+      "comparator": "<=",
+      "threshold": 0.5,
+      "actual": 0.0,
+      "met": true,
+      "scope": "real_only"
+    },
+    "schema_valid_rate_final": {
+      "comparator": ">=",
+      "threshold": 0.98,
+      "actual": null,
+      "met": null,
+      "scope": "real_only"
+    },
+    "target_scope": "real_only"
+  },
+  "diagnostics": {
+    "failed_case_count": 0,
+    "failed_cases": [],
+    "degraded_runs": 0,
+    "dropped_by_verifier": 0,
+    "dropped_by_verifier_reasons": {},
+    "verifier_applicable": false,
+    "invalid_predictions_count": 0,
+    "invalid_predictions": [],
+    "dedup_dropped_count": 0,
+    "dedup_dropped_by_reason": {},
+    "dedup_dropped": [],
+    "schema_applicable": false,
+    "schema_valid_rate_first": null,
+    "schema_valid_rate_final": null,
+    "schema_failure_reasons_top": [],
+    "schema_note": "rules/回放模式无 LLM 结构化输出，Schema 合法率记 N/A。"
+  },
+  "latency": {
+    "measurement_scope": "逐 case 计时（规则产出/回放 + 归一化 + 去重 + 匹配），不含数据集加载与报告写出。",
+    "samples_ms": [
+      1.3000999460928142,
+      0.5985000170767307,
+      0.10010000551119447,
+      0.36419997923076153,
+      0.5579999997280538,
+      0.7534000324085355,
+      0.7499999483115971,
+      0.30590000096708536,
+      0.28330000350251794,
+      0.7901000208221376
+    ],
+    "sample_count": 10,
+    "p50_ms": 0.5579999997280538,
+    "p95_ms": 1.3000999460928142,
+    "failed_case_count": 0,
+    "failed_case_samples_ms": [],
+    "wall_ms": 5.808399990200996,
+    "failure_rate": 0.0,
+    "survivorship_bias_warning": false
+  },
+  "cost": {
+    "currency": "CNY",
+    "total_cost_cny": 0.0,
+    "avg_cost_per_case_cny": 0.0,
+    "max_cost_per_case_cny": 0.0,
+    "avg_cost_per_pr_cny": null,
+    "max_cost_per_pr_cny": null,
+    "token_in": 0,
+    "token_out": 0,
+    "llm_calls": 0,
+    "price_table_version": null,
+    "note": "rules/回放模式不调用 LLM，成本按 0 计；null 表示不适用或未测量。"
+  },
+  "failure_analysis": {
+    "fn_by_rule": {},
+    "fp_by_reason": {},
+    "invalid_prediction_reasons": {},
+    "typical_fn_cases": [],
+    "typical_fp_cases": [],
+    "typical_invalid_prediction_cases": [],
+    "failed_cases": [],
+    "verifier_dropped_typical": [],
+    "timeout_or_budget_typical": []
+  },
+  "cases": [
+    {
+      "case_id": "t-pos-01",
+      "repo_url": "https://github.com/yangzongzhuan/RuoYi-Vue",
+      "pr": null,
+      "base_sha": "514734e746741fd8ed3541f2f180ea9687b14565",
+      "head_sha": "f8558b7ca1d95ce0d0107a57f9c6c5bd1db4d3a4",
+      "diff_path": "diffs/t-pos-01.diff",
+      "diff_hash": "sha256:a69bddfb47651c5e4acd25b9ae4ac7bfa07fd2041635dddc334b7705eb3e9108",
+      "split": "test",
+      "kind": "positive",
+      "source": "synthetic",
+      "tags": [
+        "rule:TX-001",
+        "final-private"
+      ],
+      "annotation_version": "benchmark-v0.1",
+      "raw_prediction_count": 2,
+      "raw_predictions": [
+        {
+          "rule_id": "TX-001",
+          "category": "transaction",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/settlement/SettlementService.java",
+          "line_start": 15,
+          "line_end": 16,
+          "title": "final 方法上的 @Transactional 不会被 Spring 代理拦截",
+          "evidence": "SettlementService.settleFinal 是 final 方法但声明了 @Transactional，基于代理的 Spring 事务无法增强该调用。",
+          "evidence_refs": [
+            {
+              "file_path": "src/main/java/com/repoguard/shop/settlement/SettlementService.java",
+              "line_start": 15,
+              "line_end": 16,
+              "quote": "SettlementService.settleFinal 是 final 方法但声明了 @Transactional，基于代理的 Spring 事务无法增强该调用。"
+            }
+          ],
+          "suggestion": "将事务注解移到可通过代理调用的 public 方法，或改用 AspectJ/显式事务模板。",
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open"
+        },
+        {
+          "rule_id": "TX-001",
+          "category": "transaction",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/settlement/SettlementService.java",
+          "line_start": 20,
+          "line_end": 21,
+          "title": "private 方法上的 @Transactional 不会被 Spring 代理拦截",
+          "evidence": "SettlementService.settlePrivate 是 private 方法但声明了 @Transactional，基于代理的 Spring 事务无法增强该调用。",
+          "evidence_refs": [
+            {
+              "file_path": "src/main/java/com/repoguard/shop/settlement/SettlementService.java",
+              "line_start": 20,
+              "line_end": 21,
+              "quote": "SettlementService.settlePrivate 是 private 方法但声明了 @Transactional，基于代理的 Spring 事务无法增强该调用。"
+            }
+          ],
+          "suggestion": "将事务注解移到可通过代理调用的 public 方法，或改用 AspectJ/显式事务模板。",
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open"
+        }
+      ],
+      "dedup_dropped": [],
+      "findings": [
+        {
+          "finding_index": 0,
+          "fingerprint": "sha256:90272e608255329db6ca087ff0f4f13fbacb9f78e550d71f100e235a9b8969c4",
+          "rule_id": "TX-001",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/settlement/SettlementService.java",
+          "line_start": 15,
+          "line_end": 16,
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open",
+          "outcome": "TP",
+          "invalid_reason": null,
+          "matched_label_id": "t-pos-01:L001"
+        },
+        {
+          "finding_index": 1,
+          "fingerprint": "sha256:93754fafac320b124e115ea3482ded4a4ed19a5685cb56fe7bd2c734c1a2827c",
+          "rule_id": "TX-001",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/settlement/SettlementService.java",
+          "line_start": 20,
+          "line_end": 21,
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open",
+          "outcome": "TP",
+          "invalid_reason": null,
+          "matched_label_id": "t-pos-01:L002"
+        }
+      ],
+      "labels": [
+        {
+          "label_id": "t-pos-01:L001",
+          "rule_id": "TX-001",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/settlement/SettlementService.java",
+          "line_start": 15,
+          "line_end": 16,
+          "evidence": "final 方法上的 @Transactional 无法被 CGLIB 代理重写",
+          "source": "synthetic",
+          "outcome": "TP",
+          "matched_finding_fingerprint": "sha256:90272e608255329db6ca087ff0f4f13fbacb9f78e550d71f100e235a9b8969c4"
+        },
+        {
+          "label_id": "t-pos-01:L002",
+          "rule_id": "TX-001",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/settlement/SettlementService.java",
+          "line_start": 20,
+          "line_end": 21,
+          "evidence": "private 方法上的 @Transactional 不参与代理事务增强",
+          "source": "synthetic",
+          "outcome": "TP",
+          "matched_finding_fingerprint": "sha256:93754fafac320b124e115ea3482ded4a4ed19a5685cb56fe7bd2c734c1a2827c"
+        }
+      ],
+      "matches": [
+        {
+          "finding_index": 0,
+          "fingerprint": "sha256:90272e608255329db6ca087ff0f4f13fbacb9f78e550d71f100e235a9b8969c4",
+          "label_id": "t-pos-01:L001",
+          "overlap_lines": 2,
+          "finding_line_start": 15,
+          "finding_line_end": 16,
+          "label_line_start": 15,
+          "label_line_end": 16
+        },
+        {
+          "finding_index": 1,
+          "fingerprint": "sha256:93754fafac320b124e115ea3482ded4a4ed19a5685cb56fe7bd2c734c1a2827c",
+          "label_id": "t-pos-01:L002",
+          "overlap_lines": 2,
+          "finding_line_start": 20,
+          "finding_line_end": 21,
+          "label_line_start": 20,
+          "label_line_end": 21
+        }
+      ],
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "invalid_predictions": 0,
+      "triggered_negative": false,
+      "failed": false,
+      "error": null,
+      "latency_ms": 1.3000999460928142
+    },
+    {
+      "case_id": "t-pos-02",
+      "repo_url": "https://github.com/Heeexy/SpringBoot-Shiro-Vue",
+      "pr": null,
+      "base_sha": "2c9c823c207561aa700c6d47446d799983ea08e8",
+      "head_sha": "a60f381c93bb76ed35e94ce965473b0f35fdb0b5",
+      "diff_path": "diffs/t-pos-02.diff",
+      "diff_hash": "sha256:0dad0cf7bcb27aa2c4e6ab3c8cfc60eef271fd95dcef9928293b14d5e89d6c79",
+      "split": "test",
+      "kind": "positive",
+      "source": "synthetic",
+      "tags": [
+        "rule:TX-002",
+        "custom-checked-exception"
+      ],
+      "annotation_version": "benchmark-v0.1",
+      "raw_prediction_count": 1,
+      "raw_predictions": [
+        {
+          "rule_id": "TX-002",
+          "category": "transaction",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/refund/RefundService.java",
+          "line_start": 15,
+          "line_end": 16,
+          "title": "@Transactional 未配置 rollbackFor 且存在受检异常逃逸路径",
+          "evidence": "RefundService.refund 的 @Transactional() 未声明 rollbackFor/rollbackForClassName，但受检异常 [BizException] 可逃逸出方法；Spring 默认仅在 RuntimeException/Error 时回滚。",
+          "evidence_refs": [
+            {
+              "file_path": "src/main/java/com/repoguard/shop/refund/RefundService.java",
+              "line_start": 15,
+              "line_end": 16,
+              "quote": "RefundService.refund 的 @Transactional() 未声明 rollbackFor/rollbackForClassName，但受检异常 [BizException] 可逃逸出方法；Spring 默认仅在 RuntimeException/Error 时回滚。"
+            }
+          ],
+          "suggestion": "显式声明 @Transactional(rollbackFor = Exception.class) 或处理/包装受检异常。",
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open"
+        }
+      ],
+      "dedup_dropped": [],
+      "findings": [
+        {
+          "finding_index": 0,
+          "fingerprint": "sha256:ce457071ce18630982e1d313abad177cabf0145df4104433f00ebbc43b8054c8",
+          "rule_id": "TX-002",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/refund/RefundService.java",
+          "line_start": 15,
+          "line_end": 16,
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open",
+          "outcome": "TP",
+          "invalid_reason": null,
+          "matched_label_id": "t-pos-02:L001"
+        }
+      ],
+      "labels": [
+        {
+          "label_id": "t-pos-02:L001",
+          "rule_id": "TX-002",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/refund/RefundService.java",
+          "line_start": 15,
+          "line_end": 16,
+          "evidence": "自定义 BizException 继承 Exception 属于受检异常，方法未配置 rollbackFor 且抛出该异常",
+          "source": "synthetic",
+          "outcome": "TP",
+          "matched_finding_fingerprint": "sha256:ce457071ce18630982e1d313abad177cabf0145df4104433f00ebbc43b8054c8"
+        }
+      ],
+      "matches": [
+        {
+          "finding_index": 0,
+          "fingerprint": "sha256:ce457071ce18630982e1d313abad177cabf0145df4104433f00ebbc43b8054c8",
+          "label_id": "t-pos-02:L001",
+          "overlap_lines": 2,
+          "finding_line_start": 15,
+          "finding_line_end": 16,
+          "label_line_start": 15,
+          "label_line_end": 16
+        }
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "invalid_predictions": 0,
+      "triggered_negative": false,
+      "failed": false,
+      "error": null,
+      "latency_ms": 0.5985000170767307
+    },
+    {
+      "case_id": "t-pos-03",
+      "repo_url": "https://github.com/yangzongzhuan/RuoYi-Vue",
+      "pr": null,
+      "base_sha": "64b02abbdd7063057cd10c565856d1afed93a42e",
+      "head_sha": "1ad3bf5e8685a856117c96d21c0aefb23246a26b",
+      "diff_path": "diffs/t-pos-03.diff",
+      "diff_hash": "sha256:18d9cc541341c85e3ff03728565aa5846f7f29a60c0a7eb69c387ebc9de85206",
+      "split": "test",
+      "kind": "positive",
+      "source": "synthetic",
+      "tags": [
+        "rule:MB-002",
+        "xml-multiple-injections"
+      ],
+      "annotation_version": "benchmark-v0.1",
+      "raw_prediction_count": 2,
+      "raw_predictions": [
+        {
+          "rule_id": "MB-002",
+          "category": "persistence",
+          "severity": "CRITICAL",
+          "file_path": "src/main/resources/mapper/OrderSearchMapper.xml",
+          "line_start": 7,
+          "line_end": 7,
+          "title": "MyBatis XML 使用 ${} 字符串替换",
+          "evidence": "XML 第 7 行 SQL 使用 ${keyword} 直接替换：`WHERE name LIKE '%${keyword}%'`。",
+          "evidence_refs": [
+            {
+              "file_path": "src/main/resources/mapper/OrderSearchMapper.xml",
+              "line_start": 7,
+              "line_end": 7,
+              "quote": "XML 第 7 行 SQL 使用 ${keyword} 直接替换：`WHERE name LIKE '%${keyword}%'`。"
+            }
+          ],
+          "suggestion": "改用 #{} 预编译参数；排序/列名等动态片段使用完整白名单映射并拒绝未知值。",
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open"
+        },
+        {
+          "rule_id": "MB-002",
+          "category": "persistence",
+          "severity": "CRITICAL",
+          "file_path": "src/main/resources/mapper/OrderSearchMapper.xml",
+          "line_start": 13,
+          "line_end": 13,
+          "title": "MyBatis XML 使用 ${} 字符串替换",
+          "evidence": "XML 第 13 行 SQL 使用 ${sortColumn} 直接替换：`ORDER BY ${sortColumn}`。",
+          "evidence_refs": [
+            {
+              "file_path": "src/main/resources/mapper/OrderSearchMapper.xml",
+              "line_start": 13,
+              "line_end": 13,
+              "quote": "XML 第 13 行 SQL 使用 ${sortColumn} 直接替换：`ORDER BY ${sortColumn}`。"
+            }
+          ],
+          "suggestion": "改用 #{} 预编译参数；排序/列名等动态片段使用完整白名单映射并拒绝未知值。",
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open"
+        }
+      ],
+      "dedup_dropped": [],
+      "findings": [
+        {
+          "finding_index": 0,
+          "fingerprint": "sha256:423b29f95bd93c09b267a3d3117eaa07df989fe04b28aa5b1f35709601bcbf5f",
+          "rule_id": "MB-002",
+          "severity": "CRITICAL",
+          "file_path": "src/main/resources/mapper/OrderSearchMapper.xml",
+          "line_start": 7,
+          "line_end": 7,
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open",
+          "outcome": "TP",
+          "invalid_reason": null,
+          "matched_label_id": "t-pos-03:L001"
+        },
+        {
+          "finding_index": 1,
+          "fingerprint": "sha256:0f579b7c5d5cb782f37b1e05e0c3f73c75277ed579523bcbad138f9815184313",
+          "rule_id": "MB-002",
+          "severity": "CRITICAL",
+          "file_path": "src/main/resources/mapper/OrderSearchMapper.xml",
+          "line_start": 13,
+          "line_end": 13,
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open",
+          "outcome": "TP",
+          "invalid_reason": null,
+          "matched_label_id": "t-pos-03:L002"
+        }
+      ],
+      "labels": [
+        {
+          "label_id": "t-pos-03:L001",
+          "rule_id": "MB-002",
+          "severity": "CRITICAL",
+          "file_path": "src/main/resources/mapper/OrderSearchMapper.xml",
+          "line_start": 7,
+          "line_end": 7,
+          "evidence": "LIKE 片段使用 ${keyword} 字符串替换，可被拼接注入",
+          "source": "synthetic",
+          "outcome": "TP",
+          "matched_finding_fingerprint": "sha256:423b29f95bd93c09b267a3d3117eaa07df989fe04b28aa5b1f35709601bcbf5f"
+        },
+        {
+          "label_id": "t-pos-03:L002",
+          "rule_id": "MB-002",
+          "severity": "CRITICAL",
+          "file_path": "src/main/resources/mapper/OrderSearchMapper.xml",
+          "line_start": 13,
+          "line_end": 13,
+          "evidence": "ORDER BY 使用 ${sortColumn} 字符串替换，可被拼接注入",
+          "source": "synthetic",
+          "outcome": "TP",
+          "matched_finding_fingerprint": "sha256:0f579b7c5d5cb782f37b1e05e0c3f73c75277ed579523bcbad138f9815184313"
+        }
+      ],
+      "matches": [
+        {
+          "finding_index": 0,
+          "fingerprint": "sha256:423b29f95bd93c09b267a3d3117eaa07df989fe04b28aa5b1f35709601bcbf5f",
+          "label_id": "t-pos-03:L001",
+          "overlap_lines": 1,
+          "finding_line_start": 7,
+          "finding_line_end": 7,
+          "label_line_start": 7,
+          "label_line_end": 7
+        },
+        {
+          "finding_index": 1,
+          "fingerprint": "sha256:0f579b7c5d5cb782f37b1e05e0c3f73c75277ed579523bcbad138f9815184313",
+          "label_id": "t-pos-03:L002",
+          "overlap_lines": 1,
+          "finding_line_start": 13,
+          "finding_line_end": 13,
+          "label_line_start": 13,
+          "label_line_end": 13
+        }
+      ],
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "invalid_predictions": 0,
+      "triggered_negative": false,
+      "failed": false,
+      "error": null,
+      "latency_ms": 0.10010000551119447
+    },
+    {
+      "case_id": "t-pos-04",
+      "repo_url": "https://github.com/Heeexy/SpringBoot-Shiro-Vue",
+      "pr": null,
+      "base_sha": "982e48097c8c6c43a5dae8a76cb8478719d68f81",
+      "head_sha": "28b0d76f2a368047d732d296f4f2180bb848da88",
+      "diff_path": "diffs/t-pos-04.diff",
+      "diff_hash": "sha256:7b64aa80b281710ebc9dd1b8211f2a2ddaa80aacf36b02dab1bd0ac60cf6d17e",
+      "split": "test",
+      "kind": "positive",
+      "source": "synthetic",
+      "tags": [
+        "rule:CC-001",
+        "executors-factory"
+      ],
+      "annotation_version": "benchmark-v0.1",
+      "raw_prediction_count": 2,
+      "raw_predictions": [
+        {
+          "rule_id": "CC-001",
+          "category": "concurrency",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/notify/AsyncNotifyService.java",
+          "line_start": 10,
+          "line_end": 10,
+          "title": "使用 Executors 工厂方法创建无界/无保护的线程池",
+          "evidence": "`Executors.newCachedThreadPool()` 使用 Executors.newCachedThreadPool 创建线程池：Fixed/Single 使用无界队列，Cached 允许近乎无限的线程数，突发流量下存在资源耗尽风险。",
+          "evidence_refs": [
+            {
+              "file_path": "src/main/java/com/repoguard/shop/notify/AsyncNotifyService.java",
+              "line_start": 10,
+              "line_end": 10,
+              "quote": "`Executors.newCachedThreadPool()` 使用 Executors.newCachedThreadPool 创建线程池：Fixed/Single 使用无界队列，Cached 允许近乎无限的线程数，突发流量下存在资源耗尽风险。"
+            }
+          ],
+          "suggestion": "使用 ThreadPoolExecutor 显式配置有界队列、有界最大线程数、命名 ThreadFactory 与拒绝策略。",
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open"
+        },
+        {
+          "rule_id": "CC-001",
+          "category": "concurrency",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/notify/AsyncNotifyService.java",
+          "line_start": 11,
+          "line_end": 11,
+          "title": "使用 Executors 工厂方法创建无界/无保护的线程池",
+          "evidence": "`Executors.newSingleThreadExecutor()` 使用 Executors.newSingleThreadExecutor 创建线程池：Fixed/Single 使用无界队列，Cached 允许近乎无限的线程数，突发流量下存在资源耗尽风险。",
+          "evidence_refs": [
+            {
+              "file_path": "src/main/java/com/repoguard/shop/notify/AsyncNotifyService.java",
+              "line_start": 11,
+              "line_end": 11,
+              "quote": "`Executors.newSingleThreadExecutor()` 使用 Executors.newSingleThreadExecutor 创建线程池：Fixed/Single 使用无界队列，Cached 允许近乎无限的线程数，突发流量下存在资源耗尽风险。"
+            }
+          ],
+          "suggestion": "使用 ThreadPoolExecutor 显式配置有界队列、有界最大线程数、命名 ThreadFactory 与拒绝策略。",
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open"
+        }
+      ],
+      "dedup_dropped": [],
+      "findings": [
+        {
+          "finding_index": 0,
+          "fingerprint": "sha256:176d65b17794540581da13fe7fc42e15c61b1a65b2de6a744a899f5039311b69",
+          "rule_id": "CC-001",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/notify/AsyncNotifyService.java",
+          "line_start": 10,
+          "line_end": 10,
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open",
+          "outcome": "TP",
+          "invalid_reason": null,
+          "matched_label_id": "t-pos-04:L001"
+        },
+        {
+          "finding_index": 1,
+          "fingerprint": "sha256:5ba673d3948596fbcf514e0714cf06db60b10629261d016f44064d241e8edc74",
+          "rule_id": "CC-001",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/notify/AsyncNotifyService.java",
+          "line_start": 11,
+          "line_end": 11,
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open",
+          "outcome": "TP",
+          "invalid_reason": null,
+          "matched_label_id": "t-pos-04:L002"
+        }
+      ],
+      "labels": [
+        {
+          "label_id": "t-pos-04:L001",
+          "rule_id": "CC-001",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/notify/AsyncNotifyService.java",
+          "line_start": 10,
+          "line_end": 10,
+          "evidence": "Executors.newCachedThreadPool 最大线程数近似无界",
+          "source": "synthetic",
+          "outcome": "TP",
+          "matched_finding_fingerprint": "sha256:176d65b17794540581da13fe7fc42e15c61b1a65b2de6a744a899f5039311b69"
+        },
+        {
+          "label_id": "t-pos-04:L002",
+          "rule_id": "CC-001",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/notify/AsyncNotifyService.java",
+          "line_start": 11,
+          "line_end": 11,
+          "evidence": "Executors.newSingleThreadExecutor 使用无界任务队列",
+          "source": "synthetic",
+          "outcome": "TP",
+          "matched_finding_fingerprint": "sha256:5ba673d3948596fbcf514e0714cf06db60b10629261d016f44064d241e8edc74"
+        }
+      ],
+      "matches": [
+        {
+          "finding_index": 0,
+          "fingerprint": "sha256:176d65b17794540581da13fe7fc42e15c61b1a65b2de6a744a899f5039311b69",
+          "label_id": "t-pos-04:L001",
+          "overlap_lines": 1,
+          "finding_line_start": 10,
+          "finding_line_end": 10,
+          "label_line_start": 10,
+          "label_line_end": 10
+        },
+        {
+          "finding_index": 1,
+          "fingerprint": "sha256:5ba673d3948596fbcf514e0714cf06db60b10629261d016f44064d241e8edc74",
+          "label_id": "t-pos-04:L002",
+          "overlap_lines": 1,
+          "finding_line_start": 11,
+          "finding_line_end": 11,
+          "label_line_start": 11,
+          "label_line_end": 11
+        }
+      ],
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "invalid_predictions": 0,
+      "triggered_negative": false,
+      "failed": false,
+      "error": null,
+      "latency_ms": 0.36419997923076153
+    },
+    {
+      "case_id": "t-pos-05",
+      "repo_url": "https://github.com/yangzongzhuan/RuoYi-Vue",
+      "pr": null,
+      "base_sha": "13f605a3c694ecc17e698db6de755fad8a49f9e4",
+      "head_sha": "6b45e77b9b8d28df32d6303895a9188fb24fad2e",
+      "diff_path": "diffs/t-pos-05.diff",
+      "diff_hash": "sha256:9f5dc943741ac4f21c3391accac26cccc2e6f8615acf37e245a360411a09349b",
+      "split": "test",
+      "kind": "positive",
+      "source": "synthetic",
+      "tags": [
+        "rule:CC-002",
+        "check-then-insert"
+      ],
+      "annotation_version": "benchmark-v0.1",
+      "raw_prediction_count": 1,
+      "raw_predictions": [
+        {
+          "rule_id": "CC-002",
+          "category": "concurrency",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/order/OrderCreateService.java",
+          "line_start": 17,
+          "line_end": 19,
+          "title": "先查询判断再写入，缺少原子性保护存在并发竞态",
+          "evidence": "OrderCreateService.createOrder 先执行查询 `orderMapper.selectByOrderNo(order.getOrderNo())`（第 17 行），基于查询结果判断后执行写入 `orderMapper.insert(order)`（第 19 行）；检查与写入不在同一原子操作中，未见锁、CAS/版本号、条件更新或唯一约束保护。",
+          "evidence_refs": [
+            {
+              "file_path": "src/main/java/com/repoguard/shop/order/OrderCreateService.java",
+              "line_start": 17,
+              "line_end": 19,
+              "quote": "OrderCreateService.createOrder 先执行查询 `orderMapper.selectByOrderNo(order.getOrderNo())`（第 17 行），基于查询结果判断后执行写入 `orderMapper.insert(order)`（第 19 行）；检查与写入不在同一原子操作中，未见锁、CAS/版本号、条件更新或唯一约束保护。"
+            }
+          ],
+          "suggestion": "改用原子条件 UPDATE + 影响行数判断、CAS/乐观锁、锁或数据库唯一约束保证原子性。",
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open"
+        }
+      ],
+      "dedup_dropped": [],
+      "findings": [
+        {
+          "finding_index": 0,
+          "fingerprint": "sha256:f2039507a01e14d59ffeb8c3b84a5c834d7ca82147172ba5dda8187277794465",
+          "rule_id": "CC-002",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/order/OrderCreateService.java",
+          "line_start": 17,
+          "line_end": 19,
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open",
+          "outcome": "TP",
+          "invalid_reason": null,
+          "matched_label_id": "t-pos-05:L001"
+        }
+      ],
+      "labels": [
+        {
+          "label_id": "t-pos-05:L001",
+          "rule_id": "CC-002",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/order/OrderCreateService.java",
+          "line_start": 17,
+          "line_end": 19,
+          "evidence": "先查订单是否存在再插入，缺少唯一约束/锁/CAS，并发下会重复创建订单",
+          "source": "synthetic",
+          "outcome": "TP",
+          "matched_finding_fingerprint": "sha256:f2039507a01e14d59ffeb8c3b84a5c834d7ca82147172ba5dda8187277794465"
+        }
+      ],
+      "matches": [
+        {
+          "finding_index": 0,
+          "fingerprint": "sha256:f2039507a01e14d59ffeb8c3b84a5c834d7ca82147172ba5dda8187277794465",
+          "label_id": "t-pos-05:L001",
+          "overlap_lines": 3,
+          "finding_line_start": 17,
+          "finding_line_end": 19,
+          "label_line_start": 17,
+          "label_line_end": 19
+        }
+      ],
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "invalid_predictions": 0,
+      "triggered_negative": false,
+      "failed": false,
+      "error": null,
+      "latency_ms": 0.5579999997280538
+    },
+    {
+      "case_id": "t-pos-06",
+      "repo_url": "https://github.com/Heeexy/SpringBoot-Shiro-Vue",
+      "pr": null,
+      "base_sha": "f68e07d2e6f9ce597c48d25949465ee1a7ef9f9d",
+      "head_sha": "8a4333c8f01ddfb689675ad7fe78502975503d16",
+      "diff_path": "diffs/t-pos-06.diff",
+      "diff_hash": "sha256:ba2793fe2aa6a5e59663d3572a70e5653dfe60b883a4bd21574511b9540d8a48",
+      "split": "test",
+      "kind": "positive",
+      "source": "synthetic",
+      "tags": [
+        "rule:SE-001",
+        "long-id-json"
+      ],
+      "annotation_version": "benchmark-v0.1",
+      "raw_prediction_count": 2,
+      "raw_predictions": [
+        {
+          "rule_id": "SE-001",
+          "category": "serialization",
+          "severity": "MEDIUM",
+          "file_path": "src/main/java/com/repoguard/shop/coupon/vo/MemberCouponVO.java",
+          "line_start": 5,
+          "line_end": 5,
+          "title": "Controller 返回对象的 Long ID 字段会序列化为 JSON 数字",
+          "evidence": "MemberCouponVO.id 为 `Long` 且未见 @JsonSerialize(using = ToStringSerializer.class) / @JsonFormat(shape = STRING) 注解；该类型由 Controller MemberCouponController.getCoupon（第 16 行）返回，前端 JS Number 解析 64 位雪花 ID 可能丢精度。",
+          "evidence_refs": [
+            {
+              "file_path": "src/main/java/com/repoguard/shop/coupon/vo/MemberCouponVO.java",
+              "line_start": 5,
+              "line_end": 5,
+              "quote": "MemberCouponVO.id 为 `Long` 且未见 @JsonSerialize(using = ToStringSerializer.class) / @JsonFormat(shape = STRING) 注解；该类型由 Controller MemberCouponController.getCoupon（第 16 行）返回，前端 JS Number 解析 64 位雪花 ID 可能丢精度。"
+            }
+          ],
+          "suggestion": "对 ID 字段加 @JsonSerialize(using = ToStringSerializer.class) 或全局配置 Long→String，或直接返回 String ID。",
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open"
+        },
+        {
+          "rule_id": "SE-001",
+          "category": "serialization",
+          "severity": "MEDIUM",
+          "file_path": "src/main/java/com/repoguard/shop/coupon/vo/MemberCouponVO.java",
+          "line_start": 6,
+          "line_end": 6,
+          "title": "Controller 返回对象的 Long ID 字段会序列化为 JSON 数字",
+          "evidence": "MemberCouponVO.memberId 为 `Long` 且未见 @JsonSerialize(using = ToStringSerializer.class) / @JsonFormat(shape = STRING) 注解；该类型由 Controller MemberCouponController.getCoupon（第 16 行）返回，前端 JS Number 解析 64 位雪花 ID 可能丢精度。",
+          "evidence_refs": [
+            {
+              "file_path": "src/main/java/com/repoguard/shop/coupon/vo/MemberCouponVO.java",
+              "line_start": 6,
+              "line_end": 6,
+              "quote": "MemberCouponVO.memberId 为 `Long` 且未见 @JsonSerialize(using = ToStringSerializer.class) / @JsonFormat(shape = STRING) 注解；该类型由 Controller MemberCouponController.getCoupon（第 16 行）返回，前端 JS Number 解析 64 位雪花 ID 可能丢精度。"
+            }
+          ],
+          "suggestion": "对 ID 字段加 @JsonSerialize(using = ToStringSerializer.class) 或全局配置 Long→String，或直接返回 String ID。",
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open"
+        }
+      ],
+      "dedup_dropped": [],
+      "findings": [
+        {
+          "finding_index": 0,
+          "fingerprint": "sha256:a6299f61afeae7e53aac58049ad02f7f955da12c3eab1df092d0fbbc5dbd4465",
+          "rule_id": "SE-001",
+          "severity": "MEDIUM",
+          "file_path": "src/main/java/com/repoguard/shop/coupon/vo/MemberCouponVO.java",
+          "line_start": 5,
+          "line_end": 5,
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open",
+          "outcome": "TP",
+          "invalid_reason": null,
+          "matched_label_id": "t-pos-06:L001"
+        },
+        {
+          "finding_index": 1,
+          "fingerprint": "sha256:eafbdb819548394a31dccf197c61ca21afe1729104e20d989c15959311706631",
+          "rule_id": "SE-001",
+          "severity": "MEDIUM",
+          "file_path": "src/main/java/com/repoguard/shop/coupon/vo/MemberCouponVO.java",
+          "line_start": 6,
+          "line_end": 6,
+          "confidence": 1.0,
+          "source": "rule",
+          "status": "open",
+          "outcome": "TP",
+          "invalid_reason": null,
+          "matched_label_id": "t-pos-06:L002"
+        }
+      ],
+      "labels": [
+        {
+          "label_id": "t-pos-06:L001",
+          "rule_id": "SE-001",
+          "severity": "MEDIUM",
+          "file_path": "src/main/java/com/repoguard/shop/coupon/vo/MemberCouponVO.java",
+          "line_start": 5,
+          "line_end": 5,
+          "evidence": "Controller 返回的 MemberCouponVO.id 为 Long 且未转字符串",
+          "source": "synthetic",
+          "outcome": "TP",
+          "matched_finding_fingerprint": "sha256:a6299f61afeae7e53aac58049ad02f7f955da12c3eab1df092d0fbbc5dbd4465"
+        },
+        {
+          "label_id": "t-pos-06:L002",
+          "rule_id": "SE-001",
+          "severity": "MEDIUM",
+          "file_path": "src/main/java/com/repoguard/shop/coupon/vo/MemberCouponVO.java",
+          "line_start": 6,
+          "line_end": 6,
+          "evidence": "Controller 返回的 MemberCouponVO.memberId 为 Long 且未转字符串",
+          "source": "synthetic",
+          "outcome": "TP",
+          "matched_finding_fingerprint": "sha256:eafbdb819548394a31dccf197c61ca21afe1729104e20d989c15959311706631"
+        }
+      ],
+      "matches": [
+        {
+          "finding_index": 0,
+          "fingerprint": "sha256:a6299f61afeae7e53aac58049ad02f7f955da12c3eab1df092d0fbbc5dbd4465",
+          "label_id": "t-pos-06:L001",
+          "overlap_lines": 1,
+          "finding_line_start": 5,
+          "finding_line_end": 5,
+          "label_line_start": 5,
+          "label_line_end": 5
+        },
+        {
+          "finding_index": 1,
+          "fingerprint": "sha256:eafbdb819548394a31dccf197c61ca21afe1729104e20d989c15959311706631",
+          "label_id": "t-pos-06:L002",
+          "overlap_lines": 1,
+          "finding_line_start": 6,
+          "finding_line_end": 6,
+          "label_line_start": 6,
+          "label_line_end": 6
+        }
+      ],
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "invalid_predictions": 0,
+      "triggered_negative": false,
+      "failed": false,
+      "error": null,
+      "latency_ms": 0.7534000324085355
+    },
+    {
+      "case_id": "t-neg-01",
+      "repo_url": "https://github.com/yangzongzhuan/RuoYi-Vue",
+      "pr": null,
+      "base_sha": "2f6f0655d8258860fcdeed9ecb13b79f9cfbeb68",
+      "head_sha": "f5616ee454df35c5974c828aed250c38398a02b5",
+      "diff_path": "diffs/t-neg-01.diff",
+      "diff_hash": "sha256:4f02d71edc470bec4744f6afa3edc030f0dfe1d10190a5b00730a1b3b003e02c",
+      "split": "test",
+      "kind": "negative",
+      "source": "hard-negative",
+      "tags": [
+        "hard-negative",
+        "rule:LK-001",
+        "lua-safe-unlock"
+      ],
+      "annotation_version": "benchmark-v0.1",
+      "raw_prediction_count": 0,
+      "raw_predictions": [],
+      "dedup_dropped": [],
+      "findings": [],
+      "labels": [],
+      "matches": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "invalid_predictions": 0,
+      "triggered_negative": false,
+      "failed": false,
+      "error": null,
+      "latency_ms": 0.7499999483115971
+    },
+    {
+      "case_id": "t-neg-02",
+      "repo_url": "https://github.com/Heeexy/SpringBoot-Shiro-Vue",
+      "pr": null,
+      "base_sha": "5e0bbe4b55efe6c5e6ff39aef12767a57b3af5dd",
+      "head_sha": "6644fa84076852f73867f069021c320beeaf7a40",
+      "diff_path": "diffs/t-neg-02.diff",
+      "diff_hash": "sha256:bb69d066ac8f204aa37458618005964b831f53d62d13706957f42a94431813b6",
+      "split": "test",
+      "kind": "negative",
+      "source": "hard-negative",
+      "tags": [
+        "hard-negative",
+        "rule:MQ-001",
+        "natural-idempotent"
+      ],
+      "annotation_version": "benchmark-v0.1",
+      "raw_prediction_count": 0,
+      "raw_predictions": [],
+      "dedup_dropped": [],
+      "findings": [],
+      "labels": [],
+      "matches": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "invalid_predictions": 0,
+      "triggered_negative": false,
+      "failed": false,
+      "error": null,
+      "latency_ms": 0.30590000096708536
+    },
+    {
+      "case_id": "t-neg-03",
+      "repo_url": "https://github.com/yangzongzhuan/RuoYi-Vue",
+      "pr": null,
+      "base_sha": "0c4234535d515ab2d7ba7c1c77cfdb7fc15a001b",
+      "head_sha": "d0381b10b38ea8e56b654be62f7621b81383c9a4",
+      "diff_path": "diffs/t-neg-03.diff",
+      "diff_hash": "sha256:607027a58294b1f9d2b4b7be6e0f0887c6c1d863824af4b484eea6c9816de534",
+      "split": "test",
+      "kind": "negative",
+      "source": "hard-negative",
+      "tags": [
+        "hard-negative",
+        "rule:CC-001",
+        "virtual-thread-injected-bean"
+      ],
+      "annotation_version": "benchmark-v0.1",
+      "raw_prediction_count": 0,
+      "raw_predictions": [],
+      "dedup_dropped": [],
+      "findings": [],
+      "labels": [],
+      "matches": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "invalid_predictions": 0,
+      "triggered_negative": false,
+      "failed": false,
+      "error": null,
+      "latency_ms": 0.28330000350251794
+    },
+    {
+      "case_id": "t-neg-04",
+      "repo_url": "https://github.com/Heeexy/SpringBoot-Shiro-Vue",
+      "pr": null,
+      "base_sha": "d36e813caf6e7ce05ed750b65934f635f1c9d238",
+      "head_sha": "ef61911a90b7d33a3d871e17242f1216d8196b93",
+      "diff_path": "diffs/t-neg-04.diff",
+      "diff_hash": "sha256:a30659e0ca33802a5998d8242383808cd93ceb163998481ef45be9627e1b9e36",
+      "split": "test",
+      "kind": "negative",
+      "source": "hard-negative",
+      "tags": [
+        "hard-negative",
+        "rule:SE-001",
+        "global-long-to-string"
+      ],
+      "annotation_version": "benchmark-v0.1",
+      "raw_prediction_count": 0,
+      "raw_predictions": [],
+      "dedup_dropped": [],
+      "findings": [],
+      "labels": [],
+      "matches": [],
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "invalid_predictions": 0,
+      "triggered_negative": false,
+      "failed": false,
+      "error": null,
+      "latency_ms": 0.7901000208221376
+    }
+  ],
+  "limitations": [
+    "本次为 rules 模式纯确定性规则基线（T1-5 12 条规则，无 LLM 参与）；基准集 v0 全部为受控合成补丁，不包含真实 PR 正例，`real-only` 口径无正例标签，指标仅反映 synthetic 口径下的规则行为，不等同于真实仓库泛化效果。",
+    "`rules` / 回放模式不涉及 LLM 结构化输出：Schema 合法率、首次通过率、dropped_by_verifier、token 与 LLM 成本均记 N/A 或 0，不按 100% 填充。",
+    "延迟仅统计本地逐 case 处理耗时，未包含数据集加载、报告落盘与真实 LLM 网络延迟。",
+    "当前为 Phase 1 规则基线对照结果，不得作为最终 Agent 验收结论写入简历或对外宣传。",
+    "主口径目标核对使用 `real-only`；`with-synthetic` 同时展示供对照。",
+    "本次在 `test` split 上运行；按 rubric，test 仅允许在候选版本冻结后按预算评估，若尚未冻结/编号留档则结果仅作探索性参考。",
+    "本 split 含 6 条 synthetic 样本；`real-only` 与 `with-synthetic` 的差异仅来自 synthetic 样本。"
+  ],
+  "human_adoption": {
+    "applicable": false,
+    "note": "尚未进行人工采纳率抽样（≥30 条盲评），记 N/A。"
+  },
+  "appendix": {
+    "run_id": "20261218T095727Z-test-rules-6f73ffbe",
+    "reproduce_note": "规则/回放模式为本地确定性运行；可用 CLI 参数 --dataset/--split/--mode 及相同预测文件复现。",
+    "all_runs_note": "每次评测应独立编号留档；本 JSON 包含原始预测、去重记录与逐 case 匹配明细。"
+  }
+}
