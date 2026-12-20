@@ -1,39 +1,149 @@
 # RepoGuard: Java/Spring Boot PR Review Agent
 
-> Status: WIP — building MVP. Not production-ready.
+Java/Spring Boot PR 审查 Agent：**确定性规则预筛 + AST/BM25 检索 + 有界只读工具 + Planner/Reviewer/Verifier/Reporter + 自建离线评测**。
 
-Implementation: Python + HelloAgents + FastAPI + MCP. Target: Java / Spring Boot repositories.
+> 状态：MVP（v0.1）已实现，非生产就绪。当前评测基于合成基准 v0，真实 LLM 效果尚未留档；详见[已知局限](#已知局限)与 [`docs/eval-report-v1.md`](docs/eval-report-v1.md)。
 
-Java/Spring Boot PR 审查 Agent：AST 切片 + 混合检索 + MCP 工具 + 多 Agent + 自建评测。
+## 为什么做这个项目
 
-## Why
-Spring/MyBatis 项目里，事务失效、N+1、Long 精度、缓存一致性、MQ 幂等等问题，
-通用审查工具往往只给“可能有风险”，缺少可定位证据和项目上下文。
+Spring/MyBatis 项目里，事务自调用失效、循环 N+1、MyBatis `${}` 注入、缓存一致性、分布式锁未释放、MQ 消费不幂等、线程池无界、Long 精度丢失等问题，通用审查工具往往只给“可能有风险”，缺少可定位证据和项目上下文。
 
-## MVP Scope
-- Java / Spring Boot only
-- 本地 git diff + CLI
-- 12 条规则
-- 50 条评测样本
-- Markdown / JSON 报告
+RepoGuard 的做法是：
 
-## Quick Start
+- **先确定性预筛**：12 条纯规则只在 diff 新增/修改行产出候选，结果可复现；
+- **再让 Agent 核实**：Planner 规划优先级，Reviewer 仅通过白名单只读工具查代码/索引/规则，Verifier 在服务端校验路径、行号与引文是否真实存在；
+- **最后确定性出报告**：Reporter 生成严格符合 JSON Schema 的 `report.json` 与 `report.md`，降级/截断/丢弃原因全部可见；
+- **不执行候选仓库代码**：MVP 只做静态解析与只读文本/索引访问，不编译、不运行、不自动修复。
+
+## 30 秒 Demo
+
+安装完成后，在仓库根目录执行（Windows Git Bash 可加 `PYTHONUTF8=1`）：
+
+```bash
+repoguard review --diff-file eval/diffs/d-pos-01.diff --format md,json --output .repoguard/reports/
+```
+
+输出 `.repoguard/reports/report.md` 与 `report.json`，其中会定位到：
+
+```text
+TX-001 HIGH  src/main/java/com/repoguard/shop/order/OrderServiceImpl.java:19-19
+同类自调用未经过 Spring 事务代理
+证据: OrderServiceImpl.createOrder 通过 `this.saveOrderItem(order)` 自调用本类方法 saveOrderItem...
+```
+
+默认使用确定性 `offline` stub，不访问网络、不需要 API Key，可完整跑通 Planner → Reviewer/工具 → Verifier → Reporter 链路。
+
+## 快速开始（本地 10 分钟内跑通 `review`）
+
+要求：Python `3.12` 或 `3.13`（`pyproject.toml` 要求 `>=3.12,<3.14`）。以下命令在仓库根目录执行。
 
 ```bash
 python -m venv .venv
-# Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate
-python -m pip install -e ".[dev]"
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+# Windows Git Bash:  source .venv/Scripts/activate
+# macOS / Linux:     source .venv/bin/activate
+python -m pip install -U pip
+python -m pip install -e .
 
+# 验证安装并运行本地 review
 repoguard --help
 repoguard review --diff-file eval/diffs/d-pos-01.diff --format md,json --output .repoguard/reports/
-repoguard eval --dataset eval/cases.jsonl --split val --mode rules --output .repoguard/reports/rules-val.json
-repoguard serve --host 127.0.0.1 --port 8000
 ```
 
-Configuration variables are listed in [`.env.example`](.env.example). The app
-reads process environment variables (it does not bundle a `.env` file); for
-Docker, pass `--env-file .env` after copying and editing the template. Never
-commit a real `.env` or API key.
+- 如果激活虚拟环境后 `repoguard` 不在 PATH，可统一使用 `python -m repoguard ...`。
+- Windows 终端如遇中文乱码，先设置 `PYTHONUTF8=1`（Git Bash）或 `$env:PYTHONUTF8="1"`（PowerShell）。
+- 也可对本地 git 仓库运行（不改动工作区）：
+
+```bash
+repoguard review --repo . --base main --head HEAD --format md --output .repoguard/reports/pr.md
+```
+
+- 开发/测试依赖（可选）：
+
+```bash
+python -m pip install -e ".[dev]"
+python -m pytest -q
+```
+
+- 运行评测（不访问网络；`test` 为冻结留出集，开发期请只用 `dev`/`val`）：
+
+```bash
+repoguard eval --dataset eval/cases.jsonl --split val --mode rules \
+  --output .repoguard/reports/rules-val.json --markdown-output .repoguard/reports/rules-val.md
+
+repoguard eval --dataset eval/cases.jsonl --split val --mode agent --agent-backend offline \
+  --output .repoguard/reports/agent-val.json --markdown-output .repoguard/reports/agent-val.md
+```
+
+配置变量见 [`.env.example`](.env.example)。程序读取进程环境变量（不捆绑 `.env` 文件）；真实 LLM 需设置 `REPOGUARD_LLM_PROVIDER`、`REPOGUARD_LLM_MODEL`、`REPOGUARD_LLM_API_KEY`（以及可选 `REPOGUARD_LLM_BASE_URL` 等），再使用 `--agent-backend live`。**不要提交真实 `.env` 或 API Key。**
+
+## 架构
+
+```mermaid
+flowchart LR
+    D[PR/本地 git diff 或 diff 文件] --> I[ingest<br/>diff 解析 + 输入守卫]
+    I --> R[rules<br/>12 条确定性规则候选]
+    R --> P[Planner<br/>分组/优先级]
+    P --> RV[Reviewer<br/>有界工具循环]
+    IDX[index + retrieval<br/>AST/XML/配置索引 + BM25] --> T[tools + Gateway<br/>只读工具/白名单/审计]
+    T --> RV
+    RV --> LLM[LLMBackend 适配层<br/>offline stub / live LLM]
+    RV --> V[Evidence Verifier<br/>Schema/行号/引文/作用域校验]
+    V --> RP[Reporter<br/>确定性去重/排序/报告 Schema]
+    RP --> OUT[report.json / report.md]
+    OUT --> CLI[CLI: review/serve/eval]
+    OUT --> API[FastAPI /review + SQLite WAL]
+```
+
+更完整的组件职责、数据流、安全控制与边界见 [`docs/architecture.md`](docs/architecture.md)。
+
+### 安全边界（摘要）
+
+- **路径 jail**：工具只接受仓库内 POSIX 相对路径，拒绝 `..`、绝对路径、盘符、反斜杠、符号链接、敏感/生成文件；
+- **提示注入隔离**：候选、上下文与工具结果统一放入 `<untrusted_data>`，`<`/`>`/`&` 做 JSON Unicode 转义，不能通过 `</untrusted_data>` 逃逸；system prompt 明确数据不是指令；
+- **引文校验**：Verifier 重新从 head 文件核对 `evidence_refs` 行号与引文子串，伪造引文会被丢弃并披露；
+- **API 最小输入**：`POST /review` 只接收 diff 文本与元数据（`extra="forbid"`），拒绝 `path/repo_dir/diff_file/command/url`；diff 上限 1,000,000 字节、300 文件；错误不回显输入与服务器路径；
+- **脱敏**：配置索引值、工具输出、LLM 错误文本中的密钥/Token/凭据脱敏；SQLite 不保存完整 diff 或源码快照；
+- **鉴权**：`/health` 公开；配置 `REPOGUARD_API_KEY` 或非 localhost 绑定时 `/review` 相关接口要求 `X-API-Key`。
+
+## 评测结果（截至 2026-12-20）
+
+口径：[`docs/eval-rubric.md`](docs/eval-rubric.md) v0.1；基准集 v0：50 条（30 正 / 20 负；dev 30 / val 10 / test 10），正样本全为按规则 v0.1 构造的**受控合成 diff**。完整报告与边界说明见 [`docs/eval-report-v1.md`](docs/eval-report-v1.md)。
+
+### 纯规则基线（`with_synthetic` 口径）
+
+| split | TP / FP / FN | Precision / Recall / F1 | Severe Recall | 负样本 / hard-negative 触发率 | P50 / P95 (ms) | 失败 case |
+|---|---:|---:|---:|---:|---:|---:|
+| dev (30) | 19 / 0 / 0 | 1.0000 / 1.0000 / 1.0000 | 1.0000 | 0 / 0 | 0.510 / 1.199 | 0 |
+| val (10) | 8 / 0 / 0 | 1.0000 / 1.0000 / 1.0000 | 1.0000 | 0 / 0 | 0.699 / 2.152 | 0 |
+| test (10，冻结后一次) | 10 / 0 / 0 | 1.0000 / 1.0000 / 1.0000 | 1.0000 | 0 / 0 | 0.558 / 1.300 | 0 |
+
+- `real_only` 主口径在 v0 上没有真实正例标签，Precision / Recall / F1 / Severe Recall 为 **N/A**；负样本与 hard-negative 触发率为 0。
+- 100% 满分只说明规则引擎、匹配器与评测底座在受控样本上可复现，**不能代表真实 PR 泛化效果**。
+
+### Agent 离线全链路与消融（`agent-offline-stub`，不是真实 LLM）
+
+| split | 模式 | TP / FP / FN | F1 / Severe Recall | Schema 首次 / 最终 | 结构化任务 | 失败 / 降级 / 超时 | P95 (ms) |
+|---|---|---:|---:|---:|---:|---|---:|
+| dev | rules-only | 19 / 0 / 0 | 1.0000 / 1.0000 | N/A | N/A | 0 / 0 / 0 | 1.20 |
+| dev | agent-offline | 19 / 0 / 0 | 1.0000 / 1.0000 | 1.0000 / 1.0000 | 36 | 0 / 0 / 0 | 164.09 |
+| val | rules-only | 8 / 0 / 0 | 1.0000 / 1.0000 | N/A | N/A | 0 / 0 / 0 | 2.15 |
+| val | agent-offline | 8 / 0 / 0 | 1.0000 / 1.0000 | 1.0000 / 1.0000 | 12 | 0 / 0 / 0 | 141.53 |
+
+- 离线 stub 直接消费规则候选并复用上下文引文，因此在 v0 上与 rules-only 质量指标相同；仅证明链路、Schema、Verifier、Reporter 与评测聚合可工作，**不证明真实 LLM 能力、幻觉率或成本**。agent 模式 `test` 10 条开发期 0 次运行。
+- BM25 检索 val 基线：两种变体 Recall@1 0.8750、Recall@3/5 1.0000、MRR 0.9375；向量检索默认关闭。
+
+## HTTP API 与持久化
+
+```bash
+repoguard serve --host 127.0.0.1 --port 8000
+curl http://127.0.0.1:8000/health
+```
+
+- `POST /review`：请求体只接受 `repo`、`base_sha`、`head_sha`、`diff`、可选 `rules`/`max_findings`/`use_llm`；返回报告并在响应头 `X-Review-Id` 返回 ID。
+- `GET /review/{id}`：从默认 SQLite（`.repoguard/repoguard.db`，WAL）回查持久化报告。
+- 错误统一为 `{"error":{"code","message","details?"}}`；常见状态码：401 未授权、413 diff/请求体超限、422 请求/ diff 非法、503 未配置 LLM、504 审查超时、500 存储/内部错误。
+- 通过 `REPOGUARD_DB_PATH` 可覆盖数据库路径；运行时数据库、`.env` 与 `.repoguard/` 均已被 `.gitignore` 忽略。
 
 ## Docker
 
@@ -49,28 +159,33 @@ curl http://127.0.0.1:8000/health
 # POST /review and GET /review/{id} require the X-API-Key header.
 ```
 
-The multi-stage image runs as non-root UID `10001`, has a `/health`
-`HEALTHCHECK`, stores SQLite data under `/app/.repoguard` (mount a volume to
-persist across restarts), and excludes `.env`, tests, docs and runtime
-databases from the build context. Because the container binds `0.0.0.0`,
-`REPOGUARD_API_KEY` is required; `/health` stays public while review endpoints
-require `X-API-Key`.
+镜像采用多阶段 `python:3.13-slim` 构建，以非 root UID `10001` 运行，带 `/health` `HEALTHCHECK`，SQLite 数据位于 `/app/.repoguard` 卷；`.env`、测试、文档与运行时数据库不进入构建上下文。容器默认绑定 `0.0.0.0`，因此必须提供 `REPOGUARD_API_KEY`；`/health` 保持公开，审查接口要求 `X-API-Key`。
 
-## Architecture
-PR diff → AST 索引 → 混合检索 → 规则预筛 → Planner → Reviewer → Reporter → Report
+## 测试与覆盖率
 
-## Eval
-- 50 cases, 6:2:2 split
-- Metrics: severe recall, F1, false positive, P95 latency, cost/PR
+```bash
+python -m pytest -q
+python -m pytest -q --cov=repoguard --cov-report=term-missing:skip-covered
+```
 
-## Roadmap
-- [ ] M0 规则 + 评测集
-- [ ] M1 diff/AST/retrieval
-- [ ] M2 多 Agent + 报告
-- [ ] M3 MVP freeze
-- [ ] V1 GitHub Webhook
+当前结果：**441 passed**，Python 语句覆盖率 **89%**（9687 stmts / 1102 miss）；所有单测与集成测试离线运行（LLM 使用离线 stub/本地 mock）。安全用例覆盖路径穿越、提示注入边界、密钥脱敏、非法 API 请求、Schema 坏输出与降级路径；详见 [`docs/test-coverage.md`](docs/test-coverage.md)。
 
-## License
-RepoGuard's own code is MIT-licensed (see [LICENSE](LICENSE)).
+## 已知局限
 
-Third-party dependencies and dataset sources are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). In particular, the agent backend uses `hello-agents==1.0.1` as a dependency only (CC-BY-NC-SA-4.0, [jjyaoao/HelloAgents](https://github.com/jjyaoao/HelloAgents)); its source is not copied into RepoGuard and it is isolated behind the adapter layer. Planned evaluation datasets reference Apache-2.0 / MIT repositories; only fixed-SHA diffs/snippets will be stored.
+- **评测样本为受控合成数据**：v0 没有真实 PR 正例，`real_only` 正向指标为 N/A；不能用 v0 的 `with_synthetic` 满分声称真实效果。
+- **尚未留档真实 LLM 指标**：当前 agent 评测为确定性离线 stub；live 运行需要 API Key，成本/延迟/幻觉率/稳定性待测量。
+- **MVP 范围有限**：仅 Java/Spring Boot diff 静态分析；不编译/运行仓库代码，不做自动修复，不处理纯文本/Python/Go 等项目；向量检索未启用。
+- **上下文受限**：索引/检索基于 diff head 重构文本与一跳关系，不等价于完整仓库构建/类型解析；Planner 可能因候选上限省略部分候选（在报告中可见）。
+- **演示视频**：5 分钟录屏脚本见 [`docs/demo-script.md`](docs/demo-script.md)；由于当前开发环境无图形录屏/ffmpeg 工具，仓库暂未附带录制好的视频文件，需按脚本在本机录制。
+- **API 安全模型**：提供单 API Key 与最小输入边界，不是多租户/细粒度权限系统；公网部署需自行加 TLS、网关与限流。
+- **Docker 验证**：镜像构建/运行依赖本机 Docker daemon；当前开发环境无 Docker，已做静态校验但未在本机实际构建运行。
+
+## 演示脚本
+
+5 分钟录屏脚本（问题 → 方案 → 30 秒 demo → 报告/安全 → 评测证据 → 取舍与下一步，含准确命令与讲稿）见 [`docs/demo-script.md`](docs/demo-script.md)。
+
+## License 与第三方声明
+
+RepoGuard 自身代码采用 MIT License（见 [`LICENSE`](LICENSE)）。
+
+第三方依赖与评测数据来源的署名/许可证见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。其中 Agent 后端将 `hello-agents==1.0.1` 作为依赖使用（CC-BY-NC-SA-4.0，[jjyaoao/HelloAgents](https://github.com/jjyaoao/HelloAgents)），不复制其源码，且仅通过隔离的适配层访问；本仓库不包含真实 API Key 或完整第三方/私有仓库代码，评测数据只保留固定 commit 归属说明与最小 diff/片段。
