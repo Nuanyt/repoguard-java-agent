@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
@@ -23,7 +22,7 @@ from .llm import (
     LLMSchemaError,
     LLMTimeoutError,
 )
-from .prompts import PromptTemplate, load_prompt_template, load_schema
+from .prompts import PromptTemplate, load_prompt_template, load_schema, wrap_untrusted_data
 
 PLANNER_SCHEMA_NAME = "planner-output.schema.json"
 MIN_GROUP_CONTEXT_BUDGET_TOKENS = 512
@@ -332,11 +331,7 @@ class Planner:
             )
 
         payload = self._build_payload(items)
-        user_content = (
-            "<untrusted_data>\n"
-            + json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-            + "\n</untrusted_data>"
-        )
+        user_content = wrap_untrusted_data(payload)
         messages = [
             {"role": "system", "content": self.prompt_template.text},
             {"role": "user", "content": user_content},

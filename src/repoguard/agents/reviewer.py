@@ -26,7 +26,7 @@ from .llm import (
     LLMError,
     LLMResponse,
 )
-from .prompts import PromptTemplate, load_prompt_template, load_schema
+from .prompts import PromptTemplate, load_prompt_template, load_schema, wrap_untrusted_data
 
 REVIEWER_PROMPT_NAME = "reviewer_v1.md"
 REVIEWER_OUTPUT_SCHEMA_NAME = "reviewer-output.schema.json"
@@ -546,11 +546,7 @@ class Reviewer:
         }
         if file_lines and batch.file_path in file_lines:
             payload["file_total_lines"] = len(tuple(file_lines[batch.file_path]))
-        user_content = (
-            "<untrusted_data>\n"
-            + json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-            + "\n</untrusted_data>"
-        )
+        user_content = wrap_untrusted_data(payload)
         return [
             {"role": "system", "content": self.prompt_template.text},
             {"role": "user", "content": user_content},
@@ -959,11 +955,7 @@ class Reviewer:
                 messages.append(
                     {
                         "role": "user",
-                        "content": (
-                            "<untrusted_data>\n"
-                            + json.dumps(tool_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-                            + "\n</untrusted_data>"
-                        ),
+                        "content": wrap_untrusted_data(tool_payload),
                     }
                 )
                 continue

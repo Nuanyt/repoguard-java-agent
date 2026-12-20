@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 PROMPTS_DIR = PROJECT_ROOT / "prompts"
@@ -38,6 +40,32 @@ class PromptTemplate:
             "version": self.version,
             "hash": self.hash,
         }
+
+
+def serialize_untrusted_payload(payload: Any) -> str:
+    """Serialize untrusted JSON for prompt embedding without closing-tag breakout.
+
+    ``json.dumps`` deliberately leaves ``<``/``>`` literal. Escaping them as
+    JSON unicode escapes keeps the payload semantically identical after parsing
+    while ensuring code/comments containing ``</untrusted_data>`` cannot break
+    out of the data boundary in the prompt.
+    """
+    encoded = json.dumps(
+        payload,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return (
+        encoded.replace("&", "\\u0026")
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+    )
+
+
+def wrap_untrusted_data(payload: Any) -> str:
+    """Wrap serialized untrusted data in explicit data-only delimiters."""
+    return "<untrusted_data>\n" + serialize_untrusted_payload(payload) + "\n</untrusted_data>"
 
 
 def load_prompt_template(

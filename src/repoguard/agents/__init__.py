@@ -58,6 +58,8 @@ from .prompts import (
     load_prompt_template,
     load_schema,
     normalize_prompt_text,
+    serialize_untrusted_payload,
+    wrap_untrusted_data,
 )
 from .reviewer import (
     REVIEWER_ACTION_SCHEMA_NAME,
@@ -153,4 +155,6 @@ __all__ = [
     "load_schema",
     "normalize_messages",
     "normalize_prompt_text",
+    "serialize_untrusted_payload",
+    "wrap_untrusted_data",
 ]

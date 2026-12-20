@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -157,8 +158,9 @@ def test_repository_persists_report_findings_metrics_diff_hash_and_feedback(tmp_
     assert first["file_path"] == report["findings"][0]["file_path"]
     assert first["status"] == "open"
 
-    with sqlite3.connect(db_path) as connection:
+    with closing(sqlite3.connect(db_path)) as connection:
         connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        connection.commit()
         stored = connection.execute(
             "SELECT report_json FROM review_runs WHERE id = ?", (review_id,)
         ).fetchone()[0]
@@ -199,6 +201,7 @@ def test_repository_persists_report_findings_metrics_diff_hash_and_feedback(tmp_
     assert repository.count_runs() == 0
     assert repository.count_findings() == 0
     assert repository.list_feedback() == []
+    client.close()
 
 
 def test_api_review_report_survives_service_restart_and_health_reports_sqlite(tmp_path):
@@ -216,14 +219,14 @@ def test_api_review_report_survives_service_restart_and_health_reports_sqlite(tm
     assert db_path.is_file()
 
     # 模拟服务重启：全新 app/store 实例只共享磁盘数据库。
-    second_client = TestClient(create_app(ApiSettings(db_path=str(db_path))))
-    fetched = second_client.get(f"/review/{review_id}")
-    assert fetched.status_code == 200, fetched.text
-    assert fetched.json() == report
+    with TestClient(create_app(ApiSettings(db_path=str(db_path)))) as second_client:
+        fetched = second_client.get(f"/review/{review_id}")
+        assert fetched.status_code == 200, fetched.text
+        assert fetched.json() == report
 
-    missing = second_client.get("/review/not-persisted")
-    assert missing.status_code == 404
-    assert missing.json()["error"]["code"] == "NOT_FOUND"
+        missing = second_client.get("/review/not-persisted")
+        assert missing.status_code == 404
+        assert missing.json()["error"]["code"] == "NOT_FOUND"
 
 
 def test_sqlite_store_memory_database_and_storage_error_envelope(tmp_path):
@@ -290,7 +293,11 @@ def test_sqlite_store_memory_database_and_storage_error_envelope(tmp_path):
 
     # 注入内存 store 时仍可工作（供测试/嵌入式用法）。
     memory_client = TestClient(create_app(ApiSettings(), store=InMemoryReviewStore()))
-    assert memory_client.get("/health").json()["database"] == {
-        "backend": "memory",
-        "available": True,
-    }
+    try:
+        assert memory_client.get("/health").json()["database"] == {
+            "backend": "memory",
+            "available": True,
+        }
+    finally:
+        memory_client.close()
+    client.close()
