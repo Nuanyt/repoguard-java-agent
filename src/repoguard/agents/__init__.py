@@ -1,4 +1,4 @@
-"""T3-1~T3-3 Agents 基础层：LLM 适配层、Planner 与 Reviewer。
+"""T3-1~T3-4 Agents 基础层：LLM 适配层、Planner、Reviewer、Verifier 与降级。
 
 注意：``hello_adapter`` 不在包初始化时导入，确保核心模块不会隐式加载 HelloAgents。
 """
@@ -55,6 +55,19 @@ from .reviewer import (
     ToolCallRecord,
     build_review_batches,
 )
+from .verifier import (
+    DEFAULT_MIN_CONFIDENCE,
+    EvidenceVerifier,
+    FileSnapshot,
+    FindingVerification,
+    ReviewBatchOutcome,
+    ReviewPipeline,
+    ReviewRunResult,
+    VerificationResult,
+    ValidationIssue,
+    build_rule_fallback_findings,
+    coerce_file_snapshot,
+)
 
 __all__ = [
     "BaseLLMBackend",
@@ -89,6 +102,17 @@ __all__ = [
     "ReviewerRunResult",
     "ToolCallRecord",
     "build_review_batches",
+    "DEFAULT_MIN_CONFIDENCE",
+    "EvidenceVerifier",
+    "FileSnapshot",
+    "FindingVerification",
+    "ReviewBatchOutcome",
+    "ReviewPipeline",
+    "ReviewRunResult",
+    "VerificationResult",
+    "ValidationIssue",
+    "build_rule_fallback_findings",
+    "coerce_file_snapshot",
     "TokenPricing",
     "TokenUsage",
     "build_cache_key",
