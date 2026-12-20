@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import tempfile
 import time
 from collections import Counter
 from dataclasses import dataclass, replace
@@ -20,10 +21,12 @@ from typing import Any, Mapping, Sequence
 
 from ..ingest.diff_parser import ParsedDiff
 from ..ingest.guards import canonical_repo_path
+from ..models import RULE_CATALOG
 from ..rules.base import Candidate
 from ..rules.engine import run_rules
 from .planner import Planner, PlannerResult
 from .reporter import Reporter, write_report_files
+from .reviewer import Reviewer
 from .verifier import FileSnapshot, ReviewPipeline, ReviewRunResult
 
 _REPO_ROOT_SAFE_ERROR = "refusing to materialize path outside workspace: {path}"
@@ -375,9 +378,60 @@ class ReviewAgent:
         )
 
 
+def run_agent_review(
+    parsed_diff: ParsedDiff,
+    *,
+    backend: Any,
+    repo: str,
+    base_sha: str,
+    head_sha: str,
+    candidates: Sequence[Candidate] | None = None,
+    allowed_rules: Sequence[str] | None = None,
+    max_findings: int | None = None,
+    run_id: str | None = None,
+    created_at: str | None = None,
+) -> AgentReviewResult:
+    """在隔离临时 workspace 中执行一次完整审查（CLI/API 共用入口）。
+
+    不会读取调用方指定的任意服务器路径；只把 ``parsed_diff`` 的 head 侧重构文本
+    写入临时目录供只读工具索引/检索，结束后清理。
+    """
+    from ..tools import InProcessToolGateway, RepoGuardTools
+
+    candidate_list = list(candidates) if candidates is not None else run_rules(parsed_diff)
+    if allowed_rules is not None:
+        allowed = tuple(allowed_rules)
+        unknown = [rule_id for rule_id in allowed if rule_id not in RULE_CATALOG]
+        if unknown:
+            raise ValueError(f"unknown rule id(s): {unknown}")
+        allowed_set = set(allowed)
+        candidate_list = [item for item in candidate_list if item.rule_id in allowed_set]
+
+    with tempfile.TemporaryDirectory(prefix="repoguard-review-") as temp_dir:
+        root = Path(temp_dir)
+        workspace = materialize_workspace(parsed_diff, root / "workspace")
+        tools = RepoGuardTools(workspace, cache_dir=root / "cache")
+        gateway = InProcessToolGateway(tools)
+        planner = Planner(backend)
+        reviewer = Reviewer(backend, gateway)
+        pipeline = ReviewPipeline(reviewer)
+        agent = ReviewAgent(planner, pipeline)
+        return agent.review(
+            parsed_diff,
+            repo=repo,
+            base_sha=base_sha,
+            head_sha=head_sha,
+            candidates=candidate_list,
+            run_id=run_id,
+            created_at=created_at,
+            max_findings=max_findings,
+        )
+
+
 __all__ = [
     "AgentReviewResult",
     "ReviewAgent",
     "composite_prompt_hash",
     "materialize_workspace",
+    "run_agent_review",
 ]

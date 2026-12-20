@@ -42,6 +42,7 @@ from .orchestrator import (
     ReviewAgent,
     composite_prompt_hash,
     materialize_workspace,
+    run_agent_review,
 )
 from .planner import (
     PlanGroup,
@@ -96,6 +97,7 @@ __all__ = [
     "ReviewAgent",
     "composite_prompt_hash",
     "materialize_workspace",
+    "run_agent_review",
     "BaseLLMBackend",
     "LLMBackend",
     "LLMCallRecord",

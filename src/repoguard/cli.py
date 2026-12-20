@@ -15,11 +15,14 @@ from .agents import (
     LLMConfigError,
     OfflineStubBackend,
     Planner,
+    ReportError,
     ReviewAgent,
     ReviewPipeline,
     Reviewer,
     create_llm_backend_from_env,
     materialize_workspace,
+    render_report_markdown,
+    run_agent_review,
 )
 from .eval.dataset import SPLITS, DatasetError, load_dataset
 from .eval.report import render_markdown
@@ -32,13 +35,22 @@ from .eval.runner import (
     run_rules_eval,
 )
 from .index import IndexBuildError, build_index
+from .ingest.diff_parser import (
+    DiffParseError,
+    DiffTooLargeError,
+    DiffTooManyFilesError,
+    parse_unified_diff,
+)
+from .ingest.git import GitDiffError, git_diff_text
+from .ingest.guards import DEFAULT_MAX_DIFF_BYTES, DEFAULT_MAX_FILES
+from .models import RULE_CATALOG, SEVERITIES, severity_rank
 from .rules import run_rules
 from .tools import InProcessToolGateway, RepoGuardTools
 
 app = typer.Typer(
     add_completion=False,
     no_args_is_help=True,
-    help="RepoGuard：Java/Spring Boot PR 审查 Agent（评测底座与规则基线）。",
+    help="RepoGuard：Java/Spring Boot PR 审查 Agent（CLI / 评测 / API / MCP）。",
 )
 
 
@@ -79,6 +91,332 @@ def _build_agent_case_runner(backend, *, max_findings: int | None):
             )
 
     return run_case
+
+
+def _parse_formats(raw: str) -> tuple[str, ...]:
+    if not isinstance(raw, str) or not raw.strip():
+        _fail("--format 不能为空；可选 md、json 或 md,json。", 2)
+    formats: list[str] = []
+    for part in raw.split(","):
+        token = part.strip().lower()
+        if token == "markdown":
+            token = "md"
+        if not token:
+            _fail(f"--format 格式非法: {raw!r}；可选 md、json 或 md,json。", 2)
+        if token not in ("md", "json"):
+            _fail(f"未知输出格式 {token!r}；可选 md 或 json。", 2)
+        if token not in formats:
+            formats.append(token)
+    if not formats:
+        _fail("--format 至少需要一个格式（md 或 json）。", 2)
+    return tuple(formats)
+
+
+def _parse_rules_option(raw: str | None) -> tuple[str, ...] | None:
+    if raw is None:
+        return None
+    parts = [part.strip().upper() for part in raw.split(",") if part.strip()]
+    if not parts:
+        _fail("--rules 不能为空；请传入逗号分隔的规则 ID，如 TX-001,MB-001。", 2)
+    unknown = [rule_id for rule_id in parts if rule_id not in RULE_CATALOG]
+    if unknown:
+        _fail(f"未知规则 ID: {', '.join(unknown)}；可选 {', '.join(RULE_CATALOG)}。", 2)
+    return tuple(dict.fromkeys(parts))
+
+
+def _emit_report_outputs(
+    *,
+    json_text: str,
+    markdown_text: str,
+    formats: tuple[str, ...],
+    output: Path | None,
+    label: str,
+) -> None:
+    """按 --format/--output 写出 JSON/Markdown。
+
+    stdout 约定：只有被选中的单格式内容会写到 stdout；所有状态提示都走 stderr，
+    因此 ``--format json`` 在无 ``--output`` 时 stdout 始终是可直接解析的 JSON。
+    """
+    payload_by_format = {"json": json_text, "md": markdown_text}
+    filename_by_format = {"json": "report.json", "md": "report.md"}
+
+    if output is None:
+        if len(formats) > 1:
+            _fail(
+                "--format 包含多种输出格式时必须用 --output 指定输出目录或文件。",
+                2,
+            )
+        typer.echo(payload_by_format[formats[0]], nl=False)
+        return
+
+    output_text = str(output)
+    is_existing_dir = output.is_dir()
+    suffix = output.suffix.lower()
+    if is_existing_dir:
+        file_like = False
+    elif suffix in (".json", ".md") or output.is_file():
+        file_like = True
+    else:
+        file_like = not (suffix == "" or output_text.endswith(("/", "\\")))
+
+    try:
+        if len(formats) > 1:
+            if file_like:
+                _fail(
+                    "--format 包含多种输出格式时 --output 必须是目录（写入 report.json 与 report.md）。",
+                    2,
+                )
+            output.mkdir(parents=True, exist_ok=True)
+            for fmt in formats:
+                target = output / filename_by_format[fmt]
+                target.write_text(payload_by_format[fmt], encoding="utf-8", newline="\n")
+                typer.echo(f"{label} {fmt.upper()} report written to {target}", err=True)
+            return
+
+        fmt = formats[0]
+        if file_like:
+            expected_suffix = ".json" if fmt == "json" else ".md"
+            if suffix in (".json", ".md") and suffix != expected_suffix:
+                _fail(
+                    f"输出路径后缀 {suffix!r} 与 --format {fmt} 不匹配。",
+                    2,
+                )
+            target = output
+        else:
+            output.mkdir(parents=True, exist_ok=True)
+            target = output / filename_by_format[fmt]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(payload_by_format[fmt], encoding="utf-8", newline="\n")
+        typer.echo(f"{label} {fmt.upper()} report written to {target}", err=True)
+    except OSError as exc:
+        _fail(f"无法写入报告到 {output}: {exc}", 1)
+
+
+@app.command("review")
+def review_command(
+    diff_file: Optional[Path] = typer.Option(
+        None,
+        "--diff-file",
+        help="已保存的 unified diff 文件路径（与 --repo 互斥）。",
+    ),
+    repo: Optional[Path] = typer.Option(
+        None,
+        "--repo",
+        help="本地 git 仓库目录（与 --base/--head 配合；默认当前目录）。",
+    ),
+    repo_dir: Optional[Path] = typer.Option(
+        None,
+        "--repo-dir",
+        help="diff 文件对应的仓库目录（仅用于校验与报告仓库标识，不执行代码）。",
+    ),
+    base: str = typer.Option("main", "--base", help="git diff 基准 ref（仅 git 模式）。"),
+    head: str = typer.Option("HEAD", "--head", help="git diff 目标 ref（仅 git 模式）。"),
+    base_sha: Optional[str] = typer.Option(
+        None,
+        "--base-sha",
+        help="报告中记录的 base SHA（省略时 git 模式用 --base，diff 模式为 unknown）。",
+    ),
+    head_sha: Optional[str] = typer.Option(
+        None,
+        "--head-sha",
+        help="报告中记录的 head SHA（省略时 git 模式用 --head，diff 模式为 unknown）。",
+    ),
+    repo_name: Optional[str] = typer.Option(
+        None,
+        "--repo-name",
+        help="报告中记录的仓库标识（默认取仓库目录名）。",
+    ),
+    rules: Optional[str] = typer.Option(
+        None,
+        "--rules",
+        help="仅运行指定规则候选过滤（逗号分隔，如 TX-001,MB-001）。",
+    ),
+    agent_backend: str = typer.Option(
+        "offline",
+        "--agent-backend",
+        help="审查后端：offline（确定性离线 stub，不访问网络）或 live（需配置真实 LLM 环境变量）。",
+    ),
+    max_findings: int = typer.Option(
+        10,
+        "--max-findings",
+        help="报告中最多保留的 findings 数。",
+    ),
+    output_format: str = typer.Option(
+        "md",
+        "--format",
+        help="输出格式：md、json 或 md,json（多格式需配合 --output 目录）。",
+    ),
+    output: Optional[Path] = typer.Option(
+        None,
+        "--output",
+        help="输出文件（单格式 .json/.md）或输出目录（写入 report.json/report.md）。",
+    ),
+    fail_on: Optional[str] = typer.Option(
+        None,
+        "--fail-on",
+        help="可选 CI 门禁：发现达到或高于该级别时退出码 3（CRITICAL/HIGH/MEDIUM/LOW）。",
+    ),
+) -> None:
+    """对本地 git 变更或 diff 文件运行完整审查并输出 JSON/Markdown 报告。"""
+    formats = _parse_formats(output_format)
+    backend_normalized = agent_backend.strip().lower()
+    if backend_normalized not in ("offline", "live"):
+        _fail(f"未知 agent 后端 {agent_backend!r}；可选 offline 或 live。", 2)
+    if max_findings < 1:
+        _fail("--max-findings 必须为正整数。", 2)
+    if diff_file is not None and repo is not None:
+        _fail("--diff-file 与 --repo 不能同时使用。", 2)
+    if repo_dir is not None and diff_file is None:
+        _fail("--repo-dir 仅用于 --diff-file 模式；git 模式请使用 --repo。", 2)
+
+    fail_severity: str | None = None
+    if fail_on is not None:
+        normalized_fail_on = fail_on.strip().upper()
+        if normalized_fail_on not in SEVERITIES:
+            _fail(f"未知 --fail-on 级别 {fail_on!r}；可选 {', '.join(SEVERITIES)}。", 2)
+        fail_severity = normalized_fail_on
+    allowed_rules = _parse_rules_option(rules)
+
+    if diff_file is None:
+        repo_path = repo if repo is not None else Path(".")
+        if not repo_path.is_dir():
+            _fail(f"仓库目录不存在: {repo_path}", 2)
+        try:
+            diff_text = git_diff_text(repo_path, base, head, max_bytes=DEFAULT_MAX_DIFF_BYTES)
+        except DiffTooLargeError as exc:
+            _fail(f"diff 超过大小限制: {exc}", 1)
+        except GitDiffError as exc:
+            _fail(f"git diff 生成失败: {exc}", 1)
+        diff_source: str | bytes = diff_text
+        metadata_repo = repo_name or repo_path.resolve().name or "repo"
+        metadata_base = base_sha or base
+        metadata_head = head_sha or head
+    else:
+        if not diff_file.is_file():
+            _fail(f"diff 文件不存在: {diff_file}", 2)
+        if repo_dir is not None and not repo_dir.is_dir():
+            _fail(f"仓库目录不存在: {repo_dir}", 2)
+        try:
+            size_bytes = diff_file.stat().st_size
+        except OSError as exc:
+            _fail(f"无法读取 diff 文件 {diff_file}: {exc}", 1)
+        if size_bytes > DEFAULT_MAX_DIFF_BYTES:
+            _fail(
+                f"diff 文件过大: {size_bytes} 字节，超过上限 {DEFAULT_MAX_DIFF_BYTES} 字节。",
+                1,
+            )
+        try:
+            diff_source = diff_file.read_bytes()
+        except OSError as exc:
+            _fail(f"无法读取 diff 文件 {diff_file}: {exc}", 1)
+        fallback_repo = repo_dir.resolve().name if repo_dir is not None else (diff_file.stem or "local-diff")
+        metadata_repo = repo_name or fallback_repo
+        metadata_base = base_sha or "unknown"
+        metadata_head = head_sha or "unknown"
+
+    try:
+        parsed_diff = parse_unified_diff(
+            diff_source,
+            max_bytes=DEFAULT_MAX_DIFF_BYTES,
+            max_files=DEFAULT_MAX_FILES,
+        )
+    except DiffTooLargeError as exc:
+        _fail(f"diff 超过大小限制: {exc}", 1)
+    except DiffTooManyFilesError as exc:
+        _fail(f"diff 文件数超过限制: {exc}", 1)
+    except DiffParseError as exc:
+        _fail(f"diff 解析失败: {exc}", 1)
+
+    backend = None
+    try:
+        if backend_normalized == "offline":
+            backend = OfflineStubBackend()
+        else:
+            try:
+                backend = create_llm_backend_from_env()
+            except LLMConfigError as exc:
+                _fail(f"live agent 后端配置错误: {exc}", 2)
+        try:
+            result = run_agent_review(
+                parsed_diff,
+                backend=backend,
+                repo=metadata_repo,
+                base_sha=metadata_base,
+                head_sha=metadata_head,
+                allowed_rules=allowed_rules,
+                max_findings=max_findings,
+            )
+        except ReportError as exc:
+            _fail(f"报告生成失败: {exc}", 1)
+        except ValueError as exc:
+            _fail(f"审查参数或输入错误: {exc}", 1)
+        except Exception as exc:  # noqa: BLE001 - CLI 统一错误码，不输出堆栈
+            _fail(f"审查执行失败: {type(exc).__name__}: {exc}", 1)
+    except typer.Exit:
+        raise
+    finally:
+        if backend is not None:
+            try:
+                backend.close()
+            except Exception:  # noqa: BLE001 - 关闭失败不覆盖主结果
+                pass
+
+    report = result.report
+    json_text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    _emit_report_outputs(
+        json_text=json_text,
+        markdown_text=result.markdown,
+        formats=formats,
+        output=output,
+        label="Review",
+    )
+    if fail_severity is not None and any(
+        severity_rank(str(finding["severity"])) >= severity_rank(fail_severity)
+        for finding in report["findings"]
+    ):
+        _fail(f"存在达到 --fail-on {fail_severity} 级别的发现。", 3)
+
+
+@app.command("serve")
+def serve_command(
+    host: Optional[str] = typer.Option(
+        None,
+        "--host",
+        help="监听地址（默认取环境变量 REPOGUARD_API_HOST，否则 127.0.0.1）；非 localhost 绑定时必须设置 REPOGUARD_API_KEY。",
+    ),
+    port: int = typer.Option(8000, "--port", help="监听端口（1-65535）。"),
+    log_level: str = typer.Option(
+        "info",
+        "--log-level",
+        help="uvicorn 日志级别：critical/error/warning/info/debug/trace。",
+    ),
+) -> None:
+    """启动 FastAPI 服务（/health、/review、/review/{id}）。"""
+    if host is not None and not host.strip():
+        _fail("--host 不能为空。", 2)
+    if not 1 <= port <= 65535:
+        _fail("--port 必须在 1-65535 之间。", 2)
+    normalized_level = log_level.strip().lower()
+    if normalized_level not in ("critical", "error", "warning", "info", "debug", "trace"):
+        _fail(f"未知日志级别 {log_level!r}。", 2)
+
+    from .api import ApiSettingsError, create_app, load_api_settings
+
+    try:
+        settings = load_api_settings(host=host)
+        settings.ensure_serve_safe()
+    except ApiSettingsError as exc:
+        _fail(str(exc), 2)
+
+    api_app = create_app(settings)
+    import uvicorn
+
+    try:
+        uvicorn.run(api_app, host=settings.host, port=port, log_level=normalized_level)
+    except KeyboardInterrupt:
+        return
+    except Exception as exc:  # noqa: BLE001 - 启动失败转为 CLI 错误码
+        _fail(f"服务启动失败: {exc}", 1)
 
 
 @app.command("eval")
@@ -123,10 +461,20 @@ def eval_command(
         "--markdown-output",
         help="可选 Markdown 报告输出路径。",
     ),
+    output_format: Optional[str] = typer.Option(
+        None,
+        "--format",
+        help="可选输出格式：md、json 或 md,json（显式指定时配合 --output 文件/目录；省略时保持 --output/--markdown-output 原行为）。",
+    ),
 ) -> None:
     """在指定 split 上运行 rules 或 agent 模式评测并输出 JSON/Markdown 报告。"""
     mode_normalized = mode.strip().lower()
     backend_normalized = agent_backend.strip().lower()
+    explicit_formats: tuple[str, ...] | None = None
+    if output_format is not None:
+        if markdown_output is not None:
+            _fail("--format 与 --markdown-output 不能同时使用。", 2)
+        explicit_formats = _parse_formats(output_format)
     if mode_normalized not in ("rules", "agent"):
         _fail(f"未知评测模式 {mode!r}；仅支持 --mode rules 或 --mode agent。", 2)
     if mode_normalized == "agent" and backend_normalized not in ("offline", "live"):
@@ -209,23 +557,32 @@ def eval_command(
             _fail(str(exc), 1)
 
     json_text = report_to_json(report)
-    if output is not None:
-        try:
-            output.parent.mkdir(parents=True, exist_ok=True)
-            output.write_text(json_text, encoding="utf-8", newline="\n")
-        except OSError as exc:
-            _fail(f"无法写入 JSON 报告 {output}: {exc}", 1)
-        typer.echo(f"JSON report written to {output}", err=True)
+    if explicit_formats is not None:
+        _emit_report_outputs(
+            json_text=json_text,
+            markdown_text=render_markdown(report),
+            formats=explicit_formats,
+            output=output,
+            label="Eval",
+        )
     else:
-        typer.echo(json_text, nl=False)
+        if output is not None:
+            try:
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_text(json_text, encoding="utf-8", newline="\n")
+            except OSError as exc:
+                _fail(f"无法写入 JSON 报告 {output}: {exc}", 1)
+            typer.echo(f"JSON report written to {output}", err=True)
+        else:
+            typer.echo(json_text, nl=False)
 
-    if markdown_output is not None:
-        try:
-            markdown_output.parent.mkdir(parents=True, exist_ok=True)
-            markdown_output.write_text(render_markdown(report), encoding="utf-8", newline="\n")
-        except OSError as exc:
-            _fail(f"无法写入 Markdown 报告 {markdown_output}: {exc}", 1)
-        typer.echo(f"Markdown report written to {markdown_output}", err=True)
+        if markdown_output is not None:
+            try:
+                markdown_output.parent.mkdir(parents=True, exist_ok=True)
+                markdown_output.write_text(render_markdown(report), encoding="utf-8", newline="\n")
+            except OSError as exc:
+                _fail(f"无法写入 Markdown 报告 {markdown_output}: {exc}", 1)
+            typer.echo(f"Markdown report written to {markdown_output}", err=True)
 
 
 @app.command("index")
@@ -245,6 +602,11 @@ def index_command(
         "--force",
         help="忽略已有缓存，重新解析全部文件。",
     ),
+    changed_only: bool = typer.Option(
+        False,
+        "--changed-only",
+        help="只输出本次新增/重建/移除的文件路径（仍更新完整增量缓存）。",
+    ),
     as_json: bool = typer.Option(
         False,
         "--json",
@@ -259,10 +621,28 @@ def index_command(
     except IndexBuildError as exc:
         _fail(str(exc), 1)
     summary = index.summary()
+    stats = summary["stats"]
     if as_json:
+        if changed_only:
+            changed_payload = {
+                "rebuilt_paths": list(stats.get("rebuilt_paths", [])),
+                "removed_paths": list(stats.get("removed_paths", [])),
+            }
+            typer.echo(json.dumps(changed_payload, ensure_ascii=False, indent=2))
+            return
         typer.echo(json.dumps(summary, ensure_ascii=False, indent=2))
         return
-    stats = summary["stats"]
+    if changed_only:
+        rebuilt = list(stats.get("rebuilt_paths", []))
+        removed = list(stats.get("removed_paths", []))
+        if not rebuilt and not removed:
+            typer.echo("no changes")
+            return
+        for path in rebuilt:
+            typer.echo(f"rebuilt {path}")
+        for path in removed:
+            typer.echo(f"removed {path}")
+        return
     counts = summary["counts"]
     typer.echo(f"indexed {counts['files']} files -> {stats['cache_file']}")
     typer.echo(

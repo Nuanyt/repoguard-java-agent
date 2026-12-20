@@ -1,0 +1,370 @@
+"""T4-2 FastAPI 应用：``/health``、``/review``、``/review/{id}``。
+
+安全边界：
+- ``POST /review`` 只接收 diff 文本与元数据，模型 ``extra="forbid"`` 拒绝任何
+  服务器路径字段；读取仓库文件/执行命令的入口不复用用户输入路径；
+- diff 字节数与文件段数量在解析前/解析时校验，超限返回 413；
+- 非 localhost 绑定必须配置 ``REPOGUARD_API_KEY``，配置后要求 ``X-API-Key``；
+- 所有错误统一返回 ``{"error": {"code", "message", "details?"}}``，不返回堆栈、
+  diff 原文或密钥；``GET /health`` 不触发外部调用、不暴露密钥。
+"""
+
+from __future__ import annotations
+
+import hmac
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
+from typing import Any, Callable, Mapping
+
+from fastapi import FastAPI, Path, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from ..agents import (
+    LLMConfigError,
+    OfflineStubBackend,
+    create_llm_backend_from_env,
+    run_agent_review,
+)
+from ..ingest.diff_parser import (
+    DiffParseError,
+    DiffTooLargeError,
+    DiffTooManyFilesError,
+    ParsedDiff,
+    parse_unified_diff,
+)
+from .config import ApiSettings, load_api_settings
+from .schemas import ReviewRequest
+from .store import InMemoryReviewStore
+
+SERVICE_VERSION = "0.1.0"
+BODY_OVERHEAD_BYTES = 64 * 1024
+
+BackendFactory = Callable[[bool], Any]
+
+_ERROR_CODE_BY_STATUS = {
+    400: "BAD_REQUEST",
+    401: "UNAUTHORIZED",
+    403: "FORBIDDEN",
+    404: "NOT_FOUND",
+    405: "METHOD_NOT_ALLOWED",
+    409: "CONFLICT",
+    413: "PAYLOAD_TOO_LARGE",
+    415: "UNSUPPORTED_MEDIA_TYPE",
+    422: "INVALID_REQUEST",
+    429: "RATE_LIMITED",
+    500: "INTERNAL_ERROR",
+    503: "SERVICE_UNAVAILABLE",
+    504: "GATEWAY_TIMEOUT",
+}
+_ERROR_MESSAGE_BY_STATUS = {
+    400: "请求格式错误",
+    401: "缺少或无效的 API Key",
+    404: "资源不存在",
+    405: "请求方法不允许",
+    500: "服务器内部错误",
+}
+
+
+class ApiError(Exception):
+    """带统一错误码与可选响应头的 API 异常。"""
+
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        message: str,
+        *,
+        details: Any | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = int(status_code)
+        self.code = str(code)
+        self.message = str(message)
+        self.details = details
+        self.headers = dict(headers) if headers else None
+
+
+def _error_response(
+    status_code: int,
+    code: str,
+    message: str,
+    *,
+    details: Any | None = None,
+    headers: Mapping[str, str] | None = None,
+) -> JSONResponse:
+    error: dict[str, Any] = {"code": code, "message": message}
+    if details is not None:
+        error["details"] = details
+    return JSONResponse(
+        status_code=status_code,
+        content={"error": error},
+        headers=dict(headers) if headers else None,
+    )
+
+
+def _default_backend_factory(use_llm: bool) -> Any:
+    if use_llm:
+        return create_llm_backend_from_env()
+    return OfflineStubBackend()
+
+
+def _sanitize_validation_errors(exc: RequestValidationError) -> list[dict[str, str]]:
+    details: list[dict[str, str]] = []
+    for item in exc.errors():
+        location = ".".join(str(part) for part in item.get("loc", ()))
+        details.append(
+            {
+                "loc": location,
+                "message": str(item.get("msg", "invalid value")),
+                "type": str(item.get("type", "value_error")),
+            }
+        )
+    return details
+
+
+def _require_api_key(request: Request) -> None:
+    settings: ApiSettings = request.app.state.settings
+    if not settings.requires_auth:
+        return
+    provided = request.headers.get("x-api-key")
+    expected = settings.api_key
+    if not expected:
+        raise ApiError(
+            401,
+            "UNAUTHORIZED",
+            "非 localhost 绑定已启用，但服务端未配置 API Key",
+            headers={"WWW-Authenticate": "X-API-Key"},
+        )
+    if provided is None or not hmac.compare_digest(
+        provided.encode("utf-8"), expected.encode("utf-8")
+    ):
+        raise ApiError(
+            401,
+            "UNAUTHORIZED",
+            "缺少或无效的 X-API-Key",
+            headers={"WWW-Authenticate": "X-API-Key"},
+        )
+
+
+def _parse_review_diff(payload: ReviewRequest, settings: ApiSettings) -> ParsedDiff:
+    if not payload.diff.strip():
+        raise ApiError(422, "EMPTY_DIFF", "diff 不能为空")
+    try:
+        return parse_unified_diff(
+            payload.diff,
+            max_bytes=settings.max_diff_bytes,
+            max_files=settings.max_files,
+        )
+    except DiffTooLargeError as exc:
+        raise ApiError(
+            413,
+            "DIFF_TOO_LARGE",
+            f"diff 超过大小限制（最大 {settings.max_diff_bytes} 字节）",
+            details={"max_diff_bytes": settings.max_diff_bytes, "actual_bytes": exc.actual_bytes},
+        ) from exc
+    except DiffTooManyFilesError as exc:
+        raise ApiError(
+            413,
+            "DIFF_TOO_MANY_FILES",
+            f"diff 文件数超过限制（最多 {settings.max_files} 个）",
+            details={"max_files": settings.max_files, "actual_files": exc.actual_files},
+        ) from exc
+    except DiffParseError as exc:
+        raise ApiError(422, "INVALID_DIFF", f"unified diff 解析失败: {exc}") from exc
+    except ValueError as exc:
+        raise ApiError(422, "INVALID_DIFF", f"unified diff 参数错误: {exc}") from exc
+
+
+def _execute_review(
+    parsed_diff: ParsedDiff,
+    payload: ReviewRequest,
+    backend_factory: BackendFactory,
+) -> dict[str, Any]:
+    backend: Any | None = None
+    try:
+        try:
+            backend = backend_factory(payload.use_llm)
+        except LLMConfigError as exc:
+            raise ApiError(
+                503,
+                "LLM_NOT_CONFIGURED",
+                "LLM 后端未配置或不可用；请设置环境变量或使用 use_llm=false",
+            ) from exc
+        result = run_agent_review(
+            parsed_diff,
+            backend=backend,
+            repo=payload.repo,
+            base_sha=payload.base_sha,
+            head_sha=payload.head_sha,
+            allowed_rules=tuple(payload.rules) if payload.rules is not None else None,
+            max_findings=payload.max_findings,
+        )
+        return result.report
+    finally:
+        if backend is not None:
+            try:
+                backend.close()
+            except Exception:  # noqa: BLE001 - 关闭失败不覆盖主结果
+                pass
+
+
+def _run_with_timeout(
+    parsed_diff: ParsedDiff,
+    payload: ReviewRequest,
+    backend_factory: BackendFactory,
+    timeout_s: float,
+) -> dict[str, Any]:
+    executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="repoguard-review")
+    future = executor.submit(_execute_review, parsed_diff, payload, backend_factory)
+    try:
+        return future.result(timeout=timeout_s)
+    except FutureTimeoutError as exc:
+        future.cancel()
+        raise ApiError(504, "REVIEW_TIMEOUT", "review 执行超时") from exc
+    except ApiError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - 统一返回，不向客户端泄漏堆栈
+        raise ApiError(500, "REVIEW_FAILED", "review 执行失败") from exc
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+
+
+def create_app(
+    settings: ApiSettings | None = None,
+    *,
+    backend_factory: BackendFactory | None = None,
+    store: InMemoryReviewStore | None = None,
+) -> FastAPI:
+    resolved_settings = settings if settings is not None else load_api_settings()
+    resolved_store = store if store is not None else InMemoryReviewStore(
+        resolved_settings.max_stored_reviews
+    )
+    resolved_factory: BackendFactory = backend_factory or _default_backend_factory
+
+    api = FastAPI(
+        title="RepoGuard API",
+        description="Java/Spring Boot PR 审查 Agent（MVP）",
+        version=SERVICE_VERSION,
+    )
+    api.state.settings = resolved_settings
+    api.state.backend_factory = resolved_factory
+    api.state.store = resolved_store
+
+    @api.middleware("http")
+    async def _limit_review_body(request: Request, call_next):
+        if request.method == "POST" and request.url.path == "/review":
+            content_length = request.headers.get("content-length")
+            if content_length is not None:
+                try:
+                    length = int(content_length)
+                except ValueError:
+                    return _error_response(400, "BAD_REQUEST", "Content-Length 非法")
+                max_body = resolved_settings.max_diff_bytes + BODY_OVERHEAD_BYTES
+                if length > max_body:
+                    return _error_response(
+                        413,
+                        "DIFF_TOO_LARGE",
+                        f"请求体超过限制（最大 diff {resolved_settings.max_diff_bytes} 字节）",
+                        details={"max_diff_bytes": resolved_settings.max_diff_bytes},
+                    )
+        return await call_next(request)
+
+    @api.exception_handler(ApiError)
+    async def _handle_api_error(request: Request, exc: ApiError) -> JSONResponse:
+        return _error_response(
+            exc.status_code,
+            exc.code,
+            exc.message,
+            details=exc.details,
+            headers=exc.headers,
+        )
+
+    @api.exception_handler(RequestValidationError)
+    async def _handle_validation_error(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        return _error_response(
+            422,
+            "INVALID_REQUEST",
+            "请求校验失败",
+            details=_sanitize_validation_errors(exc),
+        )
+
+    @api.exception_handler(StarletteHTTPException)
+    async def _handle_http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        code = _ERROR_CODE_BY_STATUS.get(exc.status_code, f"HTTP_{exc.status_code}")
+        message = _ERROR_MESSAGE_BY_STATUS.get(exc.status_code, "请求失败")
+        headers = getattr(exc, "headers", None)
+        return _error_response(exc.status_code, code, message, headers=headers)
+
+    @api.exception_handler(Exception)
+    async def _handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        return _error_response(500, "INTERNAL_ERROR", "服务器内部错误")
+
+    @api.get("/health", response_model=None)
+    def health(request: Request) -> JSONResponse:
+        current_settings: ApiSettings = request.app.state.settings
+        current_store = request.app.state.store
+        store_backend = getattr(current_store, "backend", "memory")
+        store_available = bool(getattr(current_store, "available", True))
+        payload = {
+            "status": "ok",
+            "version": SERVICE_VERSION,
+            "model": {
+                "provider": current_settings.llm_provider or "offline-stub",
+                "name": current_settings.llm_model_name or "deterministic-offline-stub",
+                "live_configured": bool(current_settings.live_llm_configured),
+            },
+            "database": {"backend": store_backend, "available": store_available},
+        }
+        return JSONResponse(status_code=200, content=payload)
+
+    @api.post("/review", response_model=None)
+    def create_review(payload: ReviewRequest, request: Request) -> JSONResponse:
+        _require_api_key(request)
+        current_settings: ApiSettings = request.app.state.settings
+        parsed_diff = _parse_review_diff(payload, current_settings)
+        report = _run_with_timeout(
+            parsed_diff,
+            payload,
+            request.app.state.backend_factory,
+            float(current_settings.review_timeout_s),
+        )
+        run_id = request.app.state.store.put(report)
+        return JSONResponse(
+            status_code=200,
+            content=report,
+            headers={"X-Review-Id": run_id},
+        )
+
+    @api.get("/review/{review_id}", response_model=None)
+    def get_review(
+        request: Request,
+        review_id: str = Path(min_length=1, max_length=128),
+    ) -> JSONResponse:
+        _require_api_key(request)
+        report = request.app.state.store.get(review_id)
+        if report is None:
+            raise ApiError(404, "NOT_FOUND", "review 不存在")
+        return JSONResponse(status_code=200, content=report)
+
+    return api
+
+
+def __getattr__(name: str) -> Any:
+    if name == "app":
+        application = create_app()
+        globals()["app"] = application
+        return application
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+__all__ = [
+    "ApiError",
+    "SERVICE_VERSION",
+    "app",
+    "create_app",
+]
