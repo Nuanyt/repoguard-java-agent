@@ -39,7 +39,11 @@ def _payload(**overrides):
 
 
 def _client(settings: ApiSettings | None = None, **kwargs) -> TestClient:
-    app = create_app(settings if settings is not None else ApiSettings(), **kwargs)
+    if settings is None:
+        settings = ApiSettings()
+    if "store" not in kwargs:
+        kwargs["store"] = InMemoryReviewStore()
+    app = create_app(settings, **kwargs)
     return TestClient(app)
 
 

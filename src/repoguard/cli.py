@@ -401,6 +401,7 @@ def serve_command(
         _fail(f"未知日志级别 {log_level!r}。", 2)
 
     from .api import ApiSettingsError, create_app, load_api_settings
+    from .storage import StorageError
 
     try:
         settings = load_api_settings(host=host)
@@ -408,7 +409,10 @@ def serve_command(
     except ApiSettingsError as exc:
         _fail(str(exc), 2)
 
-    api_app = create_app(settings)
+    try:
+        api_app = create_app(settings)
+    except StorageError as exc:
+        _fail(f"无法初始化 SQLite 存储: {exc}", 1)
     import uvicorn
 
     try:

@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
@@ -34,9 +35,10 @@ from ..ingest.diff_parser import (
     ParsedDiff,
     parse_unified_diff,
 )
+from ..storage import StorageError
 from .config import ApiSettings, load_api_settings
 from .schemas import ReviewRequest
-from .store import InMemoryReviewStore
+from .store import InMemoryReviewStore, SqliteReviewStore
 
 SERVICE_VERSION = "0.1.0"
 BODY_OVERHEAD_BYTES = 64 * 1024
@@ -236,12 +238,10 @@ def create_app(
     settings: ApiSettings | None = None,
     *,
     backend_factory: BackendFactory | None = None,
-    store: InMemoryReviewStore | None = None,
+    store: InMemoryReviewStore | SqliteReviewStore | Any | None = None,
 ) -> FastAPI:
     resolved_settings = settings if settings is not None else load_api_settings()
-    resolved_store = store if store is not None else InMemoryReviewStore(
-        resolved_settings.max_stored_reviews
-    )
+    resolved_store = store if store is not None else SqliteReviewStore(resolved_settings.db_path)
     resolved_factory: BackendFactory = backend_factory or _default_backend_factory
 
     api = FastAPI(
@@ -300,6 +300,10 @@ def create_app(
         headers = getattr(exc, "headers", None)
         return _error_response(exc.status_code, code, message, headers=headers)
 
+    @api.exception_handler(StorageError)
+    async def _handle_storage_error(request: Request, exc: StorageError) -> JSONResponse:
+        return _error_response(500, "STORAGE_ERROR", "报告存储操作失败")
+
     @api.exception_handler(Exception)
     async def _handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
         return _error_response(500, "INTERNAL_ERROR", "服务器内部错误")
@@ -333,7 +337,8 @@ def create_app(
             request.app.state.backend_factory,
             float(current_settings.review_timeout_s),
         )
-        run_id = request.app.state.store.put(report)
+        diff_hash = hashlib.sha256(payload.diff.encode("utf-8")).hexdigest()
+        run_id = request.app.state.store.put(report, diff_hash=diff_hash)
         return JSONResponse(
             status_code=200,
             content=report,

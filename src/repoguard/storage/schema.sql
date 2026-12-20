@@ -1,0 +1,92 @@
+-- RepoGuard SQLite schema (T4-3)
+-- 约定：只保存 ReviewReport 元数据、finding 证据片段与指标；不保存完整 diff 或源码快照。
+
+CREATE TABLE IF NOT EXISTS review_runs (
+    id TEXT PRIMARY KEY,
+    schema_version TEXT NOT NULL DEFAULT '0.1',
+    repo TEXT NOT NULL,
+    pr_number INTEGER,
+    base_sha TEXT NOT NULL,
+    head_sha TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('completed', 'degraded', 'failed')),
+    degraded INTEGER NOT NULL CHECK (degraded IN (0, 1)),
+    degrade_reason TEXT,
+    model TEXT NOT NULL,
+    model_provider TEXT,
+    model_name TEXT,
+    prompt_hash TEXT NOT NULL,
+    dataset_version TEXT,
+    latency_ms INTEGER,
+    token_in INTEGER,
+    token_out INTEGER,
+    cost_cny REAL,
+    diff_hash TEXT,
+    summary_json TEXT,
+    report_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_review_runs_created_at
+    ON review_runs (created_at);
+CREATE INDEX IF NOT EXISTS idx_review_runs_repo
+    ON review_runs (repo);
+CREATE INDEX IF NOT EXISTS idx_review_runs_diff_hash
+    ON review_runs (diff_hash);
+
+CREATE TABLE IF NOT EXISTS findings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id TEXT NOT NULL REFERENCES review_runs (id) ON DELETE CASCADE,
+    finding_index INTEGER NOT NULL,
+    fingerprint TEXT NOT NULL,
+    rule_id TEXT NOT NULL,
+    category TEXT,
+    severity TEXT NOT NULL,
+    file_path TEXT NOT NULL,
+    line_start INTEGER,
+    line_end INTEGER,
+    title TEXT,
+    evidence TEXT,
+    evidence_refs_json TEXT,
+    suggestion TEXT,
+    confidence REAL,
+    source TEXT,
+    status TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE (run_id, finding_index)
+);
+
+CREATE INDEX IF NOT EXISTS idx_findings_run_id
+    ON findings (run_id);
+CREATE INDEX IF NOT EXISTS idx_findings_fingerprint
+    ON findings (fingerprint);
+CREATE INDEX IF NOT EXISTS idx_findings_rule_id
+    ON findings (rule_id);
+
+CREATE TABLE IF NOT EXISTS metrics (
+    run_id TEXT PRIMARY KEY REFERENCES review_runs (id) ON DELETE CASCADE,
+    latency_ms INTEGER,
+    candidates INTEGER,
+    dropped_by_verifier INTEGER,
+    llm_calls INTEGER,
+    token_in INTEGER,
+    token_out INTEGER,
+    cost_cny REAL,
+    schema_failures INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS feedback (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    finding_id INTEGER REFERENCES findings (id) ON DELETE SET NULL,
+    run_id TEXT REFERENCES review_runs (id) ON DELETE CASCADE,
+    action TEXT NOT NULL CHECK (action IN ('accepted', 'false_positive', 'ignored')),
+    actor TEXT,
+    comment TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_feedback_finding_id
+    ON feedback (finding_id);
+CREATE INDEX IF NOT EXISTS idx_feedback_run_id
+    ON feedback (run_id);
+
+PRAGMA user_version = 1;

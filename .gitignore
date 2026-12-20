@@ -222,5 +222,14 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# RepoGuard runtime index cache (rebuilt from source, never committed)
+# RepoGuard runtime index cache and SQLite persistence (never committed)
 .repoguard/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm

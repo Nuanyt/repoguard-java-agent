@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Mapping
 
 from ..ingest.guards import DEFAULT_MAX_DIFF_BYTES, DEFAULT_MAX_FILES
+from ..storage.db import DEFAULT_DB_PATH
 
 API_KEY_ENV = "REPOGUARD_API_KEY"
 API_HOST_ENV = "REPOGUARD_API_HOST"
@@ -20,6 +21,7 @@ MAX_DIFF_BYTES_ENV = "REPOGUARD_MAX_DIFF_BYTES"
 MAX_FILES_ENV = "REPOGUARD_MAX_FILES"
 REVIEW_TIMEOUT_ENV = "REPOGUARD_REVIEW_TIMEOUT_S"
 MAX_STORED_REVIEWS_ENV = "REPOGUARD_MAX_STORED_REVIEWS"
+DB_PATH_ENV = "REPOGUARD_DB_PATH"
 
 _LOOPBACK_NAMES = frozenset({"localhost", "::1", "0:0:0:0:0:0:0:1"})
 
@@ -75,6 +77,7 @@ class ApiSettings:
     max_files: int = DEFAULT_MAX_FILES
     review_timeout_s: float = 60.0
     max_stored_reviews: int = 1000
+    db_path: str = DEFAULT_DB_PATH
     llm_provider: str | None = None
     llm_model_name: str | None = None
     live_llm_configured: bool = False
@@ -85,6 +88,10 @@ class ApiSettings:
         if self.api_key is not None:
             if not isinstance(self.api_key, str) or not self.api_key.strip():
                 raise ValueError("api_key must be a non-empty string or None")
+        if not isinstance(self.db_path, str) or not self.db_path.strip():
+            raise ValueError("db_path must be a non-empty string")
+        if "\x00" in self.db_path:
+            raise ValueError("db_path must not contain NUL")
         for name in ("max_diff_bytes", "max_files", "max_stored_reviews"):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
@@ -123,6 +130,13 @@ def load_api_settings(
     raw_key = source.get(API_KEY_ENV)
     api_key = str(raw_key).strip() if raw_key is not None and str(raw_key).strip() else None
 
+    raw_db_path = source.get(DB_PATH_ENV)
+    db_path = (
+        str(raw_db_path).strip()
+        if raw_db_path is not None and str(raw_db_path).strip()
+        else DEFAULT_DB_PATH
+    )
+
     provider = (source.get("REPOGUARD_LLM_PROVIDER") or source.get("LLM_PROVIDER") or "").strip()
     model_name = (source.get("REPOGUARD_LLM_MODEL") or source.get("LLM_MODEL_ID") or "").strip()
     return ApiSettings(
@@ -132,6 +146,7 @@ def load_api_settings(
         max_files=_env_positive_int(source, MAX_FILES_ENV, DEFAULT_MAX_FILES),
         review_timeout_s=_env_positive_float(source, REVIEW_TIMEOUT_ENV, 60.0),
         max_stored_reviews=_env_positive_int(source, MAX_STORED_REVIEWS_ENV, 1000),
+        db_path=db_path,
         llm_provider=provider or None,
         llm_model_name=model_name or None,
         live_llm_configured=bool(model_name),
@@ -141,6 +156,7 @@ def load_api_settings(
 __all__ = [
     "API_HOST_ENV",
     "API_KEY_ENV",
+    "DB_PATH_ENV",
     "ApiSettings",
     "ApiSettingsError",
     "is_loopback_host",

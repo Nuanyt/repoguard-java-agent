@@ -438,8 +438,10 @@ def test_cli_serve_validates_bind_port_log_level_and_env(monkeypatch, tmp_path):
         "REPOGUARD_MAX_FILES",
         "REPOGUARD_REVIEW_TIMEOUT_S",
         "REPOGUARD_MAX_STORED_REVIEWS",
+        "REPOGUARD_DB_PATH",
     ):
         monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("REPOGUARD_DB_PATH", str(tmp_path / "serve.db"))
 
     exposed = runner.invoke(app, ["serve", "--host", "0.0.0.0"])
     assert exposed.exit_code == 2, exposed.output
@@ -475,6 +477,8 @@ def test_cli_serve_validates_bind_port_log_level_and_env(monkeypatch, tmp_path):
     assert calls[0]["port"] == 8123
     assert calls[0]["log_level"] == "warning"
     assert type(calls[0]["app"]).__name__ == "FastAPI"
+    assert calls[0]["app"].state.store.backend == "sqlite"
+    assert (tmp_path / "serve.db").is_file()
 
     monkeypatch.setenv("REPOGUARD_API_KEY", "super-secret-key")
     remote_ok = runner.invoke(app, ["serve", "--host", "0.0.0.0", "--port", "8124"])
