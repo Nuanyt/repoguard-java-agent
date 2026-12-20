@@ -1,4 +1,4 @@
-"""T3-1~T3-4 Agents 基础层：LLM 适配层、Planner、Reviewer、Verifier 与降级。
+"""T3-1~T3-5 Agents 基础层：LLM 适配层、Planner、Reviewer、Verifier、降级与 Reporter。
 
 注意：``hello_adapter`` 不在包初始化时导入，确保核心模块不会隐式加载 HelloAgents。
 """
@@ -27,6 +27,14 @@ from .llm import (
     create_llm_backend,
     create_llm_backend_from_env,
     normalize_messages,
+)
+from .reporter import (
+    DEFAULT_MAX_FINDINGS,
+    DEFAULT_TOP_FINDINGS,
+    ReportError,
+    Reporter,
+    render_report_markdown,
+    write_report_files,
 )
 from .planner import (
     PlanGroup,
@@ -70,6 +78,12 @@ from .verifier import (
 )
 
 __all__ = [
+    "DEFAULT_MAX_FINDINGS",
+    "DEFAULT_TOP_FINDINGS",
+    "ReportError",
+    "Reporter",
+    "render_report_markdown",
+    "write_report_files",
     "BaseLLMBackend",
     "LLMBackend",
     "LLMCallRecord",

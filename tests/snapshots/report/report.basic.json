@@ -1,0 +1,86 @@
+{
+  "schema_version": "0.1",
+  "run_id": "rg-20261220-report-test",
+  "repo": "example/local-life-service",
+  "base_sha": "abc1234",
+  "head_sha": "def5678",
+  "status": "completed",
+  "degraded": false,
+  "degrade_reason": null,
+  "summary": {
+    "headline": "发现 2 个问题，其中 1 个高优先级问题（1 个 HIGH、1 个 MEDIUM）",
+    "counts_by_severity": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "MEDIUM": 1,
+      "LOW": 0
+    },
+    "top_findings": [
+      "TX-001 HIGH src/main/java/com/example/order/OrderServiceImpl.java:20-23 事务方法自调用导致 @Transactional 失效",
+      "CA-002 MEDIUM src/main/java/com/example/cache/CacheService.java:42-44 缓存更新缺少过期时间"
+    ]
+  },
+  "findings": [
+    {
+      "rule_id": "TX-001",
+      "category": "transaction",
+      "severity": "HIGH",
+      "file_path": "src/main/java/com/example/order/OrderServiceImpl.java",
+      "line_start": 20,
+      "line_end": 23,
+      "title": "事务方法自调用导致 @Transactional 失效",
+      "evidence": "TX-001 证据说明 at src/main/java/com/example/order/OrderServiceImpl.java:20-23",
+      "evidence_refs": [
+        {
+          "file_path": "src/main/java/com/example/order/OrderServiceImpl.java",
+          "line_start": 20,
+          "line_end": 20,
+          "quote": "this.createOrder(request);"
+        }
+      ],
+      "suggestion": "拆分到独立 Spring Bean 并通过代理调用，补充回归测试。",
+      "confidence": 0.9,
+      "source": "rule+llm",
+      "status": "open"
+    },
+    {
+      "rule_id": "CA-002",
+      "category": "cache",
+      "severity": "MEDIUM",
+      "file_path": "src/main/java/com/example/cache/CacheService.java",
+      "line_start": 42,
+      "line_end": 44,
+      "title": "缓存更新缺少过期时间",
+      "evidence": "缓存写入后未设置 TTL，可能长期驻留。",
+      "evidence_refs": [
+        {
+          "file_path": "src/main/java/com/example/cache/CacheService.java",
+          "line_start": 42,
+          "line_end": 42,
+          "quote": "this.createOrder(request);"
+        }
+      ],
+      "suggestion": "拆分到独立 Spring Bean 并通过代理调用，补充回归测试。",
+      "confidence": 0.72,
+      "source": "llm",
+      "status": "open"
+    }
+  ],
+  "metrics": {
+    "latency_ms": 18420,
+    "candidates": 7,
+    "dropped_by_verifier": 1,
+    "llm_calls": 4,
+    "token_in": 9320,
+    "token_out": 740,
+    "cost_cny": 0.086,
+    "schema_failures": 0
+  },
+  "model": {
+    "provider": "openai-compatible",
+    "name": "pinned-model-name",
+    "temperature": 0
+  },
+  "prompt_hash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "created_at": "2026-12-20T08:00:00Z"
+}
