@@ -1,4 +1,4 @@
-"""T3-1~T3-5 Agents 基础层：LLM 适配层、Planner、Reviewer、Verifier、降级与 Reporter。
+"""T3-1~T3-6 Agents 层：LLM 适配层、Planner、Reviewer、Verifier、Reporter 与端到端编排。
 
 注意：``hello_adapter`` 不在包初始化时导入，确保核心模块不会隐式加载 HelloAgents。
 """
@@ -35,6 +35,13 @@ from .reporter import (
     Reporter,
     render_report_markdown,
     write_report_files,
+)
+from .offline import OfflineStubBackend
+from .orchestrator import (
+    AgentReviewResult,
+    ReviewAgent,
+    composite_prompt_hash,
+    materialize_workspace,
 )
 from .planner import (
     PlanGroup,
@@ -84,6 +91,11 @@ __all__ = [
     "Reporter",
     "render_report_markdown",
     "write_report_files",
+    "AgentReviewResult",
+    "OfflineStubBackend",
+    "ReviewAgent",
+    "composite_prompt_hash",
+    "materialize_workspace",
     "BaseLLMBackend",
     "LLMBackend",
     "LLMCallRecord",

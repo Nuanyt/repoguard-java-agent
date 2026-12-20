@@ -3,12 +3,24 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
+import tempfile
 from pathlib import Path
 from typing import Optional
 
 import typer
 
+from .agents import (
+    LLMConfigError,
+    OfflineStubBackend,
+    Planner,
+    ReviewAgent,
+    ReviewPipeline,
+    Reviewer,
+    create_llm_backend_from_env,
+    materialize_workspace,
+)
 from .eval.dataset import SPLITS, DatasetError, load_dataset
 from .eval.report import render_markdown
 from .eval.runner import (
@@ -16,10 +28,12 @@ from .eval.runner import (
     detect_code_version,
     load_predictions_file,
     report_to_json,
+    run_agent_eval,
     run_rules_eval,
 )
 from .index import IndexBuildError, build_index
 from .rules import run_rules
+from .tools import InProcessToolGateway, RepoGuardTools
 
 app = typer.Typer(
     add_completion=False,
@@ -43,6 +57,30 @@ def _rule_producer(case):
     return [candidate.to_prediction() for candidate in run_rules(case.diff)]
 
 
+def _build_agent_case_runner(backend, *, max_findings: int | None):
+    """为每个 case 构造隔离 workspace + 只读工具 + Planner/Reviewer/Verifier/Reporter。"""
+
+    def run_case(case):
+        with tempfile.TemporaryDirectory(prefix="repoguard-agent-") as temp_dir:
+            root = Path(temp_dir)
+            workspace = materialize_workspace(case.diff, root / "workspace")
+            tools = RepoGuardTools(workspace, cache_dir=root / "cache")
+            gateway = InProcessToolGateway(tools)
+            planner = Planner(backend)
+            reviewer = Reviewer(backend, gateway)
+            pipeline = ReviewPipeline(reviewer)
+            agent = ReviewAgent(planner, pipeline)
+            return agent.review(
+                case.diff,
+                repo=case.repo_url,
+                base_sha=case.base_sha,
+                head_sha=case.head_sha,
+                max_findings=max_findings,
+            )
+
+    return run_case
+
+
 @app.command("eval")
 def eval_command(
     dataset: Path = typer.Option(
@@ -58,7 +96,17 @@ def eval_command(
     mode: str = typer.Option(
         "rules",
         "--mode",
-        help="评测模式：rules（agent 模式将在 Phase 3 接入）。",
+        help="评测模式：rules（纯规则基线）或 agent（Planner→Reviewer/Verifier→Reporter 全链路）。",
+    ),
+    agent_backend: str = typer.Option(
+        "offline",
+        "--agent-backend",
+        help="agent 模式后端：offline（确定性离线 stub，仅验证链路/契约）或 live（需配置真实 LLM 环境变量）。",
+    ),
+    max_findings: Optional[int] = typer.Option(
+        None,
+        "--max-findings",
+        help="agent 模式报告最多保留的 findings 数（省略时使用 Reporter 默认 10）。",
     ),
     output: Optional[Path] = typer.Option(
         None,
@@ -68,7 +116,7 @@ def eval_command(
     predictions: Optional[Path] = typer.Option(
         None,
         "--predictions",
-        help="可选回放预测 JSONL（每行 {case_id, findings}）；省略时使用内置 T1-5 规则引擎，提供时优先回放。",
+        help="可选回放预测 JSONL（仅 rules 模式；每行 {case_id, findings}），省略时使用内置 T1-5 规则引擎。",
     ),
     markdown_output: Optional[Path] = typer.Option(
         None,
@@ -76,12 +124,17 @@ def eval_command(
         help="可选 Markdown 报告输出路径。",
     ),
 ) -> None:
-    """在指定 split 上运行 rules 模式评测并输出 JSON/Markdown 报告。"""
+    """在指定 split 上运行 rules 或 agent 模式评测并输出 JSON/Markdown 报告。"""
     mode_normalized = mode.strip().lower()
-    if mode_normalized == "agent":
-        _fail("agent 模式尚未实现（Phase 3 才会接入 Planner/Reviewer/Verifier）；当前仅支持 --mode rules。", 2)
-    if mode_normalized != "rules":
-        _fail(f"未知评测模式 {mode!r}；当前仅支持 --mode rules。", 2)
+    backend_normalized = agent_backend.strip().lower()
+    if mode_normalized not in ("rules", "agent"):
+        _fail(f"未知评测模式 {mode!r}；仅支持 --mode rules 或 --mode agent。", 2)
+    if mode_normalized == "agent" and backend_normalized not in ("offline", "live"):
+        _fail(f"未知 agent 后端 {agent_backend!r}；可选 offline 或 live。", 2)
+    if mode_normalized == "agent" and predictions is not None:
+        _fail("--predictions 仅支持 --mode rules；agent 模式请使用 --agent-backend offline|live。", 2)
+    if max_findings is not None and max_findings < 1:
+        _fail("--max-findings 必须为正整数。", 2)
     if split not in SPLITS:
         _fail(f"未知 split {split!r}；可选 {', '.join(SPLITS)}。", 2)
     if not dataset.is_file():
@@ -101,17 +154,59 @@ def eval_command(
         except RunnerError as exc:
             _fail(str(exc), 1)
 
-    try:
-        report = run_rules_eval(
-            loaded_dataset,
-            split,
-            predictions_by_case=predictions_by_case,
-            rule_producer=None if predictions_by_case is not None else _rule_producer,
-            mode=mode_normalized,
-            code_version=detect_code_version(),
-        )
-    except RunnerError as exc:
-        _fail(str(exc), 1)
+    if mode_normalized == "agent":
+        backend = None
+        try:
+            if backend_normalized == "offline":
+                backend = OfflineStubBackend()
+                prediction_source = "agent_offline_stub"
+                price_table_version = None
+            else:
+                try:
+                    backend = create_llm_backend_from_env()
+                except LLMConfigError as exc:
+                    _fail(f"live agent 后端配置错误: {exc}", 2)
+                prediction_source = "agent_live"
+                price_env_keys = (
+                    "REPOGUARD_LLM_INPUT_CNY_PER_1K",
+                    "REPOGUARD_LLM_OUTPUT_CNY_PER_1K",
+                )
+                price_table_version = (
+                    "env-configured"
+                    if any(os.environ.get(key, "").strip() for key in price_env_keys)
+                    else None
+                )
+            try:
+                report = run_agent_eval(
+                    loaded_dataset,
+                    split,
+                    agent_runner=_build_agent_case_runner(backend, max_findings=max_findings),
+                    prediction_source=prediction_source,
+                    price_table_version=price_table_version,
+                    code_version=detect_code_version(),
+                )
+            except RunnerError as exc:
+                _fail(str(exc), 1)
+        except typer.Exit:
+            raise
+        finally:
+            if backend is not None:
+                try:
+                    backend.close()
+                except Exception:  # noqa: BLE001 - 关闭失败不覆盖主结果
+                    pass
+    else:
+        try:
+            report = run_rules_eval(
+                loaded_dataset,
+                split,
+                predictions_by_case=predictions_by_case,
+                rule_producer=None if predictions_by_case is not None else _rule_producer,
+                mode=mode_normalized,
+                code_version=detect_code_version(),
+            )
+        except RunnerError as exc:
+            _fail(str(exc), 1)
 
     json_text = report_to_json(report)
     if output is not None:

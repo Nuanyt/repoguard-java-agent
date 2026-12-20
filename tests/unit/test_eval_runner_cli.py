@@ -317,7 +317,7 @@ def test_cli_eval_stdout_json_and_empty_rules_mode():
     assert any("T1-5" in item for item in rules_report["limitations"])
 
 
-def test_cli_eval_error_exit_codes(tmp_path):
+def test_cli_eval_error_exit_codes(tmp_path, monkeypatch):
     runner = CliRunner()
 
     missing_dataset = runner.invoke(
@@ -338,11 +338,67 @@ def test_cli_eval_error_exit_codes(tmp_path):
     assert bad_mode.exit_code == 2
     assert "未知评测模式" in bad_mode.output
 
-    agent_mode = runner.invoke(
-        app, ["eval", "--dataset", str(CASES), "--split", "dev", "--mode", "agent"]
+    bad_agent_backend = runner.invoke(
+        app,
+        [
+            "eval",
+            "--dataset",
+            str(CASES),
+            "--split",
+            "dev",
+            "--mode",
+            "agent",
+            "--agent-backend",
+            "bogus",
+        ],
     )
-    assert agent_mode.exit_code == 2
-    assert "agent 模式尚未实现" in agent_mode.output
+    assert bad_agent_backend.exit_code == 2
+    assert "未知 agent 后端" in bad_agent_backend.output
+
+    agent_predictions = runner.invoke(
+        app,
+        [
+            "eval",
+            "--dataset",
+            str(CASES),
+            "--split",
+            "dev",
+            "--mode",
+            "agent",
+            "--predictions",
+            str(PREDICTIONS),
+        ],
+    )
+    assert agent_predictions.exit_code == 2
+    assert "--predictions 仅支持" in agent_predictions.output
+
+    for key in (
+        "REPOGUARD_LLM_PROVIDER",
+        "LLM_PROVIDER",
+        "REPOGUARD_LLM_MODEL",
+        "LLM_MODEL_ID",
+        "REPOGUARD_LLM_API_KEY",
+        "LLM_API_KEY",
+        "REPOGUARD_LLM_BASE_URL",
+        "LLM_BASE_URL",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    agent_live = runner.invoke(
+        app,
+        [
+            "eval",
+            "--dataset",
+            str(CASES),
+            "--split",
+            "dev",
+            "--mode",
+            "agent",
+            "--agent-backend",
+            "live",
+        ],
+    )
+    assert agent_live.exit_code == 2
+    assert "live agent 后端配置错误" in agent_live.output
 
     missing_predictions = runner.invoke(
         app,

@@ -1,4 +1,9 @@
-"""rules 模式评测 runner（T1-2）；T1-5 规则引擎通过 ``rule_producer`` 接入。"""
+"""rules / agent 模式评测 runner（T1-2 / T3-6）。
+
+- rules 模式通过 ``rule_producer`` 或 predictions 回放接入；
+- agent 模式通过注入的 ``agent_runner`` 驱动 Planner→Reviewer/Verifier→Reporter，
+  对最终报告中的 findings 评分并聚合 Schema/降级/Verifier 丢弃/成本诊断。
+"""
 
 from __future__ import annotations
 
@@ -205,6 +210,170 @@ def run_rules_eval(
         annotation_versions=sorted({case.annotation_version for case in selected}),
     )
     return report
+
+
+def _extract_agent_output(outcome: Any) -> tuple[list[Any], dict[str, Any]]:
+    """接受 ``AgentReviewResult`` 或 ``{"report": ..., "stats"/"eval_stats": ...}``。"""
+    if isinstance(outcome, Mapping):
+        if "report" not in outcome:
+            raise TypeError("agent_runner mapping must contain 'report'")
+        report = outcome.get("report")
+        if "stats" in outcome:
+            stats = outcome.get("stats")
+        elif "eval_stats" in outcome:
+            stats_value = outcome.get("eval_stats")
+            stats = stats_value() if callable(stats_value) else stats_value
+        else:
+            raise TypeError("agent_runner mapping must contain 'stats' or 'eval_stats'")
+    else:
+        report = getattr(outcome, "report", None)
+        eval_stats = getattr(outcome, "eval_stats", None)
+        if callable(eval_stats):
+            stats = eval_stats()
+        else:
+            stats = getattr(outcome, "stats", None)
+    if not isinstance(report, Mapping):
+        raise TypeError("agent_runner must return an object/mapping with a report mapping")
+    findings = report.get("findings")
+    if not isinstance(findings, list):
+        raise TypeError("agent report 'findings' must be a list")
+    if not isinstance(stats, Mapping):
+        raise TypeError("agent_runner must provide eval stats mapping")
+    return findings, dict(stats)
+
+
+def _failed_agent_stats(case: Case, error: str) -> dict[str, Any]:
+    return {
+        "case_id": case.id,
+        "report_run_id": None,
+        "findings_count": 0,
+        "status": "failed",
+        "degraded": True,
+        "degrade_reason": f"runner_error: {error}"[:1200],
+        "harness_failed": True,
+        "candidate_count": 0,
+        "planned_candidate_count": 0,
+        "reviewed_candidate_count": 0,
+        "unreviewed_candidate_count": 0,
+        "used_fallback": False,
+        "dropped_by_verifier": 0,
+        "dropped_reasons": {},
+        "dropped_details": [],
+        "planner": {
+            "source": "none",
+            "degraded": False,
+            "reason": "agent_runner failed before planner result",
+            "candidate_count": 0,
+            "planned_candidate_count": 0,
+            "omitted_candidate_ids": [],
+            "prompt_hash": None,
+        },
+        "structured": {
+            "tasks": 0,
+            "first_pass_legal": 0,
+            "final_legal": 0,
+            "retry_legal": 0,
+            "finally_illegal": 0,
+            "first_pass_rate": None,
+            "final_legal_rate": None,
+            "failure_reasons": {},
+        },
+        "llm": {"calls": 0, "token_in": 0, "token_out": 0, "cost_cny": 0.0},
+        "latency_ms": 0,
+        "model": None,
+        "prompt_hash": None,
+        "timeout_or_budget": False,
+        "timeout_or_budget_reasons": [],
+        "reporter_audit": None,
+    }
+
+
+def run_agent_eval(
+    dataset: Dataset,
+    split: str,
+    *,
+    agent_runner: Callable[[Case], Any],
+    run_id: str | None = None,
+    created_at: str | None = None,
+    code_version: str | None = None,
+    prediction_source: str = "agent",
+    price_table_version: str | None = None,
+    cost_note: str | None = None,
+    agent_note: str | None = None,
+) -> dict[str, Any]:
+    """在指定 split 上运行 agent 全链路，并对最终 report.findings 评分。"""
+    if split not in SPLITS:
+        raise RunnerError(f"unknown split: {split!r}; expected one of {list(SPLITS)}")
+    if not callable(agent_runner):
+        raise RunnerError("agent_runner must be callable")
+    selected = dataset.cases_for_split(split)
+    if not selected:
+        raise RunnerError(f"split {split!r} contains no cases")
+    if run_id is None:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        run_id = f"{stamp}-{split}-agent-{uuid.uuid4().hex[:8]}"
+    if created_at is None:
+        created_at = utc_now_iso()
+    if code_version is None:
+        code_version = detect_code_version()
+
+    results = []
+    agent_stats: list[dict[str, Any]] = []
+    latency_samples: list[float] = []
+    failed_latency_samples: list[float] = []
+    wall_start = time.perf_counter()
+
+    for case in selected:
+        case_start = time.perf_counter()
+        failed = False
+        error: str | None = None
+        raw_findings: list[Any] = []
+        stats: dict[str, Any]
+        try:
+            outcome = agent_runner(case)
+            raw_findings, stats = _extract_agent_output(outcome)
+            stats["case_id"] = case.id
+            stats.setdefault("harness_failed", False)
+        except Exception as exc:  # noqa: BLE001 - 单 case 失败计入失败率，不终止整次评测
+            failed = True
+            error = f"{type(exc).__name__}: {exc}"
+            raw_findings = []
+            stats = _failed_agent_stats(case, error)
+        if failed:
+            result = match_case(case, [], failed=True, error=error)
+        else:
+            result = match_case(case, raw_findings)
+        elapsed_ms = (time.perf_counter() - case_start) * 1000.0
+        result.latency_ms = elapsed_ms
+        result.extra["agent"] = stats
+        agent_stats.append(stats)
+        if failed:
+            failed_latency_samples.append(elapsed_ms)
+        else:
+            latency_samples.append(elapsed_ms)
+        results.append(result)
+
+    wall_ms = (time.perf_counter() - wall_start) * 1000.0
+    return build_eval_report(
+        results=results,
+        dataset_path=str(dataset.path),
+        dataset_hash=dataset.dataset_hash,
+        split=split,
+        split_manifest_hash=dataset.manifest_hash(split),
+        run_id=run_id,
+        created_at=created_at,
+        mode="agent",
+        prediction_source=prediction_source,
+        code_version=code_version,
+        latency_samples_ms=latency_samples,
+        failed_latency_samples_ms=failed_latency_samples,
+        wall_ms=wall_ms,
+        annotation_versions=sorted({case.annotation_version for case in selected}),
+        agent_stats=agent_stats,
+        price_table_version=price_table_version,
+        cost_note=cost_note,
+        agent_note=agent_note,
+    )
 
 
 def report_to_json(report: Mapping[str, Any]) -> str:
