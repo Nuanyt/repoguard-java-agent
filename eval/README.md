@@ -2,7 +2,7 @@
 
 本目录用于存放评测数据集与报告；口径唯一来源是 [`docs/eval-rubric.md`](../docs/eval-rubric.md) v0.1。
 
-## 当前进度（Phase 1 T1-2 ~ T1-5，Phase 2 T2-3）
+## 当前进度（Phase 1 T1-2 ~ T1-5，Phase 2 T2-1 ~ T2-4，Phase 3 T3-1 ~ T3-6）
 
 已实现评测底座（T1-2）：
 
@@ -69,6 +69,22 @@ T2-3 在 val split（10 cases：6 正 / 4 负，8 个正样本标签）上建立
 - **结论边界**：val v0 为合成受控补丁，语料仅含 diff head 重建文件，查询使用 label evidence 代理；该记录只验证检索/打包链路与 BM25 基线，不代表完整真实仓库或 Phase 3 真实候选 evidence 的泛化效果。
 - 报告落盘：`eval/reports/retrieval-bm25-val.{json,md}`。
 
+### Agent 模式端到端（T3-6，2026-12-20，offline stub）
+
+Phase 2/3 已接入 AST 索引/关系/BM25/只读 MCP 工具（T2-1~T2-4）与 LLM 适配、Planner、Reviewer、Verifier/降级、Reporter、端到端编排（T3-1~T3-6）。本次在 dev（30 条）+ val（10 条）运行 `--mode agent --agent-backend offline`，由**确定性离线 stub** 驱动（`prediction_source=agent_offline_stub`，不调用真实 LLM/网络，token/成本恒为 0）；**未运行 test 10 条**。
+
+| split | 模式 | TP / FP / FN（with_synthetic） | F1 / Severe Recall | Schema 首次 / 最终 | 结构化任务 | 降级 / 丢弃 / 超时 | LLM calls | P95 延迟 |
+|---|---|---|---:|---:|---:|---|---:|---:|
+| dev | rules-only | 19 / 0 / 0 | 1.0000 / 1.0000 | N/A | N/A | 0 / N/A / 0 | 0 | 1.20 ms |
+| dev | agent-offline-stub | 19 / 0 / 0 | 1.0000 / 1.0000 | 1.0000 / 1.0000 | 36 | 0 / 0 / 0 | 36 | 164.09 ms |
+| val | rules-only | 8 / 0 / 0 | 1.0000 / 1.0000 | N/A | N/A | 0 / N/A / 0 | 0 | 2.15 ms |
+| val | agent-offline-stub | 8 / 0 / 0 | 1.0000 / 1.0000 | 1.0000 / 1.0000 | 12 | 0 / 0 / 0 | 12 | 141.53 ms |
+
+- 报告落盘：`eval/reports/agent-offline-v0-dev.{json,md}`、`eval/reports/agent-offline-v0-val.{json,md}`；错误分析与消融详见 [`eval/reports/agent-offline-v0-ablation.md`](reports/agent-offline-v0-ablation.md)。
+- **结论边界**：这是链路/契约/评测聚合的离线联调，不是真实 LLM 指标。v0 正样本全部是按规则构造的受控合成补丁，离线 stub 直接消费规则候选并从上下文取引文，因此质量指标与 rules-only 相同，不能外推真实模型效果、成本或幻觉率；`real_only` 口径在 v0 上仍无真实正例（N/A）。真实模型验证需配置 `REPOGUARD_LLM_*` / `LLM_*` 后使用 `--agent-backend live`，按错误类型迭代。
+- 50-case 门槛中 test 10 条按冻结规则在开发期未运行，需候选冻结后一次性评估（最多 2 次）；
+- 单测覆盖报告 Schema/快照、去重/截断/降级可见、Planner/Reviewer 超时降级、Verifier 伪造引文丢弃披露、工具循环在隔离 workspace 上的执行。
+
 ## 基准集 v0 复现与校验
 
 所有命令在仓库根目录、`.venv` 下执行（Git Bash 可加 `PYTHONUTF8=1`）：
@@ -117,6 +133,16 @@ PYTHONUTF8=1 .venv/Scripts/python.exe -m repoguard.retrieval.benchmark \
   --code-version "<commit-or-dirty>" \
   --output eval/reports/retrieval-bm25-val.json \
   --markdown-output eval/reports/retrieval-bm25-val.md
+
+# 6) 运行 agent 全链路（T3-6；offline 为确定性 stub 联调，live 需配置真实 LLM 环境变量）
+PYTHONUTF8=1 .venv/Scripts/python.exe -m repoguard eval \
+  --dataset eval/cases.jsonl --split val --mode agent --agent-backend offline \
+  --output eval/reports/agent-offline-v0-val.json \
+  --markdown-output eval/reports/agent-offline-v0-val.md
+
+PYTHONUTF8=1 .venv/Scripts/python.exe -m repoguard eval \
+  --dataset eval/cases.jsonl --split val --mode agent --agent-backend live \
+  --output <live-report.json> --markdown-output <live-report.md>
 ```
 
 ### 基准集数据约定与冻结
@@ -179,4 +205,5 @@ repoguard eval --dataset tests/fixtures/eval/cases.jsonl --split dev --mode rule
 - `scopes` 同时给出 `real_only`（主口径）与 `with_synthetic`（全量口径），各含 `summary` 与 12 条规则的 `by_rule` 明细。
 - 无标签规则在逐规则明细中 Precision/Recall/F1 记 `null`（Markdown 显示 `N/A`），不参与 Macro F1；仍保留 FP 与负样本 FP 计数。
 - `rules` 模式 Schema 合法率、`dropped_by_verifier`、token/LLM 成本记 `null`/0，不按 100% 填充。
+- `agent` 模式以最终 `report.findings` 评分，新增/填充：`metadata.model`、`prompt_hash`（Planner+Reviewer 合成）、`price_table_version`；`diagnostics` 中的任务级 Schema 首次/最终合法率与失败原因分布（Planner + 每批 Reviewer，最多 1 次重试）、`degraded_runs`/原因、`dropped_by_verifier` 数量/原因/典型 case（不计 FP）、`timeout_or_budget`、`planner_sources`；`cost` 汇总 Planner+Reviewer+重试 token/成本；`cases[*].agent_stats` 保留逐 case 规划/结构化/丢弃/降级/审计明细；`failure_analysis` 增加 `verifier_dropped_typical`、`timeout_or_budget_typical`、`degraded_typical`。离线 stub 的 `prediction_source=agent_offline_stub` 会在 `limitations` 中显著标注「不是真实模型指标」。
 - `cases` 保存每个 case 的原始预测、去重丢弃记录、finding 结果、label 结果与匹配明细，可追溯到原始输入。
