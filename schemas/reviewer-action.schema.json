@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://repoguard.dev/schemas/reviewer-action.schema.json",
+  "title": "RepoGuard ReviewerToolAction",
+  "description": "Reviewer 在工具循环中请求只读工具调用的严格结构（工具白名单与调用预算由 Reviewer 运行时强制）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tool_calls"],
+  "properties": {
+    "tool_calls": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tool", "arguments"],
+        "properties": {
+          "tool": {
+            "type": "string",
+            "enum": ["read_file", "query_ast", "search_code", "run_rule"]
+          },
+          "arguments": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}

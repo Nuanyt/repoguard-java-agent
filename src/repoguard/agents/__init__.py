@@ -1,4 +1,4 @@
-"""T3-1/T3-2 Agents 基础层：LLM 适配层与 Planner。
+"""T3-1~T3-3 Agents 基础层：LLM 适配层、Planner 与 Reviewer。
 
 注意：``hello_adapter`` 不在包初始化时导入，确保核心模块不会隐式加载 HelloAgents。
 """
@@ -43,6 +43,18 @@ from .prompts import (
     load_schema,
     normalize_prompt_text,
 )
+from .reviewer import (
+    REVIEWER_ACTION_SCHEMA_NAME,
+    REVIEWER_OUTPUT_SCHEMA_NAME,
+    REVIEWER_PROMPT_NAME,
+    BatchPlan,
+    ReviewBatch,
+    Reviewer,
+    ReviewerBatchResult,
+    ReviewerRunResult,
+    ToolCallRecord,
+    build_review_batches,
+)
 
 __all__ = [
     "BaseLLMBackend",
@@ -67,6 +79,16 @@ __all__ = [
     "PlannerResult",
     "PromptTemplate",
     "RawCompletion",
+    "REVIEWER_ACTION_SCHEMA_NAME",
+    "REVIEWER_OUTPUT_SCHEMA_NAME",
+    "REVIEWER_PROMPT_NAME",
+    "BatchPlan",
+    "ReviewBatch",
+    "Reviewer",
+    "ReviewerBatchResult",
+    "ReviewerRunResult",
+    "ToolCallRecord",
+    "build_review_batches",
     "TokenPricing",
     "TokenUsage",
     "build_cache_key",
