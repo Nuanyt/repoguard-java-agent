@@ -1,0 +1,62 @@
+diff --git a/src/main/java/com/repoguard/shop/product/ProductSafeCacheServiceV1VNEG05.java b/src/main/java/com/repoguard/shop/product/ProductSafeCacheServiceV1VNEG05.java
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/product/ProductSafeCacheServiceV1VNEG05.java
+@@ -0,0 +1,56 @@
++package com.repoguard.shop.product;
++
++import java.util.concurrent.TimeUnit;
++import org.redisson.api.RLock;
++import org.redisson.api.RedissonClient;
++import org.springframework.data.redis.core.StringRedisTemplate;
++import org.springframework.stereotype.Service;
++
++@Service
++public class ProductSafeCacheServiceV1VNEG05 {
++
++    private static final Object NULL_SENTINEL = new Object();
++
++    private final ProductMapper productMapper;
++    private final StringRedisTemplate redisTemplate;
++    private final RedissonClient redissonClient;
++
++    public ProductSafeCacheServiceV1VNEG05(ProductMapper productMapper,
++                                   StringRedisTemplate redisTemplate,
++                                   RedissonClient redissonClient) {
++        this.productMapper = productMapper;
++        this.redisTemplate = redisTemplate;
++        this.redissonClient = redissonClient;
++    }
++
++    public Product getProduct(Long id) {
++        String key = "product:" + id;
++        Object cached = redisTemplate.opsForValue().get(key);
++        if (cached == NULL_SENTINEL) {
++            return null;
++        }
++        if (cached != null) {
++            return (Product) cached;
++        }
++        RLock lock = redissonClient.getLock("lock:product:" + id);
++        lock.lock();
++        try {
++            cached = redisTemplate.opsForValue().get(key);
++            if (cached == NULL_SENTINEL) {
++                return null;
++            }
++            if (cached != null) {
++                return (Product) cached;
++            }
++            Product product = productMapper.selectById(id);
++            if (product == null) {
++                redisTemplate.opsForValue().set(key, NULL_SENTINEL, 2, TimeUnit.MINUTES);
++                return null;
++            }
++            redisTemplate.opsForValue().set(key, product, 30, TimeUnit.MINUTES);
++            return product;
++        } finally {
++            lock.unlock();
++        }
++    }
++}

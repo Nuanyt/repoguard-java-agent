@@ -1,0 +1,32 @@
+diff --git a/src/main/java/com/repoguard/shop/coupon/CouponNoTtlLockServiceV1TPOS12.java b/src/main/java/com/repoguard/shop/coupon/CouponNoTtlLockServiceV1TPOS12.java
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/coupon/CouponNoTtlLockServiceV1TPOS12.java
+@@ -0,0 +1,26 @@
++package com.repoguard.shop.coupon;
++
++import org.springframework.data.redis.core.StringRedisTemplate;
++import org.springframework.stereotype.Service;
++
++@Service
++public class CouponNoTtlLockServiceV1TPOS12 {
++
++    private final StringRedisTemplate redisTemplate;
++
++    public CouponNoTtlLockServiceV1TPOS12(StringRedisTemplate redisTemplate) {
++        this.redisTemplate = redisTemplate;
++    }
++
++    public void executeWithLock(String key, String owner) {
++        Boolean locked = redisTemplate.opsForValue().setIfAbsent(key, owner);
++        if (!Boolean.TRUE.equals(locked)) {
++            throw new IllegalStateException("lock busy");
++        }
++        try {
++            business();
++        } finally {
++            redisTemplate.delete(key);
++        }
++    }
++}

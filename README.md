@@ -2,7 +2,7 @@
 
 Java/Spring Boot PR 审查 Agent：**确定性规则预筛 + AST/BM25 检索 + 有界只读工具 + Planner/Reviewer/Verifier/Reporter + 自建离线评测**。
 
-> 状态：MVP（v0.1）已实现，非生产就绪。当前评测基于合成基准 v0，真实 LLM 效果尚未留档；详见[已知局限](#已知局限)与 [`docs/eval-report-v1.md`](docs/eval-report-v1.md)。
+> 状态：MVP（v0.1）已实现，非生产就绪。当前评测基于合成基准 v1（120 条，test 冻结）与离线 stub，真实 LLM 效果尚未留档；详见[已知局限](#已知局限)与 [`docs/eval-report-v2.md`](docs/eval-report-v2.md)。
 
 ## 为什么做这个项目
 
@@ -68,11 +68,11 @@ python -m pytest -q
 - 运行评测（不访问网络；`test` 为冻结留出集，开发期请只用 `dev`/`val`）：
 
 ```bash
-repoguard eval --dataset eval/cases.jsonl --split val --mode rules \
-  --output .repoguard/reports/rules-val.json --markdown-output .repoguard/reports/rules-val.md
+repoguard eval --dataset eval/cases_v1.jsonl --split val --mode rules \
+  --output .repoguard/reports/rules-v1-val.json --markdown-output .repoguard/reports/rules-v1-val.md
 
-repoguard eval --dataset eval/cases.jsonl --split val --mode agent --agent-backend offline \
-  --output .repoguard/reports/agent-val.json --markdown-output .repoguard/reports/agent-val.md
+repoguard eval --dataset eval/cases_v1.jsonl --split val --mode agent --agent-backend offline \
+  --output .repoguard/reports/agent-offline-v1-val.json --markdown-output .repoguard/reports/agent-offline-v1-val.md
 ```
 
 配置变量见 [`.env.example`](.env.example)。程序读取进程环境变量（不捆绑 `.env` 文件）；真实 LLM 需设置 `REPOGUARD_LLM_PROVIDER`、`REPOGUARD_LLM_MODEL`、`REPOGUARD_LLM_API_KEY`（以及可选 `REPOGUARD_LLM_BASE_URL` 等），再使用 `--agent-backend live`。**不要提交真实 `.env` 或 API Key。**
@@ -106,32 +106,32 @@ flowchart LR
 - **脱敏**：配置索引值、工具输出、LLM 错误文本中的密钥/Token/凭据脱敏；SQLite 不保存完整 diff 或源码快照；
 - **鉴权**：`/health` 公开；配置 `REPOGUARD_API_KEY` 或非 localhost 绑定时 `/review` 相关接口要求 `X-API-Key`。
 
-## 评测结果（截至 2026-12-20）
+## 评测结果（截至 2026-12-21）
 
-口径：[`docs/eval-rubric.md`](docs/eval-rubric.md) v0.1；基准集 v0：50 条（30 正 / 20 负；dev 30 / val 10 / test 10），正样本全为按规则 v0.1 构造的**受控合成 diff**。完整报告与边界说明见 [`docs/eval-report-v1.md`](docs/eval-report-v1.md)。
+口径：[`docs/eval-rubric.md`](docs/eval-rubric.md) v0.1；基准集 v1.0：**120 条**（70 正 / 50 负，82 个标签；dev 72 / val 24 / test 24；5 仓库、60 合成 PR 切片组），正样本全为按规则 v0.1 构造的**受控合成 diff**，test 24 条来自留出仓库并在评估前冻结。完整报告、V1 目标线核对与失败分析见 [`docs/eval-report-v2.md`](docs/eval-report-v2.md)；v0 历史记录见 [`docs/eval-report-v1.md`](docs/eval-report-v1.md)。
 
 ### 纯规则基线（`with_synthetic` 口径）
 
 | split | TP / FP / FN | Precision / Recall / F1 | Severe Recall | 负样本 / hard-negative 触发率 | P50 / P95 (ms) | 失败 case |
 |---|---:|---:|---:|---:|---:|---:|
-| dev (30) | 19 / 0 / 0 | 1.0000 / 1.0000 / 1.0000 | 1.0000 | 0 / 0 | 0.510 / 1.199 | 0 |
-| val (10) | 8 / 0 / 0 | 1.0000 / 1.0000 / 1.0000 | 1.0000 | 0 / 0 | 0.699 / 2.152 | 0 |
-| test (10，冻结后一次) | 10 / 0 / 0 | 1.0000 / 1.0000 / 1.0000 | 1.0000 | 0 / 0 | 0.558 / 1.300 | 0 |
+| dev (72) | 46 / 0 / 0 | 1.0000 / 1.0000 / 1.0000 | 1.0000 | 0 / 0 | 0.54 / 1.18 | 0 |
+| val (24) | 17 / 0 / 0 | 1.0000 / 1.0000 / 1.0000 | 1.0000 | 0 / 0 | 0.69 / 1.39 | 0 |
+| test (24，冻结后) | 19 / 0 / 0 | 1.0000 / 1.0000 / 1.0000 | 1.0000 | 0 / 0 | 0.51 / 2.20 | 0 |
 
-- `real_only` 主口径在 v0 上没有真实正例标签，Precision / Recall / F1 / Severe Recall 为 **N/A**；负样本与 hard-negative 触发率为 0。
-- 100% 满分只说明规则引擎、匹配器与评测底座在受控样本上可复现，**不能代表真实 PR 泛化效果**。
+### Agent 离线全链路（`agent-offline-stub`，不是真实 LLM）
 
-### Agent 离线全链路与消融（`agent-offline-stub`，不是真实 LLM）
-
-| split | 模式 | TP / FP / FN | F1 / Severe Recall | Schema 首次 / 最终 | 结构化任务 | 失败 / 降级 / 超时 | P95 (ms) |
+| split | 模式 | TP / FP / FN | F1 / Severe Recall | Schema 首次 / 最终 | 结构化任务 | 降级 / 丢弃 / 超时 | P95 (ms) |
 |---|---|---:|---:|---:|---:|---|---:|
-| dev | rules-only | 19 / 0 / 0 | 1.0000 / 1.0000 | N/A | N/A | 0 / 0 / 0 | 1.20 |
-| dev | agent-offline | 19 / 0 / 0 | 1.0000 / 1.0000 | 1.0000 / 1.0000 | 36 | 0 / 0 / 0 | 164.09 |
-| val | rules-only | 8 / 0 / 0 | 1.0000 / 1.0000 | N/A | N/A | 0 / 0 / 0 | 2.15 |
-| val | agent-offline | 8 / 0 / 0 | 1.0000 / 1.0000 | 1.0000 / 1.0000 | 12 | 0 / 0 / 0 | 141.53 |
+| dev | rules-only | 46 / 0 / 0 | 1.0000 / 1.0000 | N/A | N/A | 0 / 0 / 0 | 1.18 |
+| dev | agent-offline | 46 / 0 / 0 | 1.0000 / 1.0000 | 1.0000 / 1.0000 | 84 | 0 / 0 / 0 | 148.75 |
+| val | rules-only | 17 / 0 / 0 | 1.0000 / 1.0000 | N/A | N/A | 0 / 0 / 0 | 1.39 |
+| val | agent-offline | 17 / 0 / 0 | 1.0000 / 1.0000 | 1.0000 / 1.0000 | 28 | 0 / 0 / 0 | 147.48 |
+| test | rules-only | 19 / 0 / 0 | 1.0000 / 1.0000 | N/A | N/A | 0 / 0 / 0 | 2.20 |
+| test | agent-offline | 19 / 0 / 0 | 1.0000 / 1.0000 | 1.0000 / 1.0000 | 28 | 0 / 0 / 0 | 146.08 |
 
-- 离线 stub 直接消费规则候选并复用上下文引文，因此在 v0 上与 rules-only 质量指标相同；仅证明链路、Schema、Verifier、Reporter 与评测聚合可工作，**不证明真实 LLM 能力、幻觉率或成本**。agent 模式 `test` 10 条开发期 0 次运行。
-- BM25 检索 val 基线：两种变体 Recall@1 0.8750、Recall@3/5 1.0000、MRR 0.9375；向量检索默认关闭。
+- `real_only` 主口径在 v1 上仍没有真实正例标签，Precision / Recall / F1 / Severe Recall / FP ratio 为 **N/A**；负样本与 hard-negative 触发率为 0。
+- 100% 满分只说明规则引擎、Agent 链路、Schema 契约与评测聚合在受控样本上可复现，**不能代表真实 PR 泛化效果**；v1 的 `pr` 为合成切片编号，不是真实 GitHub PR。
+- 离线 stub 直接消费规则候选并复用上下文引文，因此在 v1 上与 rules-only 质量指标相同；仅证明链路可工作，**不证明真实 LLM 能力、幻觉率或成本**。V1 目标线中的召回/F1/误报/真实成本仍需配置 `REPOGUARD_LLM_*` 做 live 评估；BM25 检索 val 基线仍为 v0 记录（Recall@1 0.8750、Recall@3/5 1.0000、MRR 0.9375，向量检索默认关闭）。
 
 ## HTTP API 与持久化
 
@@ -197,11 +197,11 @@ python -m pytest -q
 python -m pytest -q --cov=repoguard --cov-report=term-missing:skip-covered
 ```
 
-当前结果：**503 passed**，Python 语句覆盖率 **89%**（12145 stmts / 1374 miss）；所有单测与集成测试离线运行（LLM 使用离线 stub/本地 mock，GitHub API 使用 `httpx.MockTransport`）。安全用例覆盖路径穿越、提示注入边界、密钥脱敏、非法 API 请求、Schema 坏输出与降级路径、GitHub App JWT/token 缓存与权限清单、Webhook 验签/超限/重放/allowlist 日志脱敏、SQLite 任务队列并发领取/租约回收/幂等、发布器 HEAD 过期保护/摘要 upsert/422 降级/429/403/5xx 退避与去重、反馈评论指令解析/验签/权限/归属/重放幂等/鉴权 API 与统计；本地另用真实 `uvicorn` + `curl` 验证了 Webhook 合法（202）、重放（200）、篡改/缺头（401）、超大（413）与不支持事件（204）。详见 [`docs/test-coverage.md`](docs/test-coverage.md)。
+当前结果：**507 passed**，Python 语句覆盖率 **89%**（12145 stmts / 1370 miss）；所有单测与集成测试离线运行（LLM 使用离线 stub/本地 mock，GitHub API 使用 `httpx.MockTransport`）。安全用例覆盖路径穿越、提示注入边界、密钥脱敏、非法 API 请求、Schema 坏输出与降级路径、GitHub App JWT/token 缓存与权限清单、Webhook 验签/超限/重放/allowlist 日志脱敏、SQLite 任务队列并发领取/租约回收/幂等、发布器 HEAD 过期保护/摘要 upsert/422 降级/429/403/5xx 退避与去重、反馈评论指令解析/验签/权限/归属/重放幂等/鉴权 API 与统计；本地另用真实 `uvicorn` + `curl` 验证了 Webhook 合法（202）、重放（200）、篡改/缺头（401）、超大（413）与不支持事件（204）。详见 [`docs/test-coverage.md`](docs/test-coverage.md)。
 
 ## 已知局限
 
-- **评测样本为受控合成数据**：v0 没有真实 PR 正例，`real_only` 正向指标为 N/A；不能用 v0 的 `with_synthetic` 满分声称真实效果。
+- **评测样本为受控合成数据**：v1 的 120 条虽有 5 仓库与 60 个合成 PR 切片组，但 70 条正样本仍为受控合成 diff，没有真实 PR 正例，`real_only` 正向指标为 N/A；不能用 `with_synthetic` 满分声称真实效果。
 - **尚未留档真实 LLM 指标**：当前 agent 评测为确定性离线 stub；live 运行需要 API Key，成本/延迟/幻觉率/稳定性待测量。
 - **MVP 范围有限**：仅 Java/Spring Boot diff 静态分析；不编译/运行仓库代码，不做自动修复，不处理纯文本/Python/Go 等项目；向量检索未启用。
 - **上下文受限**：索引/检索基于 diff head 重构文本与一跳关系，不等价于完整仓库构建/类型解析；Planner 可能因候选上限省略部分候选（在报告中可见）。

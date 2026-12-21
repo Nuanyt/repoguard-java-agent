@@ -1,0 +1,111 @@
+{
+  "dataset_version": "benchmark-v1.0",
+  "dataset_path": "cases_v1.jsonl",
+  "annotation_rubric_version": "v0.1",
+  "frozen_at": "2026-12-21",
+  "frozen_before_rules_baseline": true,
+  "dataset_hash": "sha256:256e92090215a5c86018f57a9d21abb2cf0dc2fde5a4220d4ca97cfcd715ae52",
+  "total_cases": 120,
+  "counts": {
+    "positive": 70,
+    "negative": 50,
+    "labels": 82
+  },
+  "split_counts": {
+    "dev": {
+      "total": 72,
+      "positive": 42,
+      "negative": 30,
+      "labels": 46
+    },
+    "val": {
+      "total": 24,
+      "positive": 14,
+      "negative": 10,
+      "labels": 17
+    },
+    "test": {
+      "total": 24,
+      "positive": 14,
+      "negative": 10,
+      "labels": 19
+    }
+  },
+  "split_manifest_hashes": {
+    "dev": "sha256:1e23b8978b97e401028ea571bf6ecadc40ea46283c20d2e17c4335bbf579d81a",
+    "val": "sha256:0b7f9e89a216051f604151923c56c62bc530f342610dc6bd9e56040898621bbd",
+    "test": "sha256:aa3909af7e6329f8610cfb515e2b71699b620df5bb2cce901e975a3aba257957"
+  },
+  "test_frozen": true,
+  "test_case_ids": [
+    "t-neg-01",
+    "t-neg-02",
+    "t-neg-03",
+    "t-neg-04",
+    "t-neg-05",
+    "t-neg-06",
+    "t-neg-07",
+    "t-neg-08",
+    "t-neg-09",
+    "t-neg-10",
+    "t-pos-01",
+    "t-pos-02",
+    "t-pos-03",
+    "t-pos-04",
+    "t-pos-05",
+    "t-pos-06",
+    "t-pos-07",
+    "t-pos-08",
+    "t-pos-09",
+    "t-pos-10",
+    "t-pos-11",
+    "t-pos-12",
+    "t-pos-13",
+    "t-pos-14"
+  ],
+  "test_repo_urls": [
+    "https://github.com/Heeexy/SpringBoot-Shiro-Vue",
+    "https://github.com/yangzongzhuan/RuoYi-Vue"
+  ],
+  "repository_count": 5,
+  "repository_urls": [
+    "https://github.com/Heeexy/SpringBoot-Shiro-Vue",
+    "https://github.com/linhaojun857/aurora",
+    "https://github.com/macrozheng/mall",
+    "https://github.com/yangzongzhuan/RuoYi-Vue",
+    "local://local-life-service-snapshot"
+  ],
+  "pr_group_count": 60,
+  "double_annotation": {
+    "file": "annotations/double_annotation_v1.jsonl",
+    "cases": 24,
+    "percent_of_120": 20.0,
+    "method": "two independent AI passes (pass-a from docs/rules.md and docs/eval-rubric.md; pass-b cross-check); no human review yet"
+  },
+  "source_counts": {
+    "hard-negative": 49,
+    "synthetic-negative": 1,
+    "synthetic": 70
+  },
+  "rule_label_counts": {
+    "CA-001": 6,
+    "CA-002": 6,
+    "CA-003": 7,
+    "CC-001": 6,
+    "CC-002": 5,
+    "LK-001": 8,
+    "MB-001": 7,
+    "MB-002": 7,
+    "MQ-001": 8,
+    "SE-001": 8,
+    "TX-001": 8,
+    "TX-002": 6
+  },
+  "limitations": [
+    "All 70 positive cases are controlled synthetic diffs (source=synthetic), not reverse-applied upstream bug-fix commits; real_only scope has no positive labels.",
+    "Synthetic pr numbers group 2 cases per slice to model ~60 PR slices; they are not upstream PR numbers and all diffs remain controlled synthetic patches.",
+    "v0 dev/val provenance for paicoding/mybatis-plus-samples was remapped into the three dev/val repositories to keep the v1 dataset at exactly 5 repositories; test 10 inherited cases keep their v0 fields, diffs and labels unchanged.",
+    "Test cases use holdout repository URLs and fixed-commit provenance notes, but diffs are synthetic controlled patches rather than upstream commit diffs.",
+    "Double annotation was performed by AI passes and still needs human spot-check before citing benchmark numbers externally."
+  ]
+}

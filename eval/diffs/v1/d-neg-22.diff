@@ -1,0 +1,34 @@
+diff --git a/src/main/java/com/repoguard/shop/product/ProductEvictServiceV1DNEG22.java b/src/main/java/com/repoguard/shop/product/ProductEvictServiceV1DNEG22.java
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/product/ProductEvictServiceV1DNEG22.java
+@@ -0,0 +1,28 @@
++package com.repoguard.shop.product;
++
++import java.math.BigDecimal;
++import org.springframework.cache.annotation.CacheEvict;
++import org.springframework.cache.annotation.Cacheable;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++@Service
++public class ProductEvictServiceV1DNEG22 {
++
++    private final ProductMapper productMapper;
++
++    public ProductEvictServiceV1DNEG22(ProductMapper productMapper) {
++        this.productMapper = productMapper;
++    }
++
++    @Cacheable(cacheNames = "product", key = "#id")
++    public Product getProduct(Long id) {
++        return productMapper.selectById(id);
++    }
++
++    @CacheEvict(cacheNames = "product", key = "#id")
++    @Transactional(rollbackFor = Exception.class)
++    public void updateProduct(Long id, BigDecimal price) {
++        productMapper.updatePrice(id, price);
++    }
++}

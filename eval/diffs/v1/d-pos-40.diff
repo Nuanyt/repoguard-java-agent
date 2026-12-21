@@ -1,0 +1,65 @@
+diff --git a/src/main/java/com/repoguard/shop/order/vo/OrderDetailVOV1DPOS40.java b/src/main/java/com/repoguard/shop/order/vo/OrderDetailVOV1DPOS40.java
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/order/vo/OrderDetailVOV1DPOS40.java
+@@ -0,0 +1,32 @@
++package com.repoguard.shop.order.vo;
++
++public class OrderDetailVOV1DPOS40 {
++
++    private Long orderId;
++    private Long userId;
++    private String status;
++
++    public Long getOrderId() {
++        return orderId;
++    }
++
++    public void setOrderId(Long orderId) {
++        this.orderId = orderId;
++    }
++
++    public Long getUserId() {
++        return userId;
++    }
++
++    public void setUserId(Long userId) {
++        this.userId = userId;
++    }
++
++    public String getStatus() {
++        return status;
++    }
++
++    public void setStatus(String status) {
++        this.status = status;
++    }
++}
+diff --git a/src/main/java/com/repoguard/shop/order/web/OrderDetailControllerV1DPOS40.java b/src/main/java/com/repoguard/shop/order/web/OrderDetailControllerV1DPOS40.java
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/order/web/OrderDetailControllerV1DPOS40.java
+@@ -0,0 +1,21 @@
++package com.repoguard.shop.order.web;
++
++import com.repoguard.shop.order.vo.OrderDetailVOV1DPOS40;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++public class OrderDetailControllerV1DPOS40 {
++
++    private final OrderQueryService orderQueryService;
++
++    public OrderDetailControllerV1DPOS40(OrderQueryService orderQueryService) {
++        this.orderQueryService = orderQueryService;
++    }
++
++    @GetMapping("/api/orders/{id}")
++    public OrderDetailVOV1DPOS40 getOrder(@PathVariable Long id) {
++        return orderQueryService.getOrderVO(id);
++    }
++}

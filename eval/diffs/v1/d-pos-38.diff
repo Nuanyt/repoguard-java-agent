@@ -1,0 +1,28 @@
+diff --git a/src/main/java/com/repoguard/shop/order/OrderCreateServiceV1DPOS38.java b/src/main/java/com/repoguard/shop/order/OrderCreateServiceV1DPOS38.java
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/order/OrderCreateServiceV1DPOS38.java
+@@ -0,0 +1,22 @@
++package com.repoguard.shop.order;
++
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++@Service
++public class OrderCreateServiceV1DPOS38 {
++
++    private final OrderMapper orderMapper;
++
++    public OrderCreateServiceV1DPOS38(OrderMapper orderMapper) {
++        this.orderMapper = orderMapper;
++    }
++
++    @Transactional(rollbackFor = Exception.class)
++    public void createOrder(Order order) {
++        Order existing = orderMapper.selectByOrderNo(order.getOrderNo());
++        if (existing == null) {
++            orderMapper.insert(order);
++        }
++    }
++}

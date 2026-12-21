@@ -1,0 +1,31 @@
+diff --git a/src/main/java/com/repoguard/shop/mq/OrderPaidDedupConsumerV1VNEG08.java b/src/main/java/com/repoguard/shop/mq/OrderPaidDedupConsumerV1VNEG08.java
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/mq/OrderPaidDedupConsumerV1VNEG08.java
+@@ -0,0 +1,25 @@
++package com.repoguard.shop.mq;
++
++import org.springframework.amqp.rabbit.annotation.RabbitListener;
++import org.springframework.stereotype.Component;
++
++@Component
++public class OrderPaidDedupConsumerV1VNEG08 {
++
++    private final MessageDedupMapper messageDedupMapper;
++    private final PointMapper pointMapper;
++
++    public OrderPaidDedupConsumerV1VNEG08(MessageDedupMapper messageDedupMapper, PointMapper pointMapper) {
++        this.messageDedupMapper = messageDedupMapper;
++        this.pointMapper = pointMapper;
++    }
++
++    @RabbitListener(queues = "order.paid")
++    public void onMessage(OrderPaidMessage message) {
++        int inserted = messageDedupMapper.insertIfAbsent("order.paid", message.getMessageId());
++        if (inserted == 0) {
++            return;
++        }
++        pointMapper.addPoints(message.getUserId(), message.getPoints());
++    }
++}

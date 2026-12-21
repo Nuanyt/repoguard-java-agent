@@ -1,0 +1,42 @@
+diff --git a/src/main/java/com/repoguard/shop/order/OrderLuaLockServiceV1DNEG24.java b/src/main/java/com/repoguard/shop/order/OrderLuaLockServiceV1DNEG24.java
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/order/OrderLuaLockServiceV1DNEG24.java
+@@ -0,0 +1,36 @@
++package com.repoguard.shop.order;
++
++import java.util.List;
++import java.util.UUID;
++import org.springframework.data.redis.core.StringRedisTemplate;
++import org.springframework.data.redis.core.script.DefaultRedisScript;
++import org.springframework.stereotype.Component;
++
++@Component
++public class OrderLuaLockServiceV1DNEG24 {
++
++    private static final DefaultRedisScript<Long> UNLOCK_SCRIPT = new DefaultRedisScript<>(
++            "if redis.call('get', KEYS[1]) == ARGV[1] then " +
++            "return redis.call('del', KEYS[1]) else return 0 end",
++            Long.class);
++
++    private final StringRedisTemplate redisTemplate;
++
++    public OrderLuaLockServiceV1DNEG24(StringRedisTemplate redisTemplate) {
++        this.redisTemplate = redisTemplate;
++    }
++
++    public void executeWithLock(String key) {
++        String token = UUID.randomUUID().toString();
++        Boolean locked = redisTemplate.opsForValue()
++                .setIfAbsent(key, token, 30, TimeUnit.SECONDS);
++        if (!Boolean.TRUE.equals(locked)) {
++            throw new IllegalStateException("lock busy");
++        }
++        try {
++            business();
++        } finally {
++            redisTemplate.execute(UNLOCK_SCRIPT, List.of(key), token);
++        }
++    }
++}

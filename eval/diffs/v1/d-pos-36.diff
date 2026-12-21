@@ -1,0 +1,21 @@
+diff --git a/src/main/java/com/repoguard/shop/notify/AsyncNotifyServiceV1DPOS36.java b/src/main/java/com/repoguard/shop/notify/AsyncNotifyServiceV1DPOS36.java
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/notify/AsyncNotifyServiceV1DPOS36.java
+@@ -0,0 +1,15 @@
++package com.repoguard.shop.notify;
++
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import org.springframework.stereotype.Service;
++
++@Service
++public class AsyncNotifyServiceV1DPOS36 {
++
++    private final ExecutorService notifyExecutor = Executors.newFixedThreadPool(8);
++
++    public void notifyAsync(Runnable task) {
++        notifyExecutor.submit(task);
++    }
++}

@@ -1,0 +1,28 @@
+diff --git a/src/main/java/com/repoguard/shop/stock/StockAtomicServiceV1DNEG29.java b/src/main/java/com/repoguard/shop/stock/StockAtomicServiceV1DNEG29.java
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/stock/StockAtomicServiceV1DNEG29.java
+@@ -0,0 +1,22 @@
++package com.repoguard.shop.stock;
++
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++@Service
++public class StockAtomicServiceV1DNEG29 {
++
++    private final StockMapper stockMapper;
++
++    public StockAtomicServiceV1DNEG29(StockMapper stockMapper) {
++        this.stockMapper = stockMapper;
++    }
++
++    @Transactional(rollbackFor = Exception.class)
++    public void deductStock(Long skuId) {
++        int updated = stockMapper.decreaseIfEnough(skuId, 1);
++        if (updated == 0) {
++            throw new BizException("stock not enough");
++        }
++    }
++}

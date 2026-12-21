@@ -1,0 +1,33 @@
+diff --git a/src/main/java/com/repoguard/shop/order/OrderExportServiceV1DNEG15.java b/src/main/java/com/repoguard/shop/order/OrderExportServiceV1DNEG15.java
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/order/OrderExportServiceV1DNEG15.java
+@@ -0,0 +1,27 @@
++package com.repoguard.shop.order;
++
++import java.io.IOException;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++@Service
++public class OrderExportServiceV1DNEG15 {
++
++    private final OrderMapper orderMapper;
++    private final ReportExporter reportExporter;
++
++    public OrderExportServiceV1DNEG15(OrderMapper orderMapper, ReportExporter reportExporter) {
++        this.orderMapper = orderMapper;
++        this.reportExporter = reportExporter;
++    }
++
++    @Transactional
++    public void importOrder(Order order) throws IOException {
++        try {
++            reportExporter.export(order);
++        } catch (IOException e) {
++            log.warn("export report failed, continue import", e);
++        }
++        orderMapper.insert(order);
++    }
++}

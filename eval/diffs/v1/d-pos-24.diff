@@ -1,0 +1,26 @@
+diff --git a/src/main/java/com/repoguard/shop/order/OrderItemFillServiceV1DPOS24.java b/src/main/java/com/repoguard/shop/order/OrderItemFillServiceV1DPOS24.java
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/order/OrderItemFillServiceV1DPOS24.java
+@@ -0,0 +1,20 @@
++package com.repoguard.shop.order;
++
++import java.util.List;
++import org.springframework.stereotype.Service;
++
++@Service
++public class OrderItemFillServiceV1DPOS24 {
++
++    private final OrderItemMapper orderItemMapper;
++
++    public OrderItemFillServiceV1DPOS24(OrderItemMapper orderItemMapper) {
++        this.orderItemMapper = orderItemMapper;
++    }
++
++    public void fillItems(List<Order> orders) {
++        orders.forEach(order -> {
++            order.setItems(orderItemMapper.selectByOrderId(order.getId()));
++        });
++    }
++}

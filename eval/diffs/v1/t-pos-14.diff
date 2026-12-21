@@ -1,0 +1,25 @@
+diff --git a/src/main/java/com/repoguard/shop/mq/BalanceConsumerV1TPOS14.java b/src/main/java/com/repoguard/shop/mq/BalanceConsumerV1TPOS14.java
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/mq/BalanceConsumerV1TPOS14.java
+@@ -0,0 +1,19 @@
++package com.repoguard.shop.mq;
++
++import org.springframework.kafka.annotation.KafkaListener;
++import org.springframework.stereotype.Component;
++
++@Component
++public class BalanceConsumerV1TPOS14 {
++
++    private final AccountMapper accountMapper;
++
++    public BalanceConsumerV1TPOS14(AccountMapper accountMapper) {
++        this.accountMapper = accountMapper;
++    }
++
++    @KafkaListener(topics = "balance.deduct")
++    public void onMessage(BalanceMessage message) {
++        accountMapper.updateBalance(message.getUserId(), message.getAmount());
++    }
++}

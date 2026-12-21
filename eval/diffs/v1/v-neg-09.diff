@@ -1,0 +1,39 @@
+diff --git a/src/main/java/com/repoguard/shop/config/BoundedExecutorConfigV1VNEG09.java b/src/main/java/com/repoguard/shop/config/BoundedExecutorConfigV1VNEG09.java
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/config/BoundedExecutorConfigV1VNEG09.java
+@@ -0,0 +1,33 @@
++package com.repoguard.shop.config;
++
++import java.util.concurrent.ArrayBlockingQueue;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.ThreadFactory;
++import java.util.concurrent.ThreadPoolExecutor;
++import java.util.concurrent.TimeUnit;
++import java.util.concurrent.atomic.AtomicInteger;
++import org.springframework.context.annotation.Bean;
++import org.springframework.context.annotation.Configuration;
++
++@Configuration
++public class BoundedExecutorConfigV1VNEG09 {
++
++    @Bean
++    public ExecutorService importExecutor() {
++        return new ThreadPoolExecutor(
++                4,
++                8,
++                60,
++                TimeUnit.SECONDS,
++                new ArrayBlockingQueue<>(200),
++                new ThreadFactory() {
++                    private final AtomicInteger index = new AtomicInteger();
++
++                    @Override
++                    public Thread newThread(Runnable r) {
++                        return new Thread(r, "order-import-" + index.incrementAndGet());
++                    }
++                },
++                new ThreadPoolExecutor.CallerRunsPolicy());
++    }
++}

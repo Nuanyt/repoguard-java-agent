@@ -1,0 +1,25 @@
+diff --git a/src/main/java/com/repoguard/shop/mq/OrderStateConsumerV1TNEG10.java b/src/main/java/com/repoguard/shop/mq/OrderStateConsumerV1TNEG10.java
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/mq/OrderStateConsumerV1TNEG10.java
+@@ -0,0 +1,19 @@
++package com.repoguard.shop.mq;
++
++import org.springframework.amqp.rabbit.annotation.RabbitListener;
++import org.springframework.stereotype.Component;
++
++@Component
++public class OrderStateConsumerV1TNEG10 {
++
++    private final OrderMapper orderMapper;
++
++    public OrderStateConsumerV1TNEG10(OrderMapper orderMapper) {
++        this.orderMapper = orderMapper;
++    }
++
++    @RabbitListener(queues = "order.delivered")
++    public void onMessage(OrderDeliveredMessage message) {
++        orderMapper.updateStatusIfPending(message.getOrderId(), OrderStatus.DELIVERED);
++    }
++}

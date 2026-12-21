@@ -1,0 +1,36 @@
+diff --git a/src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java b/src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java
+@@ -0,0 +1,30 @@
++package com.repoguard.shop.product;
++
++import java.util.concurrent.TimeUnit;
++import org.springframework.data.redis.core.StringRedisTemplate;
++import org.springframework.stereotype.Service;
++
++@Service
++public class ProductCacheServiceV1VPOS11 {
++
++    private final ProductMapper productMapper;
++    private final StringRedisTemplate redisTemplate;
++
++    public ProductCacheServiceV1VPOS11(ProductMapper productMapper, StringRedisTemplate redisTemplate) {
++        this.productMapper = productMapper;
++        this.redisTemplate = redisTemplate;
++    }
++
++    public Product getProduct(Long id) {
++        String key = "product:" + id;
++        Product cached = (Product) redisTemplate.opsForValue().get(key);
++        if (cached != null) {
++            return cached;
++        }
++        Product product = productMapper.selectById(id);
++        if (product != null) {
++            redisTemplate.opsForValue().set(key, product, 30, TimeUnit.MINUTES);
++        }
++        return product;
++    }
++}

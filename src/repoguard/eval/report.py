@@ -493,19 +493,19 @@ def build_eval_report(
     )
     targets = {
         "severe_recall": _target_entry(
-            comparator=">=", threshold=0.80, actual=real_summary["severe_recall"]
+            comparator=">=", threshold=0.85, actual=real_summary["severe_recall"]
         ),
-        "f1": _target_entry(comparator=">=", threshold=0.65, actual=real_summary["f1"]),
+        "f1": _target_entry(comparator=">=", threshold=0.70, actual=real_summary["f1"]),
         "fp_ratio": _target_entry(
-            comparator="<=", threshold=0.20, actual=real_summary["fp_ratio"]
+            comparator="<=", threshold=0.15, actual=real_summary["fp_ratio"]
         ),
-        "p95_latency_ms": _target_entry(comparator="<=", threshold=60000, actual=latency_p95),
+        "p95_latency_ms": _target_entry(comparator="<=", threshold=30000, actual=latency_p95),
         "avg_cost_per_case_cny": _target_entry(
-            comparator="<=", threshold=0.5, actual=avg_cost_per_case
+            comparator="<=", threshold=0.2, actual=avg_cost_per_case
         ),
         "schema_valid_rate_final": _target_entry(
             comparator=">=",
-            threshold=0.98,
+            threshold=0.99,
             actual=schema_actual,
             scope="all_structured_tasks" if agent_agg is not None else "real_only",
         ),
@@ -547,7 +547,7 @@ def build_eval_report(
     elif prediction_source == "rules":
         limitations.append(
             "本次为 rules 模式纯确定性规则基线（T1-5 12 条规则，无 LLM 参与）；"
-            "基准集 v0 全部为受控合成补丁，不包含真实 PR 正例，`real-only` 口径无正例标签，"
+            "受控基准集正样本为合成补丁，不包含真实 PR 正例，`real-only` 口径无正例标签，"
             "指标仅反映 synthetic 口径下的规则行为，不等同于真实仓库泛化效果。"
         )
     elif agent_agg is not None:
@@ -575,7 +575,7 @@ def build_eval_report(
                 f"最多 1 次重试）；本次任务数={schema_agg['tasks']}，首次合法={schema_agg['first_pass_legal']}，"
                 f"最终合法={schema_agg['final_legal']}。`dropped_by_verifier` 的 finding 不计 FP，"
                 "但在 diagnostics 中披露数量与原因分布。",
-                "基准集 v0 正样本均为受控合成补丁，不包含真实 PR 正例；agent 模式在 v0 上的指标只反映受控分布，"
+                "受控基准集正样本为合成补丁，不包含真实 PR 正例；agent 模式在该基准集上的指标只反映受控分布，"
                 "不等同于真实仓库泛化效果。",
                 "延迟统计覆盖完整 agent 流水线（规则候选 + Planner + Reviewer/Verifier 重试 + Reporter）的本地逐 case 耗时；"
                 "离线 stub 不包含真实网络调用耗时，真实 LLM 运行还会受网络与模型排队影响。",
@@ -868,12 +868,12 @@ def render_markdown(report: Mapping[str, Any]) -> str:
     lines.extend(_render_scope_table("with-synthetic（全量口径）", scopes["with_synthetic"], latency, cost))
 
     target_rows: list[tuple[str, str, str]] = [
-        ("严重问题召回", "≥ 0.8000", "severe_recall"),
-        ("F1（micro，主指标）", "≥ 0.6500", "f1"),
-        ("误报占比 FP/(TP+FP)", "≤ 0.2000", "fp_ratio"),
-        ("P95 延迟 (ms)", "≤ 60000", "p95_latency_ms"),
-        ("单 case 平均成本 (CNY)", "≤ 0.5", "avg_cost_per_case_cny"),
-        ("Schema 最终合法率", "≥ 0.9800", "schema_valid_rate_final"),
+        ("严重问题召回", "≥ 0.8500", "severe_recall"),
+        ("F1（micro，主指标）", "≥ 0.7000", "f1"),
+        ("误报占比 FP/(TP+FP)", "≤ 0.1500", "fp_ratio"),
+        ("P95 延迟 (ms)", "≤ 30000", "p95_latency_ms"),
+        ("单 case 平均成本 (CNY)", "≤ 0.2", "avg_cost_per_case_cny"),
+        ("Schema 最终合法率", "≥ 0.9900", "schema_valid_rate_final"),
     ]
     lines.extend(
         [

@@ -1,0 +1,32 @@
+diff --git a/src/main/java/com/repoguard/shop/product/ProductPriceServiceV1DPOS30.java b/src/main/java/com/repoguard/shop/product/ProductPriceServiceV1DPOS30.java
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/product/ProductPriceServiceV1DPOS30.java
+@@ -0,0 +1,26 @@
++package com.repoguard.shop.product;
++
++import java.math.BigDecimal;
++import org.springframework.cache.annotation.Cacheable;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++@Service
++public class ProductPriceServiceV1DPOS30 {
++
++    private final ProductMapper productMapper;
++
++    public ProductPriceServiceV1DPOS30(ProductMapper productMapper) {
++        this.productMapper = productMapper;
++    }
++
++    @Cacheable(cacheNames = "product", key = "#id")
++    public Product getProduct(Long id) {
++        return productMapper.selectById(id);
++    }
++
++    @Transactional(rollbackFor = Exception.class)
++    public void updatePrice(Long productId, BigDecimal price) {
++        productMapper.updatePrice(productId, price);
++    }
++}

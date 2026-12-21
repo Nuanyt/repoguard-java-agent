@@ -1,4 +1,4 @@
-# 测试与覆盖率报告（T4-5 / T5-1 ～ T5-5）
+# 测试与覆盖率报告（T4-5 / T5-1 ～ T5-6）
 
 - 统计日期：2026-12-21
 - 环境：Windows 10/11，Python 3.13.0，项目虚拟环境 `.venv`
@@ -12,8 +12,8 @@ PYTHONUTF8=1 PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe \
 ## 总体结果
 
 ```text
-503 passed in 45.68s
-TOTAL  Stmts 12145  Miss 1374  Cover 89%
+507 passed in 46.63s
+TOTAL  Stmts 12145  Miss 1370  Cover 89%
 ```
 
 - 所有单元/集成测试均为离线执行：LLM 使用本地 `OfflineStubBackend` 或脚本化桩，GitHub API/JWT 使用本地 mock RSA 密钥与 `httpx.MockTransport`，不调用真实网络与真实模型；SQLite 队列/发布状态使用临时文件库或内存库。
@@ -57,14 +57,14 @@ TOTAL  Stmts 12145  Miss 1374  Cover 89%
 | `retrieval/bm25.py` | 200 | 20 | 90% |
 | `retrieval/context_packer.py` | 158 | 18 | 89% |
 | `retrieval/retriever.py` | 134 | 12 | 91% |
-| `rules/base.py` | 234 | 25 | 89% |
+| `rules/base.py` | 234 | 24 | 90% |
 | `rules/cache.py` | 152 | 11 | 93% |
-| `rules/concurrency.py` | 109 | 10 | 91% |
+| `rules/concurrency.py` | 109 | 9 | 92% |
 | `rules/engine.py` | 34 | 2 | 94% |
 | `rules/lock_mq.py` | 123 | 6 | 95% |
-| `rules/mybatis.py` | 138 | 11 | 92% |
+| `rules/mybatis.py` | 138 | 10 | 93% |
 | `rules/serialization.py` | 98 | 16 | 84% |
-| `rules/transaction.py` | 154 | 21 | 86% |
+| `rules/transaction.py` | 154 | 20 | 87% |
 | `storage/db.py` | 80 | 10 | 88% |
 | `storage/repository.py` | 338 | 79 | 77% |
 | `tools/audit.py` | 74 | 7 | 91% |
@@ -106,6 +106,7 @@ TOTAL  Stmts 12145  Miss 1374  Cover 89%
 | 评论指令解析与映射（T5-5） | `test_parse_feedback_command_supports_actions_targets_and_notes`、`test_parse_feedback_command_ignores_plain_comments_and_rejects_unknown`、`test_repository_feedback_ownership_duplicate_and_rule_stats` | `/rg accept/false-positive/ignore` 数字 ID 与 8–64 位 fingerprint 映射；普通评论忽略、未知指令/缺失/非法目标拒绝；仅最新 run 且 repo/PR 匹配的 finding 可写；`feedback_receipts` 重放幂等；按规则统计含 12 条规则与 unknown，`auto_rule_changes=false` 且不自动改规则 |
 | 反馈验签/权限/归属（T5-5） | `test_signed_issue_comment_feedback_requires_association_and_maps_finding`、`test_issue_comment_rejects_forged_unknown_external_and_wrong_scope`、`test_issue_comment_with_memory_store_is_ignored_without_write` | 仅 `issue_comment` PR `created` + allowlist + `OWNER/MEMBER/COLLABORATOR` 可写；伪造签名验签先返回 401；外部用户/未知指令/非 PR/旧 run/错误 PR/缺 delivery 均不写入；同一评论重放 200 duplicate 且只记一次；日志/响应不含评论正文、note、secret |
 | 鉴权反馈 API 与 CLI 统计（T5-5） | `test_feedback_api_requires_configured_api_key_and_validates_ownership`、`test_feedback_api_unavailable_for_in_memory_store`、`test_cli_feedback_stats_outputs_json_and_markdown` | 未配置 `REPOGUARD_API_KEY` 即使 localhost 也 401；错误/缺失 key 401；跨 repo/PR/旧 run/不存在 finding 404；多余字段/非法 action 422；内存 store 503；`GET /feedback/stats` 与 `repoguard feedback stats --format json|md --output` 输出规则统计且不修改规则 |
+| 评测集 v1 扩容与冻结（T5-6） | `tests/unit/test_eval_benchmark_v1.py`（4 项） | 120 条（70 正 / 50 负）、72/24/24 切分、5 仓库、60 合成 PR 分组、12 条规则全覆盖；`freeze_v1.json` 哈希/计数/test_case_ids/双标 20% 与加载结果一致；dev 规则基线复跑 46/0/0 且 `real_only` 正样本触发为 0；V1 目标阈值与 Markdown 渲染一致 |
 
 ## 说明
 

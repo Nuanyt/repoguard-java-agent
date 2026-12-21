@@ -1,0 +1,29 @@
+diff --git a/src/main/java/com/repoguard/shop/order/OrderCheckedServiceV1DPOS21.java b/src/main/java/com/repoguard/shop/order/OrderCheckedServiceV1DPOS21.java
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/order/OrderCheckedServiceV1DPOS21.java
+@@ -0,0 +1,23 @@
++package com.repoguard.shop.order;
++
++import java.io.IOException;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++@Service
++public class OrderCheckedServiceV1DPOS21 {
++
++    private final OrderMapper orderMapper;
++
++    public OrderCheckedServiceV1DPOS21(OrderMapper orderMapper) {
++        this.orderMapper = orderMapper;
++    }
++
++    @Transactional
++    public void importOrder(Order order) throws IOException {
++        orderMapper.insert(order);
++        if (order.getAmount() == null) {
++            throw new IOException("amount missing");
++        }
++    }
++}

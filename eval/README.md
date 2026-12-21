@@ -2,7 +2,40 @@
 
 本目录用于存放评测数据集与报告；口径唯一来源是 [`docs/eval-rubric.md`](../docs/eval-rubric.md) v0.1。
 
-## 当前进度（Phase 1 T1-2 ~ T1-5，Phase 2 T2-1 ~ T2-4，Phase 3 T3-1 ~ T3-6）
+## 基准集 v1.0（T5-6，2026-12-21，120 条）/ 报告 v2
+
+- 主文件：`eval/cases_v1.jsonl`、`eval/freeze_v1.json`、`eval/annotations/double_annotation_v1.jsonl`；新增 diff 在 `eval/diffs/v1/`，v0 既有 diff 沿用。
+- 规模：**120 条**（70 正 / 50 负，82 个标签），6:2:2 切分为 **dev 72 / val 24 / test 24**；**5 个仓库**、**60 个合成 PR 切片组**；12 条规则在三个 split 均有标签覆盖；双标 24 条（20%）。
+- test 24 条来自 2 个留出仓库（RuoYi-Vue / SpringBoot-Shiro-Vue，各 12 条），其中 10 条继承 v0 冻结 test 的 diff/标签/来源，14 条为 v1 新增；test 在运行评估前冻结于 `eval/freeze_v1.json`（hash 与 manifest 见该文件）。
+- 规则基线与离线 Agent（dev/val/test，`with_synthetic`，冻结 test 后评估）：
+
+| split | 模式 | TP / FP / FN | F1 / Severe Recall | Schema 首次 / 最终 | 结构化任务 | 降级 / 丢弃 / 超时 | P95 (ms) |
+|---|---|---:|---:|---:|---:|---|---:|
+| dev (72) | rules | 46 / 0 / 0 | 1.0000 / 1.0000 | N/A | N/A | 0 / N/A / 0 | 1.18 |
+| dev (72) | agent-offline-stub | 46 / 0 / 0 | 1.0000 / 1.0000 | 1.0000 / 1.0000 | 84 | 0 / 0 / 0 | 148.75 |
+| val (24) | rules | 17 / 0 / 0 | 1.0000 / 1.0000 | N/A | N/A | 0 / N/A / 0 | 1.39 |
+| val (24) | agent-offline-stub | 17 / 0 / 0 | 1.0000 / 1.0000 | 1.0000 / 1.0000 | 28 | 0 / 0 / 0 | 147.48 |
+| test (24) | rules | 19 / 0 / 0 | 1.0000 / 1.0000 | N/A | N/A | 0 / N/A / 0 | 2.20 |
+| test (24) | agent-offline-stub | 19 / 0 / 0 | 1.0000 / 1.0000 | 1.0000 / 1.0000 | 28 | 0 / 0 / 0 | 146.08 |
+
+- 报告落盘：`eval/reports/rules-v1-{dev,val,test}.{json,md}`、`eval/reports/agent-offline-v1-{dev,val,test}.{json,md}`；完整分析与 V1 目标线核对见 [`docs/eval-report-v2.md`](../docs/eval-report-v2.md)。
+- **重要限制（如实说明）**：v1 的 70 条正样本仍全部是按 `docs/rules.md` v0.1 构造的**受控合成 diff**（`source="synthetic"`），`pr` 是 2 条/组的合成切片编号而非真实 GitHub PR；`real_only` 主口径仍无正例标签（正向指标 N/A）。Agent 运行使用确定性离线 stub（`prediction_source=agent_offline_stub`，0 token/0 成本），不是真实 LLM 指标；当前未配置真实 LLM Key，V1 真实模型目标线仍未验证。离线 100% 只说明规则引擎、Agent 链路、Schema 契约与评测聚合在受控分布上可复现，不能外推真实 PR 效果。
+- 复现 v1（Git Bash）：
+
+```bash
+# 校验 v1 数据集 + 冻结清单 + 双标记录（离线单测）
+PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest tests/unit/test_eval_benchmark_v1.py -q
+
+# 规则基线 / 离线 agent（test 已冻结，开发期只跑 dev/val）
+PYTHONUTF8=1 .venv/Scripts/python.exe -m repoguard eval \
+  --dataset eval/cases_v1.jsonl --split val --mode rules \
+  --output eval/reports/rules-v1-val.json --markdown-output eval/reports/rules-v1-val.md
+PYTHONUTF8=1 .venv/Scripts/python.exe -m repoguard eval \
+  --dataset eval/cases_v1.jsonl --split val --mode agent --agent-backend offline \
+  --output eval/reports/agent-offline-v1-val.json --markdown-output eval/reports/agent-offline-v1-val.md
+```
+
+## v0 历史记录（T1-2 ~ T1-5，Phase 2 T2-1 ~ T2-4，Phase 3 T3-1 ~ T3-6，T5-5 前）
 
 已实现评测底座（T1-2）：
 

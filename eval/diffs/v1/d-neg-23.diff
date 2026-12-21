@@ -1,0 +1,33 @@
+diff --git a/src/main/java/com/repoguard/shop/order/OrderLockServiceV1DNEG23.java b/src/main/java/com/repoguard/shop/order/OrderLockServiceV1DNEG23.java
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/main/java/com/repoguard/shop/order/OrderLockServiceV1DNEG23.java
+@@ -0,0 +1,27 @@
++package com.repoguard.shop.order;
++
++import org.redisson.api.RLock;
++import org.redisson.api.RedissonClient;
++import org.springframework.stereotype.Component;
++
++@Component
++public class OrderLockServiceV1DNEG23 {
++
++    private final RedissonClient redissonClient;
++
++    public OrderLockServiceV1DNEG23(RedissonClient redissonClient) {
++        this.redissonClient = redissonClient;
++    }
++
++    public void executeWithLock(Long orderId) {
++        RLock lock = redissonClient.getLock("lock:order:" + orderId);
++        lock.lock();
++        try {
++            business(orderId);
++        } finally {
++            if (lock.isHeldByCurrentThread()) {
++                lock.unlock();
++            }
++        }
++    }
++}
