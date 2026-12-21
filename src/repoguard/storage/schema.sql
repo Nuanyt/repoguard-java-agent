@@ -137,4 +137,26 @@ CREATE INDEX IF NOT EXISTS idx_jobs_claim
 CREATE INDEX IF NOT EXISTS idx_jobs_repo_pr
     ON jobs (repo, pr_number);
 
-PRAGMA user_version = 3;
+-- T5-4 评论发布幂等状态：记录摘要评论 ID 与按 head/fingerprint 去重的行内评论状态；
+-- 只保存 marker 与评论 ID/状态，不保存评论正文、diff 或源码。
+CREATE TABLE IF NOT EXISTS publication_comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    repo TEXT NOT NULL,
+    pr_number INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('summary', 'inline')),
+    fingerprint TEXT NOT NULL,
+    marker TEXT NOT NULL,
+    head_sha TEXT NOT NULL,
+    comment_id INTEGER,
+    status TEXT NOT NULL CHECK (status IN ('published', 'fallback', 'failed')),
+    reason TEXT,
+    run_id TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (repo, pr_number, kind, fingerprint)
+);
+
+CREATE INDEX IF NOT EXISTS idx_publication_comments_repo_pr
+    ON publication_comments (repo, pr_number);
+
+PRAGMA user_version = 4;

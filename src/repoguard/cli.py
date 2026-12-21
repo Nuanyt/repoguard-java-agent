@@ -447,7 +447,14 @@ def worker_command(
     from .api import ApiSettingsError, load_api_settings
     from .api.store import SqliteReviewStore
     from .storage import StorageError
-    from .webhook import GitHubAPIClient, GitHubAppAuth, ReviewWorker, SqliteJobQueue
+    from .webhook import (
+        GitHubAPIClient,
+        GitHubAppAuth,
+        GitHubPublisher,
+        ReviewWorker,
+        SqliteJobQueue,
+        SqlitePublicationState,
+    )
 
     try:
         settings = load_api_settings()
@@ -485,6 +492,12 @@ def worker_command(
             max_diff_bytes=settings.max_diff_bytes,
             max_files=settings.max_files,
         )
+        publisher = GitHubPublisher(
+            api=api_client,
+            state_store=SqlitePublicationState(review_store.repository.database),
+            max_diff_bytes=settings.max_diff_bytes,
+            max_files=settings.max_files,
+        )
         if settings.live_llm_configured:
             backend_factory = lambda: create_llm_backend_from_env()  # noqa: E731
         else:
@@ -494,6 +507,7 @@ def worker_command(
             api=api_client,
             review_store=review_store,
             backend_factory=backend_factory,
+            publisher=publisher,
             max_diff_bytes=settings.max_diff_bytes,
             max_files=settings.max_files,
             worker_id=worker_id.strip() if worker_id else None,

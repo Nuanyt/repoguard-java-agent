@@ -163,9 +163,11 @@ RepoGuard 的 GitHub 集成采用最小权限 GitHub App：**只申请 `contents
 - `REPOGUARD_GITHUB_ALLOWED_REPOS`：逗号分隔精确 `owner/repo` allowlist，大小写不敏感，空值拒绝所有仓库（fail closed）。
 - `REPOGUARD_GITHUB_WEBHOOK_MAX_BYTES`：原始请求体上限，默认 5 MiB。
 - `POST /webhooks/github`：GitHub Webhook 安全入口（使用签名鉴权，不要求 `X-API-Key`）：限制原始请求体大小（默认 5 MiB）、读取原始字节校验 `X-Hub-Signature-256`（HMAC-SHA256 + `hmac.compare_digest`，验签先于 JSON 解析），仅接受 `pull_request` 的 `opened`/`synchronize`/`reopened`/`ready_for_review`，校验仓库 allowlist，并按 delivery + `repo|PR|head_sha|pipeline_config_hash` 幂等写入 `webhook_deliveries`。状态码：新任务 `202`、重复 `200`、不支持事件/动作/草稿/非 allowlist 仓库 `204`、签名非法 `401`、请求体超限 `413`、JSON/payload/头非法 `400`、未配置 secret `503`。
-- Webhook 入口只做验签、过滤与幂等入队记录，不调用 LLM、不拉取仓库、不阻塞等待审查；异步任务队列、拉取 diff 与发布评论由后续 V1 任务接入。
+- Webhook 入口只做验签、过滤与幂等入队记录，不调用 LLM、不拉取仓库、不阻塞等待审查；验签通过后与 `webhook_deliveries` 同事务写入 SQLite `jobs` 表（唯一 `delivery_id` 与 `idempotency_key`，重复 delivery/同 head 重放不产生重复任务）。
+- **T5-3 持久化任务队列与 Worker**：`repoguard worker`（常驻轮询，或 `--once` 处理一个任务后退出）通过 SQLite `BEGIN IMMEDIATE` 原子领取任务并设置 `locked_at`/`locked_by`；租约超时自动回收，最多尝试 3 次（`REPOGUARD_GITHUB_JOB_MAX_ATTEMPTS`），重试按指数退避（`REPOGUARD_GITHUB_JOB_RETRY_BASE_S`），轮询间隔与租约由 `REPOGUARD_GITHUB_WORKER_POLL_INTERVAL_S`、`REPOGUARD_GITHUB_JOB_LEASE_S` 配置。Worker 先核对 PR 当前 head 与任务 `head_sha`，不一致标记 `superseded`；拉取 diff 后在隔离临时 workspace 审查并持久化报告，不执行仓库代码。GitHub API 429/403 rate-limit/5xx 按 `Retry-After`/`X-RateLimit-Reset` 或指数退避有限重试。
+- **T5-4 评论发布器**：发布前（以及写入评论前）复核 PR 当前 HEAD 仍等于任务 `head_sha`，否则丢弃本次结果且不发任何评论。摘要评论使用隐藏 marker `<!-- repoguard:summary repo=... pr=... -->` 做存在则更新、不存在则创建；内容包含运行状态/降级原因、严重级别统计、Top 3 摘要与报告/日志说明（不上传私有源码或完整 diff）。行内评论只选 `CRITICAL/HIGH` 且置信度 ≥0.80 的 finding（最多 3 条），位置必须命中最新 diff 的新增行（`side=RIGHT`、`line=<新行号>`）；遇到 GitHub 422 时不再重试该位置，将条目合并进摘要评论。SQLite `publication_comments`（schema `user_version=4`）与隐藏 marker 共同保证同一 `head_sha`/fingerprint 重跑不重复评论，发布失败记录安全摘要并允许后续有限重试。
 - `/health` 的 `github` 字段只返回 `app_configured`、`webhook_configured`、`allowlist_size` 布尔/计数信息，不返回任何密钥或 token。
-- 详细创建 App、安装到测试仓库、权限与本地 curl 验证步骤见 [`docs/github-app.md`](docs/github-app.md)。
+- 详细创建 App、安装到测试仓库、权限、队列/Worker/发布器与本地 curl 验证步骤见 [`docs/github-app.md`](docs/github-app.md)。
 
 > 说明：GitHub App 的真实注册与测试仓库安装需要在有 GitHub 账号授权的浏览器中完成；仓库内只提供权限清单、配置代码与离线/本地测试，不包含真实私钥、Webhook secret 或 token。
 
@@ -192,7 +194,7 @@ python -m pytest -q
 python -m pytest -q --cov=repoguard --cov-report=term-missing:skip-covered
 ```
 
-当前结果：**459 passed**，Python 语句覆盖率 **89%**（10399 stmts / 1164 miss）；所有单测与集成测试离线运行（LLM 使用离线 stub/本地 mock）。安全用例覆盖路径穿越、提示注入边界、密钥脱敏、非法 API 请求、Schema 坏输出与降级路径、GitHub App JWT/token 缓存与权限清单、Webhook 验签/超限/重放/allowlist 日志脱敏；本地另用真实 `uvicorn` + `curl` 验证了 Webhook 合法（202）、重放（200）、篡改/缺头（401）、超大（413）与不支持事件（204）。详见 [`docs/test-coverage.md`](docs/test-coverage.md)。
+当前结果：**494 passed**，Python 语句覆盖率 **89%**（11714 stmts / 1296 miss）；所有单测与集成测试离线运行（LLM 使用离线 stub/本地 mock，GitHub API 使用 `httpx.MockTransport`）。安全用例覆盖路径穿越、提示注入边界、密钥脱敏、非法 API 请求、Schema 坏输出与降级路径、GitHub App JWT/token 缓存与权限清单、Webhook 验签/超限/重放/allowlist 日志脱敏、SQLite 任务队列并发领取/租约回收/幂等、发布器 HEAD 过期保护/摘要 upsert/422 降级/429/403/5xx 退避与去重；本地另用真实 `uvicorn` + `curl` 验证了 Webhook 合法（202）、重放（200）、篡改/缺头（401）、超大（413）与不支持事件（204）。详见 [`docs/test-coverage.md`](docs/test-coverage.md)。
 
 ## 已知局限
 
@@ -202,7 +204,7 @@ python -m pytest -q --cov=repoguard --cov-report=term-missing:skip-covered
 - **上下文受限**：索引/检索基于 diff head 重构文本与一跳关系，不等价于完整仓库构建/类型解析；Planner 可能因候选上限省略部分候选（在报告中可见）。
 - **演示视频**：5 分钟录屏脚本见 [`docs/demo-script.md`](docs/demo-script.md)；由于当前开发环境无图形录屏/ffmpeg 工具，仓库暂未附带录制好的视频文件，需按脚本在本机录制。
 - **API 安全模型**：提供单 API Key 与最小输入边界，不是多租户/细粒度权限系统；公网部署需自行加 TLS、网关与限流。
-- **GitHub App 真实安装**：本环境无法完成需要 GitHub 账号浏览器授权的 App 注册与测试仓库安装；已提供最小权限清单、配置、认证/allowlist/验签/幂等代码与离线测试，真实安装步骤见 [`docs/github-app.md`](docs/github-app.md)。
+- **GitHub App 真实安装与在线发布**：本环境无法完成需要 GitHub 账号浏览器授权的 App 注册与测试仓库安装；已提供最小权限清单、配置、认证/allowlist/验签/幂等、SQLite 任务队列/Worker、摘要与行内评论发布器及离线 MockTransport 测试（含 422/403/429/5xx 与 HEAD 推进场景），真实安装与在线评论发布步骤见 [`docs/github-app.md`](docs/github-app.md)。
 - **Docker 验证**：镜像构建/运行依赖本机 Docker daemon；当前开发环境无 Docker，已做静态校验但未在本机实际构建运行。
 
 ## 演示脚本

@@ -29,6 +29,7 @@ from ..ingest.guards import DEFAULT_MAX_DIFF_BYTES, DEFAULT_MAX_FILES
 from .github import GitHubAppAuthError
 from .github_api import GitHubAPIClient, GitHubAPIError
 from .jobs import JobRecord
+from .publisher import PublicationPermanentError
 
 logger = logging.getLogger("repoguard.webhook.worker")
 
@@ -170,7 +171,7 @@ class ReviewWorker:
         )
 
     def _handle_failure(self, job: JobRecord, exc: Exception) -> WorkerResult:
-        if isinstance(exc, JobPermanentError):
+        if isinstance(exc, (JobPermanentError, PublicationPermanentError)):
             error = str(exc)
             record = self._queue.mark_failed(job.id, error, now=self._clock())
         elif isinstance(exc, GitHubAPIError):

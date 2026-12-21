@@ -1,6 +1,6 @@
-# GitHub App 与 Webhook 配置（V1 / T5-1、T5-2）
+# GitHub App 与 Webhook 配置（V1 / T5-1～T5-4）
 
-RepoGuard 通过 GitHub App 接收 PR Webhook，并使用 installation token 访问被允许的仓库。当前代码实现了 GitHub App 认证、仓库 allowlist 与 Webhook 安全入口；**真实 GitHub App 的注册与测试仓库安装需要在你的 GitHub 账号中完成**，本仓库不包含任何真实私钥、Webhook secret 或安装 token。
+RepoGuard 通过 GitHub App 接收 PR Webhook，并使用 installation token 访问被允许的仓库。当前代码实现了 GitHub App 认证、仓库 allowlist、Webhook 安全入口、SQLite 持久化任务队列/Worker 与 PR 摘要/行内评论发布器；**真实 GitHub App 的注册、测试仓库安装与在线评论发布需要在你的 GitHub 账号中完成**，本仓库不包含任何真实私钥、Webhook secret 或安装 token。
 
 ## 1. 最小权限清单
 
@@ -42,11 +42,16 @@ REPOGUARD_GITHUB_API_BASE_URL=https://api.github.com
 REPOGUARD_GITHUB_HTTP_TIMEOUT_S=10
 REPOGUARD_GITHUB_SKIP_DRAFT=true
 REPOGUARD_GITHUB_PIPELINE_CONFIG_HASH=mvp-v1
+REPOGUARD_GITHUB_WORKER_POLL_INTERVAL_S=5
+REPOGUARD_GITHUB_JOB_LEASE_S=300
+REPOGUARD_GITHUB_JOB_MAX_ATTEMPTS=3
+REPOGUARD_GITHUB_JOB_RETRY_BASE_S=5
 ```
 
 - `REPOGUARD_GITHUB_ALLOWED_REPOS` 是精确的 `owner/repo` 逗号分隔 allowlist，大小写不敏感；**为空时拒绝所有仓库**（fail closed）。
 - `REPOGUARD_GITHUB_SKIP_DRAFT=true` 时跳过 `draft=true` 的 PR；可用 `false` 关闭跳过逻辑。
 - Webhook secret 未配置时 `POST /webhooks/github` 返回 `503 WEBHOOK_NOT_CONFIGURED`，不会接受任何请求。
+- `REPOGUARD_GITHUB_WORKER_POLL_INTERVAL_S` 为 Worker 空闲轮询间隔（秒）；`REPOGUARD_GITHUB_JOB_LEASE_S` 为运行中任务的租约超时（秒）；`REPOGUARD_GITHUB_JOB_MAX_ATTEMPTS` 为任务最大尝试次数（默认 3）；`REPOGUARD_GITHUB_JOB_RETRY_BASE_S` 为可重试失败后的指数退避基数（秒）。
 
 ## 4. 认证与 token 安全
 
@@ -65,8 +70,8 @@ REPOGUARD_GITHUB_PIPELINE_CONFIG_HASH=mvp-v1
 3. **验签通过后才解析 JSON**（非法 JSON 返回 `400 INVALID_PAYLOAD`）。
 4. 校验 `X-GitHub-Event` 与 `action`：仅处理 `pull_request` 的 `opened`、`synchronize`、`reopened`、`ready_for_review`；其他事件/动作记录日志后返回 `204`；草稿 PR（默认配置）同样忽略并返回 `204`。
 5. 校验仓库在 allowlist 中；不在 allowlist 记录日志后返回 `204`（空 allowlist 拒绝所有）。
-6. 以签名保护的 payload 生成幂等键 `sha256(repo|pr_number|head_sha|pipeline_config_hash)` 并写入 SQLite `webhook_deliveries`（内存实现用于测试）；重复 delivery/重复提交返回 `200` 且不重复记录；新任务返回 `202`。
-7. Handler 不调用 LLM、不拉取仓库、不阻塞等待审查；真正的异步任务队列由 T5-3 接入。
+6. 以签名保护的 payload 生成幂等键 `sha256(repo|pr_number|head_sha|pipeline_config_hash)`，并在同一个 SQLite `BEGIN IMMEDIATE` 事务中写入 `webhook_deliveries` 与 `jobs`；重复 delivery/同一幂等键返回 `200` 且不产生重复任务；新任务返回 `202`。
+7. Handler 不调用 LLM、不拉取仓库、不阻塞等待审查；异步审查由独立 Worker 进程（`repoguard worker`）从 `jobs` 表领取执行。
 
 `X-GitHub-Delivery` 在需要入队/去重时校验：缺失或格式非法返回 `400`（不支持的 event/action 或不在 allowlist 的仓库仍按上面的规则返回 `204`）。`/webhooks/github` 使用 Webhook 签名鉴权，不要求 `X-API-Key`，而 `/review` 系列接口仍按原有 API Key 规则鉴权。
 
@@ -109,3 +114,35 @@ curl -i -X POST http://127.0.0.1:8000/webhooks/github \
   -H 'Content-Type: application/json' -H 'X-GitHub-Event: pull_request' \
   -H 'X-GitHub-Delivery: local-demo-3' --data-raw "$BODY"
 ```
+
+## 6. 持久化任务队列与 Worker（T5-3）
+
+- 存储：`jobs` 表（schema `user_version=4`）保存 `delivery_id`（唯一）、`idempotency_key`（唯一）、`repo`、`pr_number`、`head_sha`、`base_sha`、`action`、`installation_id`、`status`（`queued/running/succeeded/failed/superseded`）、`attempts`、`available_at`、`locked_at`、`locked_by`、`last_error`、`run_id` 与时间戳；不保存 diff 或源码。
+- 入队幂等：Webhook 的 `webhook_deliveries` 与 `jobs` 在同一事务写入，重复 delivery 或同 `repo+pr+head_sha+config_hash` 重放（即使换了 delivery ID）不会产生重复任务。
+- 原子领取：SQLite `BEGIN IMMEDIATE` 事务内先回收过期租约，再用 `status='queued' AND available_at <= now AND attempts < max_attempts` 选取最旧任务，写入 `running`、`attempts+1`、`locked_at`/`locked_by`；并发 Worker 不会重复领取（单测用 4 线程领取 10 个任务验证）。
+- 超时回收与有限重试：运行中任务超过 `REPOGUARD_GITHUB_JOB_LEASE_S` 未完成会在下次领取时被回收；`attempts >= max_attempts`（默认 3）直接标记 `failed` 并记录安全 `last_error`；可重试失败重新排队并按 `retry_base_delay_s * 2^(attempts-1)` 延迟。Worker 重启后可直接从 SQLite 恢复 `queued` 任务。
+- 执行流程：先 `GET /repos/{owner}/{repo}/pulls/{number}` 核对 PR 当前 `head_sha`，与任务不一致立即标记 `superseded`（不拉 diff、不审查）；否则拉取 PR diff、解析并在隔离临时 workspace 内执行只读审查链路，报告与 `diff_hash`/`pr_number` 写入 `review_runs`。不执行候选仓库代码、不自动修复。
+- GitHub API 退避：429、带 rate-limit 标记的 403、5xx 与网络错误按 `Retry-After`（数字或 HTTP-date）优先，其次 `X-RateLimit-Reset`，否则指数退避；重试有上限，错误只暴露 `safe_summary()`（不含 token、响应体或仓库内容）。非 rate-limit 的 403/404/422 与非法 diff 视为永久失败。
+
+启动方式（需要先配置好 GitHub App 环境变量）：
+
+```bash
+# 常驻轮询（推荐与 API 作为同容器不同进程运行）
+repoguard worker
+
+# 只领取一个任务后退出（无任务时输出 processed=false）
+repoguard worker --once --worker-id local-worker-1
+```
+
+## 7. 评论发布器（T5-4）
+
+Worker 在报告持久化后调用 `GitHubPublisher` 发布 PR 评论：
+
+- **HEAD 过期保护**：发布前查询 PR 当前 HEAD，与任务 `head_sha` 不一致则丢弃本次结果（Worker 标记 `superseded`）；拉取最新 diff 后、真正写入评论前还会再复核一次 HEAD。HEAD 不一致时摘要更新同样不会执行，不发任何评论。
+- **摘要评论 upsert**：PR issue comment 隐藏 marker 为 `<!-- repoguard:summary repo=<owner/repo> pr=<number> -->`；先读取 issue comments 按 marker 查找，存在则 `PATCH` 更新、不存在则 `POST` 创建。正文包含运行状态（`completed/degraded/failed` 与 `degraded` 标记及降级原因）、严重级别统计、Top 3 摘要、行内 422 降级合并条目，以及“完整报告/日志保存在部署端、不上传私有源码或完整 diff”的说明。
+- **行内评论筛选**：只从报告中筛选 `severity ∈ {CRITICAL, HIGH}` 且 `confidence >= 0.80`、`status=open` 的 finding，按严重级别与置信度排序，最多 3 条；评论位置必须命中**最新 PR diff** 的新增行，取 finding 行区间内最小的新增行号，使用 `side=RIGHT`、`line=<新文件行号>`、`commit_id=<job head_sha>`。未命中新增行、路径不在 diff 或重复 fingerprint 的 finding 不会发行内评论。
+- **422 降级**：GitHub 对不可评论位置返回 422 时不再重试该位置，记录 `fallback` 状态，并把该 finding 合并进摘要评论的“行内评论降级（GitHub 422，已合并到摘要）”小节；同一 head 后续重跑不会再次尝试该位置。
+- **幂等去重**：行内评论正文包含隐藏 marker `<!-- repoguard:inline repo=... pr=... head=... fp=<fingerprint> -->`；SQLite `publication_comments` 表记录摘要/行内评论的 marker、`comment_id`、`head_sha` 与 `status`（`published/fallback/failed`）。同一 `head_sha`/fingerprint 重跑时已发布的跳过（同时用评论内 marker 兜底扫描），摘要评论只更新不新增；已有行内评论不会被重复创建。
+- **失败与重试**：429/403 rate-limit/5xx 耗尽后记录 `failed` 状态并抛出可重试错误，Worker 按任务最大尝试次数重试（无死循环）；下次重试会继续未完成的发布且不会重复已发布的评论。非 rate-limit 的 403/404 属于永久失败，Worker 标记任务 `failed`。错误与状态表只保存安全摘要，不保存 token、响应体、评论正文或源码。
+
+发布器不新增 GitHub App 权限：PR 摘要 issue comment 与行内 review comment 均由已申请的 `pull_requests: write` 覆盖；仍不申请 `issues: write` 或 `contents: write`。

@@ -1,4 +1,4 @@
-# 测试与覆盖率报告（T4-5 / T5-1 / T5-2）
+# 测试与覆盖率报告（T4-5 / T5-1 ～ T5-4）
 
 - 统计日期：2026-12-21
 - 环境：Windows 10/11，Python 3.13.0，项目虚拟环境 `.venv`
@@ -12,11 +12,11 @@ PYTHONUTF8=1 PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe \
 ## 总体结果
 
 ```text
-459 passed in 38.53s
-TOTAL  Stmts 10399  Miss 1164  Cover 89%
+494 passed in 31.48s
+TOTAL  Stmts 11714  Miss 1296  Cover 89%
 ```
 
-- 所有单元/集成测试均为离线执行：LLM 使用本地 `OfflineStubBackend` 或脚本化桩，GitHub API/JWT 使用本地 mock RSA 密钥与 `httpx.MockTransport`，不调用真实网络与真实模型。
+- 所有单元/集成测试均为离线执行：LLM 使用本地 `OfflineStubBackend` 或脚本化桩，GitHub API/JWT 使用本地 mock RSA 密钥与 `httpx.MockTransport`，不调用真实网络与真实模型；SQLite 队列/发布状态使用临时文件库或内存库。
 - 测试过程中无失败、无 `ResourceWarning`（SQLite 连接已在 `tests/unit/test_storage_t4.py` 等测试中显式关闭）。
 - 全部核心业务模块覆盖率均不低于 70%；仅 `src/repoguard/__main__.py`（3 行入口转发）未纳入统计覆盖。
 - `pytest-cov` 的 `skip-covered` 省略了 17 个 100% 覆盖文件，其中包含 `src/repoguard/tools/mcp_server.py`。
@@ -34,11 +34,11 @@ TOTAL  Stmts 10399  Miss 1164  Cover 89%
 | `agents/reporter.py` | 239 | 20 | 92% |
 | `agents/reviewer.py` | 431 | 30 | 93% |
 | `agents/verifier.py` | 641 | 101 | 84% |
-| `api/app.py` | 177 | 11 | 94% |
-| `api/config.py` | 198 | 15 | 92% |
+| `api/app.py` | 184 | 13 | 93% |
+| `api/config.py` | 210 | 11 | 95% |
 | `api/schemas.py` | 44 | 3 | 93% |
 | `api/store.py` | 64 | 4 | 94% |
-| `cli.py` | 352 | 71 | 80% |
+| `cli.py` | 403 | 86 | 79% |
 | `eval/dataset.py` | 275 | 19 | 93% |
 | `eval/matcher.py` | 247 | 9 | 96% |
 | `eval/report.py` | 326 | 39 | 88% |
@@ -70,9 +70,14 @@ TOTAL  Stmts 10399  Miss 1164  Cover 89%
 | `tools/mcp_server.py` | 51 | 0 | 100% |
 | `tools/repo_tools.py` | 678 | 94 | 86% |
 | `webhook/github.py` | 231 | 28 | 88% |
+| `webhook/github_api.py` | 299 | 20 | 93% |
+| `webhook/jobs.py` | 372 | 55 | 85% |
 | `webhook/processor.py` | 85 | 6 | 93% |
-| `webhook/receipts.py` | 95 | 15 | 84% |
+| `webhook/publication.py` | 157 | 5 | 97% |
+| `webhook/publisher.py` | 286 | 19 | 93% |
+| `webhook/receipts.py` | 95 | 23 | 76% |
 | `webhook/security.py` | 158 | 8 | 95% |
+| `webhook/worker.py` | 126 | 12 | 90% |
 
 ## 安全用例覆盖矩阵
 
@@ -93,6 +98,10 @@ TOTAL  Stmts 10399  Miss 1164  Cover 89%
 | Webhook 验签与大小上限（T5-2） | `test_webhook_signature_failures_are_401_before_json_parsing`、`test_webhook_body_size_limit_returns_413_before_reading`、`test_read_limited_body_enforces_stream_limit_without_content_length`、`test_signature_helpers_are_constant_time_shape_and_handle_edge_cases` | 缺头/篡改/错误密钥/错误前缀/非法签名均 401；坏 JSON + 坏签名先返回 401（验签先于解析）；`Content-Length` 与流式累计均强制大小上限并返回 413 |
 | Webhook 重放/幂等（T5-2） | `test_webhook_replay_returns_200_duplicate_without_duplicate_record`、`test_webhook_receipts_persist_in_sqlite_across_restart_and_store_no_body` | 同 delivery、换 delivery 重放同一签名 payload 均返回 200 duplicate 且不重复记录；SQLite 重启后仍幂等；表结构不保存 webhook 正文且 DB 中无正文标记 |
 | Webhook 过滤/allowlist/日志（T5-2） | `test_webhook_ignores_unsupported_event_action_and_draft_and_logs`、`test_webhook_repository_allowlist_is_fail_closed_and_case_insensitive`、`test_webhook_requires_secret_configuration_and_does_not_use_api_key_auth` | 非 `pull_request`/不支持 action/草稿/非 allowlist 返回 204 并记录元数据日志；空 allowlist 拒绝所有；未配置 secret 返回 503；日志与响应不含 secret、签名或请求体正文 |
+| 持久化任务队列与并发领取（T5-3） | `test_webhook_enqueues_single_job_atomically_across_duplicates_and_restart`、`test_sqlite_queue_concurrent_claim_never_double_claims`、`test_queue_reclaims_expired_lease_recovers_after_restart_and_stops_at_max_attempts`、`test_in_memory_queue_retry_backoff_completion_and_validation`、`test_sqlite_queue_terminal_updates_validation_and_clear` | Webhook 重复/换 delivery 重放与重启后仅一个任务；`BEGIN IMMEDIATE` 下 4 线程领取 10 个任务不重复；租约过期回收并受最大尝试次数限制；状态迁移/清理/校验；SQLite 表不保存 diff 或源码 |
+| GitHub API 与 Worker（T5-3） | `test_github_api_client_fetches_pr_meta_diff_and_paginated_files`、`test_github_api_backoff_honors_retry_after_for_429_403_and_5xx`、`test_github_api_retry_exhaustion_permanent_errors_and_network_errors`、`test_github_api_diff_limits_invalid_responses_and_config_validation`、`test_worker_runs_full_review_pipeline_and_persists_report`、`test_worker_marks_superseded_when_pr_head_advanced_before_review`、`test_worker_retries_transient_github_errors_with_bounded_attempts`、`test_cli_worker_once_processes_empty_queue_and_validates_config` | PR 元数据/diff/分页 files 拉取；429/403 rate-limit/5xx 按 `Retry-After`/`X-RateLimit-Reset`/指数退避且错误摘要不含 token/响应体；HEAD 推进不审查；瞬态错误有限重试、永久错误直接失败；Worker CLI 与环境变量校验 |
+| 评论发布与过期保护（T5-4） | `test_publisher_posts_summary_and_selected_inline_comments_then_rerun_is_idempotent`、`test_publisher_upserts_existing_markers_and_records_state_without_duplicates`、`test_publisher_head_moved_posts_no_comments_and_worker_marks_superseded`、`test_publisher_inline_confidence_boundary_and_added_line_range_selection` | 摘要 marker 创建/更新 upsert；最多 3 条行内评论且仅 `CRITICAL/HIGH`、置信度 ≥0.80、命中新增行、`side=RIGHT`；同一 head/fingerprint 重跑不重复评论；HEAD 推进（含写入前复核）不发任何评论并标记 `superseded`；不泄漏证据/源码 |
+| 发布降级与重试（T5-4） | `test_publisher_inline_422_falls_back_into_summary_and_is_not_retried`、`test_publisher_retries_429_and_403_rate_limit_and_5xx_with_backoff`、`test_publisher_403_forbidden_is_permanent_and_worker_fails_without_infinite_retry`、`test_publisher_transient_failure_retries_job_bounded_then_fails`、`test_publisher_permanent_diff_error_validation_and_worker_mark_failed`、`test_sqlite_publication_state_roundtrip_upsert_validation_and_clear`、`test_worker_with_sqlite_publisher_posts_once_and_persists_state` | 行内 422 不重试该位置且合并进摘要；429/403 rate-limit/5xx 退避成功或耗尽后记录 `failed` 并在任务上限内重试；永久 403/非法 diff 不无限重试；`publication_comments` 持久化/upsert/清理/校验且不保存正文；Worker 与 SQLite 发布状态端到端 |
 
 ## 说明
 

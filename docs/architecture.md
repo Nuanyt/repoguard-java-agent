@@ -52,8 +52,12 @@ flowchart LR
     REPORTER --> REPORT[report.json / report.md]
     REPORT --> CLI
     REPORT --> API
-    API --> STORE[(SQLite WAL<br/>reports / findings / metrics / feedback<br/>webhook_deliveries)]
-    WH -.->|后续 T5-3 异步任务队列| REVIEWER
+    API --> STORE[(SQLite WAL<br/>reports / findings / metrics / feedback<br/>webhook_deliveries / jobs / publication_comments)]
+    WH -.->|验签后入队| WORKER[ReviewWorker<br/>原子领取 / 租约回收 / 有界重试]
+    STORE -.->|jobs| WORKER
+    WORKER -.->|拉取 diff 后审查| REVIEWER
+    WORKER --> PUBLISHER[GitHubPublisher<br/>HEAD 复核 / 摘要 upsert / 行内评论]
+    PUBLISHER -.->|评论状态| STORE
     REPORT --> EVAL
     EVAL --> EVALS[评测报告 JSON / Markdown]
 ```
@@ -142,11 +146,11 @@ Gateway 额外做白名单、总调用预算（默认 50，Reviewer 每批再限
 - `metrics`：`latency_ms`、`candidates`、`dropped_by_verifier`、`llm_calls`、`token_in`、`token_out`、`cost_cny`、`schema_failures`；
 - Reporter 确定性排序/去重与 Top 3 摘要；当报告被 `max_findings` 截断或链路降级时显式标记 `degraded` 与原因。
 
-SQLite 默认路径 `.repoguard/repoguard.db`（可由 `REPOGUARD_DB_PATH` 覆盖），使用 WAL 模式；`ReviewRepository` 以 `review_runs` 为主表，`findings`/`metrics`/`feedback` 以 `run_id` 外键关联，`diff_hash` 只保存 SHA-256 摘要。`webhook_deliveries`（schema `user_version=2`）保存已验签 Webhook 的 `delivery_id`（唯一）、幂等键（唯一）、仓库/PR/head/base SHA/action/installation/received_at 等最小元数据，不保存请求正文或源码。
+SQLite 默认路径 `.repoguard/repoguard.db`（可由 `REPOGUARD_DB_PATH` 覆盖），使用 WAL 模式；`ReviewRepository` 以 `review_runs` 为主表，`findings`/`metrics`/`feedback` 以 `run_id` 外键关联，`diff_hash` 只保存 SHA-256 摘要。`webhook_deliveries` 保存已验签 Webhook 的 `delivery_id`（唯一）、幂等键（唯一）、仓库/PR/head/base SHA/action/installation/received_at 等最小元数据；`jobs`（T5-3）保存持久化任务状态/尝试次数/租约/安全失败摘要；`publication_comments`（T5-4，schema `user_version=4`）保存摘要/行内评论的 marker、评论 ID 与 `published/fallback/failed` 状态。以上表均不保存请求/评论正文、完整 diff 或源码。
 
 ## 6. 接口与部署形态
 
-- **CLI**：`repoguard review`（diff 文件或本地 git 模式，`offline`/`live` 后端，`md`/`json`/`md,json` 输出，`--fail-on` 门禁）、`repoguard eval`（rules/agent）、`repoguard serve`、`repoguard index`、`repoguard mcp`。
+- **CLI**：`repoguard review`（diff 文件或本地 git 模式，`offline`/`live` 后端，`md`/`json`/`md,json` 输出，`--fail-on` 门禁）、`repoguard eval`（rules/agent）、`repoguard serve`、`repoguard worker`（T5-3 持久化队列 Worker：常驻轮询或 `--once`）、`repoguard index`、`repoguard mcp`。
 - **HTTP API**：`GET /health` 返回版本、模型配置是否就绪、数据库状态与 GitHub 集成布尔/计数状态（不含密钥）；`POST /review` 返回报告并在响应头 `X-Review-Id` 给出持久化 ID；`GET /review/{id}` 回查；`POST /webhooks/github` 校验签名/大小/事件/allowlist 后返回 202（新任务）、200（重复）、204（忽略）、401/413/400/503；错误统一为 `{"error":{"code","message","details?"}}`。
 - **Docker**：多阶段 `python:3.13-slim` 镜像，以非 root UID `10001` 运行，`/health` 健康检查，SQLite 数据卷 `/app/.repoguard`，`.env`/测试/文档/运行时数据库不进入构建上下文。容器默认绑定 `0.0.0.0`，因此要求提供 `REPOGUARD_API_KEY`。
 - **LLM 配置**：通过环境变量 `REPOGUARD_LLM_PROVIDER`、`REPOGUARD_LLM_MODEL`、`REPOGUARD_LLM_API_KEY`、`REPOGUARD_LLM_BASE_URL`、`REPOGUARD_LLM_TIMEOUT`、`REPOGUARD_LLM_TEMPERATURE` 及可选价格/缓存变量配置；未配置时 CLI 默认 `offline`，API `use_llm=false` 使用离线 stub。
@@ -155,5 +159,5 @@ SQLite 默认路径 `.repoguard/repoguard.db`（可由 `REPOGUARD_DB_PATH` 覆�
 
 - 评测口径、指标定义与目标值见 [`docs/eval-rubric.md`](eval-rubric.md)；基准集与样本限制见 [`docs/dataset.md`](dataset.md)；v1 评测结果与边界见 [`docs/eval-report-v1.md`](eval-report-v1.md)。
 - 当前 v0 结果为合成/受控基准上的链路与契约验证：`rules-only` 在 dev/val/test 的 `with_synthetic` 上满指标，`agent-offline-stub` 在 dev/val 上指标与 rules 相同（仅证明链路、Schema、Verifier、Reporter 与评测聚合可工作），**不代表真实 LLM 效果**；`real_only` 因无真实正例标签为 N/A。
-- 本地验证：`pytest -q` 全绿（459 passed），覆盖率 89%，详见 [`docs/test-coverage.md`](test-coverage.md)；测试全部离线。另用真实本地 `uvicorn` + `curl` 验证 Webhook 合法（202）、重放（200）、篡改/缺头（401）、超大（413）、不支持事件（204）与日志脱敏。
+- 本地验证：`pytest -q` 全绿（494 passed），覆盖率 89%，详见 [`docs/test-coverage.md`](test-coverage.md)；测试全部离线（含 T5-3 队列/Worker 与 T5-4 发布器 MockTransport 用例）。另用真实本地 `uvicorn` + `curl` 验证 Webhook 合法（202）、重放（200）、篡改/缺头（401）、超大（413）、不支持事件（204）与日志脱敏。
 - 未在本机验证的事项：Docker daemon 不可用，镜像构建/运行仅通过静态测试检查；真实 LLM live 运行需配置 API Key 后另行评测；演示视频需在有图形/录屏环境的本机按 [`docs/demo-script.md`](demo-script.md) 录制；GitHub App 的真实注册与测试仓库安装需用户 GitHub 账号浏览器授权，当前以权限清单、离线 mock 与本地 curl 验证，步骤见 [`docs/github-app.md`](github-app.md)。

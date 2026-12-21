@@ -60,14 +60,17 @@ def test_database_initializes_schema_wal_and_expected_tables(tmp_path):
         mode = connection.execute("PRAGMA journal_mode").fetchone()[0]
         assert str(mode).lower() == "wal"
         version = connection.execute("PRAGMA user_version").fetchone()[0]
-        assert version == 3
+        assert version == 4
         tables = {
             row[0]
             for row in connection.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             ).fetchall()
         }
-        assert {"review_runs", "findings", "metrics", "feedback", "webhook_deliveries", "jobs"} <= tables
+        assert {
+            "review_runs", "findings", "metrics", "feedback",
+            "webhook_deliveries", "jobs", "publication_comments",
+        } <= tables
         job_columns = {
             row[1] for row in connection.execute("PRAGMA table_info(jobs)").fetchall()
         }
@@ -76,6 +79,14 @@ def test_database_initializes_schema_wal_and_expected_tables(tmp_path):
             "status", "attempts", "available_at", "locked_at", "last_error", "created_at",
         } <= job_columns
         assert not {"diff", "diff_text", "source_code", "payload", "body"} & job_columns
+        publication_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(publication_comments)").fetchall()
+        }
+        assert {
+            "repo", "pr_number", "kind", "fingerprint", "marker",
+            "head_sha", "comment_id", "status", "updated_at",
+        } <= publication_columns
+        assert not {"diff", "diff_text", "source_code", "payload", "body"} & publication_columns
         run_columns = {
             row[1] for row in connection.execute("PRAGMA table_info(review_runs)").fetchall()
         }

@@ -141,8 +141,8 @@ PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q --cov=repoguard --cov-report=
 **预期输出**：
 
 - 新安全/MCP 测试：`11 passed`（8 + 3；断言数按当前文件）。
-- 全量：`459 passed`，覆盖率 `TOTAL 10399 1164 89%`。
-- T5 新增离线测试：GitHub App JWT/token 缓存/allowlist/权限清单（7 项）与 Webhook 验签/超限/重放/过滤/日志脱敏（11 项）；本地另用真实 `uvicorn` + `curl` 验证 Webhook 状态码。
+- 全量：`494 passed`，覆盖率 `TOTAL 11714 1296 89%`。
+- T5 新增离线测试：GitHub App JWT/token 缓存/allowlist/权限清单、Webhook 验签/超限/重放/过滤/日志脱敏，以及 T5-3 SQLite 任务队列并发领取/租约回收/幂等、GitHub API 退避、T5-4 发布器 HEAD 过期保护/摘要 upsert/行内筛选/422 降级/429/403/5xx 去重；本地另用真实 `uvicorn` + `curl` 验证 Webhook 状态码。
 
 **讲稿要点**：
 
@@ -157,8 +157,8 @@ PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q --cov=repoguard --cov-report=
 **讲稿要点**：
 
 - 取舍：MVP 选择确定性规则 + 证据校验 + 离线可复现评测，避免把“LLM 随便生成结论”包装成能力；代价是当前覆盖规则有限、尚无真实 PR 指标。
-- 下一步：配置真实 LLM 跑 dev/val 并留档 `agent_live`；补充真实 PR 正例与人工盲评；候选冻结后一次性运行 test；继续 V1 的 Webhook 异步任务队列/评论发布（T5-1/T5-2 的 GitHub App 认证与验签入口已完成）、向量检索与更多 Java 框架规则。
-- 结束语：RepoGuard 已具备可运行的 CLI/API/SQLite/Docker 形态、459 项离线测试与可追溯评测，是一套“后端 + Agent”组合项目。
+- 下一步：配置真实 LLM 跑 dev/val 并留档 `agent_live`；补充真实 PR 正例与人工盲评；候选冻结后一次性运行 test；V1 的 GitHub App/Webhook/持久化任务队列/Worker/评论发布（T5-1～T5-4）已完成并通过离线 Mock 测试，真实 App 安装与在线仓库验证需在个人 GitHub 账号中完成；后续可继续向量检索与更多 Java 框架规则。
+- 结束语：RepoGuard 已具备可运行的 CLI/API/SQLite/Docker 形态、494 项离线测试与可追溯评测，是一套“后端 + Agent”组合项目。
 
 ## 备用与录制提示
 

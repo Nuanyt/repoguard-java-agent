@@ -24,6 +24,23 @@ from .github_api import (
 )
 from .jobs import InMemoryJobQueue, JOB_STATUSES, JobRecord, SqliteJobQueue
 from .processor import GitHubWebhookProcessor, WebhookResult
+from .publication import (
+    InMemoryPublicationState,
+    PUBLICATION_KINDS,
+    PUBLICATION_STATUSES,
+    PublicationRecord,
+    SUMMARY_FINGERPRINT,
+    SqlitePublicationState,
+)
+from .publisher import (
+    DEFAULT_MAX_INLINE_COMMENTS,
+    DEFAULT_MIN_INLINE_CONFIDENCE,
+    GitHubPublisher,
+    PublicationPermanentError,
+    PublishResult,
+    inline_marker,
+    summary_marker,
+)
 from .receipts import (
     InMemoryWebhookReceiptStore,
     SqliteWebhookReceiptStore,
@@ -79,6 +96,19 @@ __all__ = [
     "ReviewWorker",
     "SIGNATURE_HEADER",
     "SqliteJobQueue",
+    "SqlitePublicationState",
+    "InMemoryPublicationState",
+    "DEFAULT_MAX_INLINE_COMMENTS",
+    "DEFAULT_MIN_INLINE_CONFIDENCE",
+    "GitHubPublisher",
+    "PublicationPermanentError",
+    "PublicationRecord",
+    "PUBLICATION_KINDS",
+    "PUBLICATION_STATUSES",
+    "PublishResult",
+    "SUMMARY_FINGERPRINT",
+    "inline_marker",
+    "summary_marker",
     "SqliteWebhookReceiptStore",
     "SUPPORTED_PULL_REQUEST_ACTIONS",
     "WebhookError",
