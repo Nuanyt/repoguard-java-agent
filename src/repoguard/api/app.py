@@ -41,8 +41,8 @@ from ..ingest.diff_parser import (
 from ..storage import StorageError
 from ..webhook import (
     GitHubWebhookProcessor,
-    InMemoryWebhookReceiptStore,
-    SqliteWebhookReceiptStore,
+    InMemoryJobQueue,
+    SqliteJobQueue,
     register_github_webhook_route,
 )
 from .config import ApiSettings, load_api_settings
@@ -249,16 +249,31 @@ def create_app(
     backend_factory: BackendFactory | None = None,
     store: InMemoryReviewStore | SqliteReviewStore | Any | None = None,
     webhook_receipt_store: Any | None = None,
+    job_queue: Any | None = None,
 ) -> FastAPI:
     resolved_settings = settings if settings is not None else load_api_settings()
     resolved_store = store if store is not None else SqliteReviewStore(resolved_settings.db_path)
     resolved_factory: BackendFactory = backend_factory or _default_backend_factory
+    queue_options = {
+        "max_attempts": int(resolved_settings.github_job_max_attempts),
+        "lease_timeout_s": float(resolved_settings.github_job_lease_s),
+        "retry_base_delay_s": float(resolved_settings.github_job_retry_base_s),
+    }
+    if job_queue is not None:
+        resolved_job_queue = job_queue
+    elif webhook_receipt_store is not None and hasattr(webhook_receipt_store, "claim"):
+        resolved_job_queue = webhook_receipt_store
+    elif isinstance(resolved_store, SqliteReviewStore):
+        resolved_job_queue = SqliteJobQueue(
+            resolved_store.repository.database,
+            **queue_options,
+        )
+    else:
+        resolved_job_queue = InMemoryJobQueue(**queue_options)
     if webhook_receipt_store is not None:
         resolved_webhook_store = webhook_receipt_store
-    elif isinstance(resolved_store, SqliteReviewStore):
-        resolved_webhook_store = SqliteWebhookReceiptStore(resolved_store.repository.database)
     else:
-        resolved_webhook_store = InMemoryWebhookReceiptStore()
+        resolved_webhook_store = resolved_job_queue
     allowlist = resolved_settings.github_repository_allowlist()
     webhook_processor = GitHubWebhookProcessor(
         secret=resolved_settings.github_webhook_secret,
@@ -277,6 +292,7 @@ def create_app(
     api.state.backend_factory = resolved_factory
     api.state.store = resolved_store
     api.state.webhook_receipt_store = resolved_webhook_store
+    api.state.job_queue = resolved_job_queue
     api.state.github_repository_allowlist = allowlist
     api.state.webhook_processor = webhook_processor
 

@@ -46,9 +46,17 @@ GITHUB_API_BASE_URL_ENV = "REPOGUARD_GITHUB_API_BASE_URL"
 GITHUB_HTTP_TIMEOUT_ENV = "REPOGUARD_GITHUB_HTTP_TIMEOUT_S"
 GITHUB_SKIP_DRAFT_ENV = "REPOGUARD_GITHUB_SKIP_DRAFT"
 GITHUB_PIPELINE_CONFIG_HASH_ENV = "REPOGUARD_GITHUB_PIPELINE_CONFIG_HASH"
+GITHUB_WORKER_POLL_INTERVAL_ENV = "REPOGUARD_GITHUB_WORKER_POLL_INTERVAL_S"
+GITHUB_JOB_LEASE_ENV = "REPOGUARD_GITHUB_JOB_LEASE_S"
+GITHUB_JOB_MAX_ATTEMPTS_ENV = "REPOGUARD_GITHUB_JOB_MAX_ATTEMPTS"
+GITHUB_JOB_RETRY_BASE_ENV = "REPOGUARD_GITHUB_JOB_RETRY_BASE_S"
 
 DEFAULT_GITHUB_WEBHOOK_MAX_BYTES = 5 * 1024 * 1024
 DEFAULT_GITHUB_PIPELINE_CONFIG_HASH = "mvp-v1"
+DEFAULT_GITHUB_WORKER_POLL_INTERVAL_S = 5.0
+DEFAULT_GITHUB_JOB_LEASE_S = 300.0
+DEFAULT_GITHUB_JOB_MAX_ATTEMPTS = 3
+DEFAULT_GITHUB_JOB_RETRY_BASE_S = 5.0
 
 _LOOPBACK_NAMES = frozenset({"localhost", "::1", "0:0:0:0:0:0:0:1"})
 
@@ -137,6 +145,10 @@ class ApiSettings:
     github_webhook_max_bytes: int = DEFAULT_GITHUB_WEBHOOK_MAX_BYTES
     github_skip_draft: bool = True
     github_pipeline_config_hash: str = DEFAULT_GITHUB_PIPELINE_CONFIG_HASH
+    github_worker_poll_interval_s: float = DEFAULT_GITHUB_WORKER_POLL_INTERVAL_S
+    github_job_lease_s: float = DEFAULT_GITHUB_JOB_LEASE_S
+    github_job_max_attempts: int = DEFAULT_GITHUB_JOB_MAX_ATTEMPTS
+    github_job_retry_base_s: float = DEFAULT_GITHUB_JOB_RETRY_BASE_S
 
     def __post_init__(self) -> None:
         if not isinstance(self.host, str) or not self.host.strip():
@@ -153,24 +165,26 @@ class ApiSettings:
             "max_files",
             "max_stored_reviews",
             "github_webhook_max_bytes",
+            "github_job_max_attempts",
         ):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
                 raise ValueError(f"{name} must be a positive integer")
-        if (
-            isinstance(self.review_timeout_s, bool)
-            or not isinstance(self.review_timeout_s, (int, float))
-            or not math.isfinite(float(self.review_timeout_s))
-            or float(self.review_timeout_s) <= 0
+        for name in (
+            "review_timeout_s",
+            "github_http_timeout_s",
+            "github_worker_poll_interval_s",
+            "github_job_lease_s",
+            "github_job_retry_base_s",
         ):
-            raise ValueError("review_timeout_s must be a finite positive number")
-        if (
-            isinstance(self.github_http_timeout_s, bool)
-            or not isinstance(self.github_http_timeout_s, (int, float))
-            or not math.isfinite(float(self.github_http_timeout_s))
-            or float(self.github_http_timeout_s) <= 0
-        ):
-            raise ValueError("github_http_timeout_s must be a finite positive number")
+            value = getattr(self, name)
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(float(value))
+                or float(value) <= 0
+            ):
+                raise ValueError(f"{name} must be a finite positive number")
         if self.github_app_id is not None:
             if not isinstance(self.github_app_id, str) or not self.github_app_id.strip().isdigit():
                 raise ValueError("github_app_id must be a positive integer string or None")
@@ -346,6 +360,18 @@ def load_api_settings(
             ),
             github_skip_draft=_env_bool(source, GITHUB_SKIP_DRAFT_ENV, True),
             github_pipeline_config_hash=github_pipeline_hash,
+            github_worker_poll_interval_s=_env_positive_float(
+                source, GITHUB_WORKER_POLL_INTERVAL_ENV, DEFAULT_GITHUB_WORKER_POLL_INTERVAL_S
+            ),
+            github_job_lease_s=_env_positive_float(
+                source, GITHUB_JOB_LEASE_ENV, DEFAULT_GITHUB_JOB_LEASE_S
+            ),
+            github_job_max_attempts=_env_positive_int(
+                source, GITHUB_JOB_MAX_ATTEMPTS_ENV, DEFAULT_GITHUB_JOB_MAX_ATTEMPTS
+            ),
+            github_job_retry_base_s=_env_positive_float(
+                source, GITHUB_JOB_RETRY_BASE_ENV, DEFAULT_GITHUB_JOB_RETRY_BASE_S
+            ),
         )
     except ValueError as exc:
         raise ApiSettingsError(str(exc)) from exc
@@ -355,17 +381,25 @@ __all__ = [
     "API_HOST_ENV",
     "API_KEY_ENV",
     "DB_PATH_ENV",
+    "DEFAULT_GITHUB_JOB_LEASE_S",
+    "DEFAULT_GITHUB_JOB_MAX_ATTEMPTS",
+    "DEFAULT_GITHUB_JOB_RETRY_BASE_S",
     "DEFAULT_GITHUB_PIPELINE_CONFIG_HASH",
+    "DEFAULT_GITHUB_WORKER_POLL_INTERVAL_S",
     "DEFAULT_GITHUB_WEBHOOK_MAX_BYTES",
     "GITHUB_ALLOWED_REPOS_ENV",
     "GITHUB_API_BASE_URL_ENV",
     "GITHUB_APP_ID_ENV",
     "GITHUB_HTTP_TIMEOUT_ENV",
+    "GITHUB_JOB_LEASE_ENV",
+    "GITHUB_JOB_MAX_ATTEMPTS_ENV",
+    "GITHUB_JOB_RETRY_BASE_ENV",
     "GITHUB_PIPELINE_CONFIG_HASH_ENV",
     "GITHUB_PRIVATE_KEY_PATH_ENV",
     "GITHUB_SKIP_DRAFT_ENV",
     "GITHUB_WEBHOOK_MAX_BYTES_ENV",
     "GITHUB_WEBHOOK_SECRET_ENV",
+    "GITHUB_WORKER_POLL_INTERVAL_ENV",
     "ApiSettings",
     "ApiSettingsError",
     "is_loopback_host",

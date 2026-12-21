@@ -1,4 +1,4 @@
-"""T5 GitHub 集成：GitHub App 认证与安全 Webhook 入口。"""
+"""T5 GitHub 集成：GitHub App 认证、Webhook 安全入口、持久化任务队列与发布器。"""
 
 from .github import (
     DEFAULT_GITHUB_API_BASE_URL,
@@ -16,6 +16,13 @@ from .github import (
     normalize_repo_full_name,
     parse_repo_allowlist,
 )
+from .github_api import (
+    GitHubAPIClient,
+    GitHubAPIError,
+    PullRequestFile,
+    PullRequestInfo,
+)
+from .jobs import InMemoryJobQueue, JOB_STATUSES, JobRecord, SqliteJobQueue
 from .processor import GitHubWebhookProcessor, WebhookResult
 from .receipts import (
     InMemoryWebhookReceiptStore,
@@ -23,6 +30,7 @@ from .receipts import (
     WebhookJob,
 )
 from .routes import register_github_webhook_route
+from .worker import JobPermanentError, ReviewWorker, WorkerResult
 from .security import (
     DEFAULT_WEBHOOK_MAX_BYTES,
     DELIVERY_HEADER,
@@ -55,17 +63,28 @@ __all__ = [
     "GitHubAppAuthError",
     "GitHubAppConfig",
     "GitHubAppConfigError",
+    "GitHubAPIClient",
+    "GitHubAPIError",
     "GitHubWebhookProcessor",
+    "InMemoryJobQueue",
     "InMemoryWebhookReceiptStore",
     "InstallationTokenCache",
+    "JOB_STATUSES",
+    "JobPermanentError",
+    "JobRecord",
     "PullRequestEvent",
+    "PullRequestFile",
+    "PullRequestInfo",
     "RepositoryAllowlist",
+    "ReviewWorker",
     "SIGNATURE_HEADER",
+    "SqliteJobQueue",
     "SqliteWebhookReceiptStore",
     "SUPPORTED_PULL_REQUEST_ACTIONS",
     "WebhookError",
     "WebhookJob",
     "WebhookResult",
+    "WorkerResult",
     "build_idempotency_key",
     "compute_signature",
     "get_header",

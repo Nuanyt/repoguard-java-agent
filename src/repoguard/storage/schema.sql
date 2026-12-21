@@ -107,4 +107,34 @@ CREATE TABLE IF NOT EXISTS webhook_deliveries (
 CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_repo
     ON webhook_deliveries (repo);
 
-PRAGMA user_version = 2;
+
+-- T5-3 持久化任务队列：webhook 验签通过后异步入队；不保存 diff 或源码正文。
+CREATE TABLE IF NOT EXISTS jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    delivery_id TEXT NOT NULL UNIQUE,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    repo TEXT NOT NULL,
+    pr_number INTEGER NOT NULL,
+    head_sha TEXT NOT NULL,
+    base_sha TEXT NOT NULL,
+    action TEXT NOT NULL,
+    installation_id INTEGER NOT NULL,
+    sender_login TEXT,
+    status TEXT NOT NULL DEFAULT 'queued'
+        CHECK (status IN ('queued', 'running', 'succeeded', 'failed', 'superseded')),
+    attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    available_at TEXT NOT NULL,
+    locked_at TEXT,
+    locked_by TEXT,
+    last_error TEXT,
+    run_id TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_jobs_claim
+    ON jobs (status, available_at, id);
+CREATE INDEX IF NOT EXISTS idx_jobs_repo_pr
+    ON jobs (repo, pr_number);
+
+PRAGMA user_version = 3;

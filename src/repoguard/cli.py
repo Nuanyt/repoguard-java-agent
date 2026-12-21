@@ -423,6 +423,112 @@ def serve_command(
         _fail(f"服务启动失败: {exc}", 1)
 
 
+@app.command("worker")
+def worker_command(
+    once: bool = typer.Option(
+        False,
+        "--once",
+        help="只领取并处理一个任务后退出（无任务时输出 processed=false）。",
+    ),
+    poll_interval: Optional[float] = typer.Option(
+        None,
+        "--poll-interval",
+        help="轮询间隔秒数（覆盖 REPOGUARD_GITHUB_WORKER_POLL_INTERVAL_S）。",
+    ),
+    worker_id: Optional[str] = typer.Option(
+        None,
+        "--worker-id",
+        help="写入 jobs.locked_by 的 worker 标识（默认自动生成）。",
+    ),
+) -> None:
+    """启动独立 Worker：轮询 SQLite jobs 队列，拉取 PR diff 并执行审查。"""
+    import math
+
+    from .api import ApiSettingsError, load_api_settings
+    from .api.store import SqliteReviewStore
+    from .storage import StorageError
+    from .webhook import GitHubAPIClient, GitHubAppAuth, ReviewWorker, SqliteJobQueue
+
+    try:
+        settings = load_api_settings()
+    except ApiSettingsError as exc:
+        _fail(str(exc), 2)
+
+    if settings.github_app_config() is None:
+        _fail(
+            "未配置 GitHub App（需要 REPOGUARD_GITHUB_APP_ID 与 REPOGUARD_GITHUB_PRIVATE_KEY_PATH）。",
+            2,
+        )
+    interval = (
+        float(settings.github_worker_poll_interval_s)
+        if poll_interval is None
+        else float(poll_interval)
+    )
+    if not math.isfinite(interval) or interval <= 0:
+        _fail("--poll-interval 必须为正数。", 2)
+    if worker_id is not None and (not worker_id.strip() or len(worker_id) > 128):
+        _fail("--worker-id 必须为 1-128 个字符的非空字符串。", 2)
+
+    review_store = None
+    queue = None
+    try:
+        review_store = SqliteReviewStore(settings.db_path)
+        queue = SqliteJobQueue(
+            review_store.repository.database,
+            max_attempts=settings.github_job_max_attempts,
+            lease_timeout_s=settings.github_job_lease_s,
+            retry_base_delay_s=settings.github_job_retry_base_s,
+        )
+        auth = GitHubAppAuth(settings.github_app_config())
+        api_client = GitHubAPIClient(
+            auth,
+            max_diff_bytes=settings.max_diff_bytes,
+            max_files=settings.max_files,
+        )
+        if settings.live_llm_configured:
+            backend_factory = lambda: create_llm_backend_from_env()  # noqa: E731
+        else:
+            backend_factory = lambda: OfflineStubBackend()  # noqa: E731
+        worker = ReviewWorker(
+            queue=queue,
+            api=api_client,
+            review_store=review_store,
+            backend_factory=backend_factory,
+            max_diff_bytes=settings.max_diff_bytes,
+            max_files=settings.max_files,
+            worker_id=worker_id.strip() if worker_id else None,
+        )
+        if once:
+            result = worker.run_once()
+            payload = {
+                "processed": result is not None,
+                "job_id": result.job_id if result is not None else None,
+                "status": result.status if result is not None else None,
+                "run_id": result.run_id if result is not None else None,
+                "error": result.error if result is not None else None,
+            }
+            typer.echo(json.dumps(payload, ensure_ascii=False))
+        else:
+            worker.run_forever(poll_interval_s=interval)
+    except KeyboardInterrupt:
+        return
+    except StorageError as exc:
+        _fail(f"Worker SQLite 存储失败: {exc}", 1)
+    except Exception:  # noqa: BLE001 - 不向终端泄漏 token/响应体/堆栈
+        _fail("Worker 运行失败。", 1)
+    finally:
+        if queue is not None:
+            try:
+                queue.close()
+            except Exception:  # noqa: BLE001
+                pass
+        if review_store is not None:
+            try:
+                review_store.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+
 @app.command("eval")
 def eval_command(
     dataset: Path = typer.Option(

@@ -32,8 +32,10 @@ class InMemoryReviewStore:
         report: Mapping[str, Any],
         *,
         diff_hash: str | None = None,
+        pr_number: int | None = None,
+        dataset_version: str | None = None,
     ) -> str:
-        del diff_hash  # 内存 store 不持久化 diff 摘要
+        del diff_hash, pr_number, dataset_version  # 内存 store 不持久化这些元数据
         run_id = report.get("run_id")
         if not isinstance(run_id, str) or not run_id.strip():
             raise ValueError("report.run_id must be a non-empty string")
