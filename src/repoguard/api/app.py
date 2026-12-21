@@ -1,4 +1,4 @@
-"""T4-2/T5-2 FastAPI 应用：``/health``、``/review``、``/review/{id}``、``/webhooks/github``。
+"""T4-2/T5-2/T5-5 FastAPI 应用：健康检查、审查、GitHub Webhook 与反馈入口。
 
 安全边界：
 - ``POST /review`` 只接收 diff 文本与元数据，模型 ``extra="forbid"`` 拒绝任何
@@ -6,8 +6,10 @@
 - diff 字节数与文件段数量在解析前/解析时校验，超限返回 413；
 - 非 localhost 绑定必须配置 ``REPOGUARD_API_KEY``，配置后要求 ``X-API-Key``；
 - ``POST /webhooks/github`` 使用 Webhook HMAC 签名鉴权（不要求 ``X-API-Key``），
-  读取原始字节并限制大小，验签通过后才解析 JSON；只记录幂等 delivery 元数据，
-  不调用 LLM、不拉取仓库、不阻塞等待审查；
+  读取原始字节并限制大小，验签通过后才解析 JSON；``pull_request`` 入队审查，
+  ``issue_comment`` 只处理仓库协作者对当前 run finding 的 ``/rg`` 指令并写反馈；
+- ``POST /feedback`` 与 ``GET /feedback/stats`` 强制要求配置并校验 ``X-API-Key``，
+  仅记录反馈与输出规则统计，不自动修改任何规则；
 - 所有错误统一返回 ``{"error": {"code", "message", "details?"}}``，不返回堆栈、
   diff 原文或密钥；``GET /health`` 不触发外部调用、不暴露密钥。
 """
@@ -46,7 +48,7 @@ from ..webhook import (
     register_github_webhook_route,
 )
 from .config import ApiSettings, load_api_settings
-from .schemas import ReviewRequest
+from .schemas import FeedbackRequest, ReviewRequest
 from .store import InMemoryReviewStore, SqliteReviewStore
 
 SERVICE_VERSION = "0.1.0"
@@ -158,6 +160,42 @@ def _require_api_key(request: Request) -> None:
             "缺少或无效的 X-API-Key",
             headers={"WWW-Authenticate": "X-API-Key"},
         )
+
+
+def _require_feedback_auth(request: Request) -> None:
+    """反馈接口必须配置并校验 API Key（本地绑定也不例外）。"""
+    settings: ApiSettings = request.app.state.settings
+    expected = settings.api_key
+    if not expected:
+        raise ApiError(
+            401,
+            "UNAUTHORIZED",
+            "反馈接口要求服务端配置 REPOGUARD_API_KEY",
+            headers={"WWW-Authenticate": "X-API-Key"},
+        )
+    provided = request.headers.get("x-api-key")
+    if provided is None or not hmac.compare_digest(
+        provided.encode("utf-8"), expected.encode("utf-8")
+    ):
+        raise ApiError(
+            401,
+            "UNAUTHORIZED",
+            "缺少或无效的 X-API-Key",
+            headers={"WWW-Authenticate": "X-API-Key"},
+        )
+
+
+def _feedback_repository(request: Request) -> Any:
+    repository = getattr(request.app.state.store, "repository", None)
+    if repository is None or not callable(getattr(repository, "record_feedback", None)) or not callable(
+        getattr(repository, "feedback_report", None)
+    ):
+        raise ApiError(
+            503,
+            "FEEDBACK_STORE_UNAVAILABLE",
+            "反馈接口需要 SQLite 持久化存储",
+        )
+    return repository
 
 
 def _parse_review_diff(payload: ReviewRequest, settings: ApiSettings) -> ParsedDiff:
@@ -281,6 +319,7 @@ def create_app(
         receipts=resolved_webhook_store,
         skip_draft=resolved_settings.github_skip_draft,
         pipeline_config_hash=resolved_settings.github_pipeline_config_hash,
+        feedback_store=getattr(resolved_store, "repository", None),
     )
 
     api = FastAPI(
@@ -403,6 +442,48 @@ def create_app(
         if report is None:
             raise ApiError(404, "NOT_FOUND", "review 不存在")
         return JSONResponse(status_code=200, content=report)
+
+    @api.post("/feedback", response_model=None)
+    def create_feedback(payload: FeedbackRequest, request: Request) -> JSONResponse:
+        _require_feedback_auth(request)
+        repository = _feedback_repository(request)
+        finding = repository.resolve_finding_for_pr(
+            payload.repo,
+            payload.pr_number,
+            finding_id=payload.finding_id,
+        )
+        if finding is None:
+            raise ApiError(
+                404,
+                "FINDING_NOT_FOUND",
+                "finding 不存在或不属于指定 repo/PR 的当前 run",
+            )
+        result = repository.record_feedback(
+            payload.action,
+            finding_id=payload.finding_id,
+            run_id=str(finding["run_id"]),
+            actor=payload.actor,
+            comment=payload.comment,
+            repo=payload.repo,
+            pr_number=payload.pr_number,
+            source="api",
+        )
+        return JSONResponse(
+            status_code=201,
+            content={
+                "status": result["status"],
+                "feedback_id": result["feedback_id"],
+                "finding_id": result["finding_id"],
+                "run_id": result["run_id"],
+                "action": result["action"],
+            },
+        )
+
+    @api.get("/feedback/stats", response_model=None)
+    def get_feedback_stats(request: Request) -> JSONResponse:
+        _require_feedback_auth(request)
+        repository = _feedback_repository(request)
+        return JSONResponse(status_code=200, content=repository.feedback_report())
 
     register_github_webhook_route(api)
     return api

@@ -355,18 +355,20 @@ def test_permission_manifest_is_minimal_and_documented_in_readme():
         "contents": "read",
         "pull_requests": "write",
         "metadata": "read",
+        "issues": "read",
     }
-    assert "issues" not in GITHUB_APP_PERMISSIONS
     assert "issues: write" not in str(GITHUB_APP_PERMISSIONS)
+    assert "contents: write" not in str(GITHUB_APP_PERMISSIONS)
     assert GITHUB_APP_OPTIONAL_PERMISSIONS == {"issues": "read"}
-    assert GITHUB_APP_WEBHOOK_EVENTS == ("pull_request",)
+    assert GITHUB_APP_WEBHOOK_EVENTS == ("pull_request", "issue_comment")
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "contents: read" in readme
     assert "pull_requests: write" in readme
     assert "metadata: read" in readme
     assert "issues: write" in readme  # 明确说明不申请
-    assert "issues: read" in readme  # 仅可选/未默认启用
+    assert "issues: read" in readme  # 用于 issue_comment 反馈且只读
+    assert "issue_comment" in readme
     assert "REPOGUARD_GITHUB_WEBHOOK_SECRET" in readme
     assert "REPOGUARD_GITHUB_APP_ID" in readme
 

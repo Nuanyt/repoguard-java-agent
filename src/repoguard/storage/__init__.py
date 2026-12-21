@@ -3,6 +3,7 @@
 from .db import DEFAULT_DB_PATH, Database, SCHEMA_PATH, StorageError
 from .repository import (
     FEEDBACK_ACTIONS,
+    FEEDBACK_SOURCES,
     ReviewRepository,
     finding_fingerprint,
 )
@@ -11,6 +12,7 @@ __all__ = [
     "DEFAULT_DB_PATH",
     "Database",
     "FEEDBACK_ACTIONS",
+    "FEEDBACK_SOURCES",
     "ReviewRepository",
     "SCHEMA_PATH",
     "StorageError",

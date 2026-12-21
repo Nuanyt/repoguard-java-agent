@@ -23,6 +23,8 @@ DELIVERY_HEADER = "X-GitHub-Delivery"
 SUPPORTED_PULL_REQUEST_ACTIONS = frozenset(
     {"opened", "synchronize", "reopened", "ready_for_review"}
 )
+SUPPORTED_ISSUE_COMMENT_ACTIONS = frozenset({"created"})
+MAX_ISSUE_COMMENT_BODY_CHARS = 65536
 DEFAULT_WEBHOOK_MAX_BYTES = 5 * 1024 * 1024
 
 _SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
@@ -235,6 +237,93 @@ def parse_pull_request_event(payload: Mapping[str, Any], action: str) -> PullReq
     )
 
 
+@dataclass(frozen=True)
+class IssueCommentEvent:
+    """从已验签 ``issue_comment`` payload 提取的受控字段（PR 评论指令反馈）。"""
+
+    action: str
+    repo_full_name: str
+    pr_number: int
+    comment_id: int
+    body: str
+    author_login: str
+    author_association: str
+    installation_id: int
+
+
+def _safe_login(value: Any) -> str:
+    if (
+        not isinstance(value, str)
+        or not value.strip()
+        or len(value.strip()) > 100
+        or any(ord(ch) < 32 or ord(ch) == 127 for ch in value.strip())
+    ):
+        raise WebhookError(400, "INVALID_PAYLOAD", "Webhook comment.user.login 非法")
+    return value.strip()
+
+
+def parse_issue_comment_event(payload: Mapping[str, Any], action: str) -> IssueCommentEvent:
+    """严格解析 PR 的 ``issue_comment`` webhook 载荷；不合法时抛 WebhookError(400)。"""
+    if not isinstance(payload, Mapping):
+        raise WebhookError(400, "INVALID_PAYLOAD", "Webhook 载荷必须为 JSON 对象")
+    issue = payload.get("issue")
+    comment = payload.get("comment")
+    repository = payload.get("repository")
+    installation = payload.get("installation")
+    if not all(
+        isinstance(item, Mapping) for item in (issue, comment, repository, installation)
+    ):
+        raise WebhookError(
+            400, "INVALID_PAYLOAD", "Webhook 缺少 issue/comment/repository/installation"
+        )
+    if not isinstance(issue.get("pull_request"), Mapping):
+        raise WebhookError(400, "INVALID_PAYLOAD", "issue_comment 不是 PR 评论")
+    try:
+        repo_full_name = normalize_repo_full_name(repository.get("full_name"))
+    except ValueError:
+        raise WebhookError(400, "INVALID_PAYLOAD", "Webhook repository.full_name 非法") from None
+
+    number = issue.get("number")
+    if isinstance(number, bool) or not isinstance(number, int) or number < 1:
+        raise WebhookError(400, "INVALID_PAYLOAD", "Webhook issue.number 非法")
+    comment_id = comment.get("id")
+    if isinstance(comment_id, bool) or not isinstance(comment_id, int) or comment_id < 1:
+        raise WebhookError(400, "INVALID_PAYLOAD", "Webhook comment.id 非法")
+    body = comment.get("body")
+    if not isinstance(body, str) or len(body) > MAX_ISSUE_COMMENT_BODY_CHARS:
+        raise WebhookError(400, "INVALID_PAYLOAD", "Webhook comment.body 非法")
+    user = comment.get("user")
+    if not isinstance(user, Mapping):
+        raise WebhookError(400, "INVALID_PAYLOAD", "Webhook comment.user 缺失")
+    author_login = _safe_login(user.get("login"))
+    association = comment.get("author_association")
+    if (
+        not isinstance(association, str)
+        or not association.strip()
+        or len(association.strip()) > 64
+        or any(ord(ch) < 32 or ord(ch) == 127 for ch in association.strip())
+    ):
+        raise WebhookError(400, "INVALID_PAYLOAD", "Webhook comment.author_association 非法")
+    installation_id = installation.get("id")
+    if (
+        isinstance(installation_id, bool)
+        or not isinstance(installation_id, int)
+        or installation_id < 1
+    ):
+        raise WebhookError(400, "INVALID_PAYLOAD", "Webhook installation.id 非法")
+
+    return IssueCommentEvent(
+        action=action,
+        repo_full_name=repo_full_name,
+        pr_number=number,
+        comment_id=comment_id,
+        body=body,
+        author_login=author_login,
+        author_association=association.strip().upper(),
+        installation_id=installation_id,
+    )
+
+
 def build_idempotency_key(
     repo_full_name: str,
     pr_number: int,
@@ -256,13 +345,17 @@ __all__ = [
     "DEFAULT_WEBHOOK_MAX_BYTES",
     "DELIVERY_HEADER",
     "EVENT_HEADER",
+    "IssueCommentEvent",
+    "MAX_ISSUE_COMMENT_BODY_CHARS",
     "PullRequestEvent",
     "SIGNATURE_HEADER",
+    "SUPPORTED_ISSUE_COMMENT_ACTIONS",
     "SUPPORTED_PULL_REQUEST_ACTIONS",
     "WebhookError",
     "build_idempotency_key",
     "compute_signature",
     "get_header",
+    "parse_issue_comment_event",
     "parse_pull_request_event",
     "parse_webhook_json",
     "read_limited_body",

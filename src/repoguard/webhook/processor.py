@@ -7,16 +7,23 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
+from ..feedback import (
+    AUTHORIZED_REVIEW_ASSOCIATIONS,
+    FeedbackCommandError,
+    parse_feedback_command,
+)
 from .github import RepositoryAllowlist
 from .receipts import WebhookJob
 from .security import (
     DELIVERY_HEADER,
     EVENT_HEADER,
     SIGNATURE_HEADER,
+    SUPPORTED_ISSUE_COMMENT_ACTIONS,
     SUPPORTED_PULL_REQUEST_ACTIONS,
     WebhookError,
     build_idempotency_key,
     get_header,
+    parse_issue_comment_event,
     parse_pull_request_event,
     parse_webhook_json,
     validate_delivery_id,
@@ -54,12 +61,20 @@ class GitHubWebhookProcessor:
         receipts: Any,
         skip_draft: bool = True,
         pipeline_config_hash: str = "mvp-v1",
+        feedback_store: Any | None = None,
         log: logging.Logger | None = None,
     ) -> None:
         if not isinstance(allowlist, RepositoryAllowlist):
             raise TypeError("allowlist 必须是 RepositoryAllowlist")
         if receipts is None or not hasattr(receipts, "record"):
             raise TypeError("receipts 必须提供 record(job) 方法")
+        if feedback_store is not None and not (
+            callable(getattr(feedback_store, "resolve_finding_for_pr", None))
+            and callable(getattr(feedback_store, "record_feedback", None))
+        ):
+            raise TypeError(
+                "feedback_store 必须提供 resolve_finding_for_pr() 与 record_feedback() 方法"
+            )
         if not isinstance(skip_draft, bool):
             raise ValueError("skip_draft 必须为布尔值")
         if not isinstance(pipeline_config_hash, str) or not pipeline_config_hash.strip():
@@ -69,6 +84,7 @@ class GitHubWebhookProcessor:
         self._receipts = receipts
         self._skip_draft = skip_draft
         self._pipeline_config_hash = pipeline_config_hash.strip()
+        self._feedback_store = feedback_store
         self._logger = log or logger
 
     def _log_ignored(self, reason: str, *, delivery_id: str | None, event: str | None, **extra: object) -> None:
@@ -114,6 +130,8 @@ class GitHubWebhookProcessor:
         if not isinstance(event_header, str) or not event_header.strip():
             raise WebhookError(400, "MISSING_EVENT", "缺少 X-GitHub-Event")
         event_name = event_header.strip().lower()
+        if event_name == "issue_comment":
+            return self._process_issue_comment(payload, delivery_header)
         if event_name != "pull_request":
             self._log_ignored(
                 "unsupported_event",
@@ -201,6 +219,151 @@ class GitHubWebhookProcessor:
             _safe_log(job.action),
         )
         return WebhookResult(202, job.public_response("accepted"))
+
+    def _process_issue_comment(
+        self, payload: Mapping[str, Any], delivery_header: str | None
+    ) -> WebhookResult:
+        """处理验签后的 PR ``issue_comment`` 反馈指令；只写 feedback，不自动改规则。"""
+        action_raw = payload.get("action")
+        if (
+            not isinstance(action_raw, str)
+            or not action_raw.strip()
+            or any(ord(ch) < 32 or ord(ch) == 127 for ch in action_raw)
+        ):
+            raise WebhookError(400, "INVALID_PAYLOAD", "Webhook 缺少合法 action")
+        action = action_raw.strip()
+        if action not in SUPPORTED_ISSUE_COMMENT_ACTIONS:
+            self._log_ignored(
+                "unsupported_action",
+                delivery_id=delivery_header,
+                event="issue_comment",
+                action=action,
+            )
+            return WebhookResult(204)
+
+        issue = payload.get("issue")
+        if isinstance(issue, Mapping) and issue.get("pull_request") is None:
+            self._log_ignored(
+                "not_pull_request_comment",
+                delivery_id=delivery_header,
+                event="issue_comment",
+                action=action,
+            )
+            return WebhookResult(204)
+
+        event = parse_issue_comment_event(payload, action)
+        if not self._allowlist.is_allowed(event.repo_full_name):
+            self._log_ignored(
+                "repo_not_allowed",
+                delivery_id=delivery_header,
+                event="issue_comment",
+                action=action,
+                repo=event.repo_full_name,
+                pr=str(event.pr_number),
+            )
+            return WebhookResult(204)
+        delivery_id = validate_delivery_id(delivery_header)
+
+        if event.author_association not in AUTHORIZED_REVIEW_ASSOCIATIONS:
+            self._log_ignored(
+                "unauthorized_actor",
+                delivery_id=delivery_id,
+                event="issue_comment",
+                repo=event.repo_full_name,
+                pr=str(event.pr_number),
+                actor=event.author_login,
+                association=event.author_association,
+            )
+            return WebhookResult(204)
+
+        try:
+            command = parse_feedback_command(event.body)
+        except FeedbackCommandError as exc:
+            self._log_ignored(
+                f"feedback_command:{exc.reason}",
+                delivery_id=delivery_id,
+                event="issue_comment",
+                repo=event.repo_full_name,
+                pr=str(event.pr_number),
+                actor=event.author_login,
+            )
+            return WebhookResult(204)
+        if command is None:
+            self._log_ignored(
+                "not_feedback_command",
+                delivery_id=delivery_id,
+                event="issue_comment",
+                repo=event.repo_full_name,
+                pr=str(event.pr_number),
+                actor=event.author_login,
+            )
+            return WebhookResult(204)
+
+        if self._feedback_store is None:
+            self._log_ignored(
+                "feedback_not_configured",
+                delivery_id=delivery_id,
+                event="issue_comment",
+                repo=event.repo_full_name,
+                pr=str(event.pr_number),
+            )
+            return WebhookResult(204)
+
+        if command.target_kind == "finding_id":
+            finding = self._feedback_store.resolve_finding_for_pr(
+                event.repo_full_name,
+                event.pr_number,
+                finding_id=int(command.target_value),
+            )
+        else:
+            finding = self._feedback_store.resolve_finding_for_pr(
+                event.repo_full_name,
+                event.pr_number,
+                fingerprint=str(command.target_value),
+            )
+        if finding is None:
+            self._log_ignored(
+                "finding_not_found",
+                delivery_id=delivery_id,
+                event="issue_comment",
+                repo=event.repo_full_name,
+                pr=str(event.pr_number),
+                actor=event.author_login,
+            )
+            return WebhookResult(204)
+
+        external_id = f"{event.repo_full_name}|{event.pr_number}|comment:{event.comment_id}"
+        result = self._feedback_store.record_feedback(
+            command.action,
+            finding_id=int(finding["id"]),
+            run_id=str(finding["run_id"]),
+            actor=event.author_login,
+            comment=command.note,
+            repo=event.repo_full_name,
+            pr_number=event.pr_number,
+            source="github_comment",
+            external_id=external_id,
+        )
+        duplicate = result.get("status") == "duplicate"
+        response_body = {
+            "status": "duplicate" if duplicate else "accepted",
+            "delivery_id": delivery_id,
+            "repo": event.repo_full_name,
+            "pr_number": event.pr_number,
+            "finding_id": int(result["finding_id"]),
+            "action": str(result["action"]),
+        }
+        self._logger.info(
+            "github webhook feedback %s: delivery=%s repo=%s pr=%s actor=%s finding=%s action=%s",
+            "duplicate" if duplicate else "accepted",
+            _safe_log(delivery_id),
+            _safe_log(event.repo_full_name),
+            event.pr_number,
+            _safe_log(event.author_login),
+            response_body["finding_id"],
+            _safe_log(response_body["action"]),
+        )
+        return WebhookResult(200 if duplicate else 202, response_body)
 
 
 __all__ = ["GitHubWebhookProcessor", "WebhookResult"]

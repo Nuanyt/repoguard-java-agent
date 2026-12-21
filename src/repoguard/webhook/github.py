@@ -1,9 +1,9 @@
 """T5-1 GitHub App 认证：权限清单、仓库 allowlist、RS256 JWT 与安装 token 短期缓存。
 
 安全约束：
-- 最小权限：默认仅 ``contents: read``、``pull_requests: write``、``metadata: read``；
-  只有启用评论指令反馈时才额外申请 ``issues: read``（当前默认未启用，绝不申请
-  ``issues: write`` 或 ``contents: write``）。
+- 最小权限：``contents: read``、``pull_requests: write``、``metadata: read``、
+  ``issues: read``（仅用于订阅 ``issue_comment`` 事件接收 PR 评论指令反馈）；
+  绝不申请 ``issues: write`` 或 ``contents: write``。
 - 私钥只从本地文件读取并在内存中用于签名；安装 token 只保存在进程内短期缓存，
   不写入 SQLite、日志或 HTTP 响应；错误消息不回显 GitHub 响应体、私钥或 token。
 """
@@ -31,14 +31,16 @@ JWT_LIFETIME_S = 540  # 9 分钟；GitHub App JWT 有效期上限为 10 分钟
 JWT_IAT_SKEW_S = 60  # 允许 60 秒时钟偏差
 
 # 最小权限清单：用于文档与测试对齐，不包含 issues: write / contents: write。
+# ``issues: read`` 用于订阅 issue_comment 事件以接收 PR 评论指令反馈。
 GITHUB_APP_PERMISSIONS: dict[str, str] = {
     "contents": "read",
     "pull_requests": "write",
     "metadata": "read",
+    "issues": "read",
 }
-# 仅当启用 issue_comment 评论指令反馈时才追加该只读权限。
+# 评论指令反馈所需的只读权限（已包含在默认权限清单中，永不申请 issues: write）。
 GITHUB_APP_OPTIONAL_PERMISSIONS: dict[str, str] = {"issues": "read"}
-GITHUB_APP_WEBHOOK_EVENTS: tuple[str, ...] = ("pull_request",)
+GITHUB_APP_WEBHOOK_EVENTS: tuple[str, ...] = ("pull_request", "issue_comment")
 
 _REPO_FULL_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 

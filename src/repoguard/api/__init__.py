@@ -6,13 +6,14 @@
 
 from .app import ApiError, create_app
 from .config import ApiSettings, ApiSettingsError, is_loopback_host, load_api_settings
-from .schemas import ReviewRequest
+from .schemas import FeedbackRequest, ReviewRequest
 from .store import InMemoryReviewStore, SqliteReviewStore
 
 __all__ = [
     "ApiError",
     "ApiSettings",
     "ApiSettingsError",
+    "FeedbackRequest",
     "InMemoryReviewStore",
     "ReviewRequest",
     "SqliteReviewStore",

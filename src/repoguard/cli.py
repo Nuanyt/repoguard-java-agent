@@ -34,6 +34,7 @@ from .eval.runner import (
     run_agent_eval,
     run_rules_eval,
 )
+from .feedback import render_feedback_markdown
 from .index import IndexBuildError, build_index
 from .ingest.diff_parser import (
     DiffParseError,
@@ -52,6 +53,13 @@ app = typer.Typer(
     no_args_is_help=True,
     help="RepoGuard：Java/Spring Boot PR 审查 Agent（CLI / 评测 / API / MCP）。",
 )
+
+feedback_app = typer.Typer(
+    add_completion=False,
+    no_args_is_help=True,
+    help="反馈记录与规则统计（仅记录，不自动修改规则）。",
+)
+app.add_typer(feedback_app, name="feedback")
 
 
 @app.callback()
@@ -707,6 +715,70 @@ def eval_command(
             except OSError as exc:
                 _fail(f"无法写入 Markdown 报告 {markdown_output}: {exc}", 1)
             typer.echo(f"Markdown report written to {markdown_output}", err=True)
+
+
+@feedback_app.command("stats")
+def feedback_stats_command(
+    db_path: Optional[Path] = typer.Option(
+        None,
+        "--db",
+        help="SQLite 数据库路径（默认 REPOGUARD_DB_PATH 或 .repoguard/repoguard.db）。",
+    ),
+    output_format: str = typer.Option(
+        "md",
+        "--format",
+        help="输出格式：md 或 json。",
+    ),
+    output: Optional[Path] = typer.Option(
+        None,
+        "--output",
+        help="输出文件路径；省略时打印到 stdout。",
+    ),
+) -> None:
+    """输出每规则 accepted / false_positive / ignored 统计（仅记录，不自动修改规则）。"""
+    from .api import ApiSettingsError, load_api_settings
+    from .storage import StorageError
+    from .storage.repository import ReviewRepository
+
+    normalized = output_format.strip().lower()
+    if normalized == "markdown":
+        normalized = "md"
+    if normalized not in ("md", "json"):
+        _fail(f"未知输出格式 {output_format!r}；可选 md 或 json。", 2)
+    if db_path is not None:
+        resolved_db = str(db_path)
+    else:
+        try:
+            settings = load_api_settings()
+        except ApiSettingsError as exc:
+            _fail(str(exc), 2)
+        resolved_db = settings.db_path
+
+    repository = None
+    try:
+        repository = ReviewRepository(resolved_db)
+        report = repository.feedback_report()
+        if normalized == "json":
+            text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+        else:
+            text = render_feedback_markdown(report)
+        if output is not None:
+            try:
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_text(text, encoding="utf-8", newline="\n")
+            except OSError as exc:
+                _fail(f"无法写入反馈统计报告 {output}: {exc}", 1)
+            typer.echo(f"Feedback report written to {output}", err=True)
+        else:
+            sys.stdout.write(text)
+    except StorageError as exc:
+        _fail(f"读取反馈统计失败: {exc}", 1)
+    finally:
+        if repository is not None:
+            try:
+                repository.close()
+            except Exception:  # noqa: BLE001 - 关闭失败不覆盖主结果
+                pass
 
 
 @app.command("index")

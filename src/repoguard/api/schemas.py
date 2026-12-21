@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from ..feedback import MAX_FEEDBACK_ACTOR_CHARS, MAX_FEEDBACK_NOTE_CHARS, sanitize_feedback_text
 from ..models import RULE_CATALOG
 
 MAX_REPO_CHARS = 256
 MAX_SHA_CHARS = 256
 MAX_RULES = len(RULE_CATALOG)
 MAX_FINDINGS_LIMIT = 100
+MAX_FINDING_ID = 2**63 - 1
 
 
 def _clean_metadata(value: str, field_name: str) -> str:
@@ -64,4 +66,34 @@ class ReviewRequest(BaseModel):
         return list(dict.fromkeys(value))
 
 
-__all__ = ["ReviewRequest"]
+class FeedbackRequest(BaseModel):
+    """``POST /feedback`` 请求体（必须带 ``X-API-Key``）。
+
+    只接受带鉴权的反馈记录请求；``repo`` + ``pr_number`` + ``finding_id`` 会与
+    当前最新 run 做归属校验，仅写入 ``feedback`` 表，不自动修改任何规则。
+    """
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    action: Literal["accepted", "false_positive", "ignored"]
+    finding_id: int = Field(ge=1, le=MAX_FINDING_ID)
+    repo: str = Field(min_length=1, max_length=MAX_REPO_CHARS)
+    pr_number: int = Field(ge=1, le=MAX_FINDING_ID)
+    actor: str = Field(min_length=1, max_length=MAX_FEEDBACK_ACTOR_CHARS)
+    comment: str | None = Field(default=None, max_length=MAX_FEEDBACK_NOTE_CHARS * 4)
+
+    @field_validator("repo", "actor")
+    @classmethod
+    def _validate_feedback_metadata(cls, value: str, info: Any) -> str:
+        return _clean_metadata(value, info.field_name)
+
+    @field_validator("comment")
+    @classmethod
+    def _validate_feedback_comment(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = sanitize_feedback_text(value, limit=MAX_FEEDBACK_NOTE_CHARS)
+        return cleaned
+
+
+__all__ = ["FeedbackRequest", "ReviewRequest"]

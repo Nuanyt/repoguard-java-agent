@@ -4,14 +4,24 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
 
+from ..models import RULE_ORDER
 from .db import DEFAULT_DB_PATH, Database, StorageError
 
 FEEDBACK_ACTIONS = ("accepted", "false_positive", "ignored")
+FEEDBACK_SOURCES = ("github_comment", "api")
+_FINGERPRINT_PREFIX_RE = re.compile(r"^[0-9a-f]{8,64}$")
+
+
+def _feedback_rate(numerator: int, total: int) -> float | None:
+    if total <= 0:
+        return None
+    return numerator / total
 
 
 def _utc_now() -> str:
@@ -309,6 +319,7 @@ class ReviewRepository:
         try:
             with self.database.connection() as connection:
                 with connection:
+                    connection.execute("DELETE FROM feedback_receipts")
                     connection.execute("DELETE FROM feedback")
                     connection.execute("DELETE FROM review_runs")
                     connection.execute("DELETE FROM findings")
@@ -366,9 +377,341 @@ class ReviewRepository:
             raise StorageError(f"读取 feedback 失败: {exc}") from exc
         return [dict(row) for row in rows]
 
+    # ------------------------------------------------------------------ T5-5 反馈入口
+    @staticmethod
+    def _validate_feedback_repo_pr(
+        repo: str | None, pr_number: int | None
+    ) -> tuple[str | None, int | None]:
+        if repo is None and pr_number is None:
+            return None, None
+        if repo is None or pr_number is None:
+            raise StorageError("repo 与 pr_number 必须同时提供")
+        if not isinstance(repo, str) or not repo.strip():
+            raise StorageError("repo 必须为非空字符串")
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in repo):
+            raise StorageError("repo 包含非法控制字符")
+        if (
+            isinstance(pr_number, bool)
+            or not isinstance(pr_number, int)
+            or pr_number < 1
+        ):
+            raise StorageError("pr_number 必须为正整数")
+        return repo.strip(), pr_number
+
+    def _latest_run_id_for_pr(
+        self, connection: sqlite3.Connection, repo: str, pr_number: int
+    ) -> str | None:
+        row = connection.execute(
+            """
+            SELECT id FROM review_runs
+            WHERE LOWER(repo) = LOWER(?) AND pr_number = ?
+            ORDER BY created_at DESC, rowid DESC
+            LIMIT 1
+            """,
+            (repo.strip(), pr_number),
+        ).fetchone()
+        return str(row["id"]) if row is not None else None
+
+    def resolve_finding_for_pr(
+        self,
+        repo: str,
+        pr_number: int,
+        *,
+        finding_id: int | None = None,
+        fingerprint: str | None = None,
+    ) -> dict[str, Any] | None:
+        """在当前（最新）run 中按 finding_id 或 fingerprint 前缀解析 finding。
+
+        - ``repo`` 大小写不敏感精确匹配 ``review_runs.repo``；``pr_number`` 必须匹配；
+        - 只允许定位当前最新 run 的 finding（历史 run 不作为反馈目标）；
+        - fingerprint 前缀需至少 8 位十六进制且在当前 run 内唯一命中，歧义/不存在返回 ``None``。
+        """
+        if not isinstance(repo, str) or not repo.strip():
+            raise StorageError("repo 必须为非空字符串")
+        if isinstance(pr_number, bool) or not isinstance(pr_number, int) or pr_number < 1:
+            raise StorageError("pr_number 必须为正整数")
+        if (finding_id is None) == (fingerprint is None):
+            raise StorageError("finding_id 与 fingerprint 必须且只能提供一个")
+
+        with self.database.connection() as connection:
+            run_id = self._latest_run_id_for_pr(connection, repo, pr_number)
+            if run_id is None:
+                return None
+            columns = (
+                "id, run_id, fingerprint, rule_id, severity, file_path, "
+                "line_start, line_end, status"
+            )
+            try:
+                if finding_id is not None:
+                    if (
+                        isinstance(finding_id, bool)
+                        or not isinstance(finding_id, int)
+                        or finding_id < 1
+                    ):
+                        raise StorageError("finding_id 必须为正整数")
+                    rows = connection.execute(
+                        f"SELECT {columns} FROM findings WHERE id = ? AND run_id = ?",
+                        (finding_id, run_id),
+                    ).fetchall()
+                else:
+                    assert fingerprint is not None
+                    if not isinstance(fingerprint, str):
+                        return None
+                    candidate = fingerprint.strip().lower()
+                    if candidate.startswith("sha256:"):
+                        candidate = candidate[7:]
+                    if not _FINGERPRINT_PREFIX_RE.fullmatch(candidate):
+                        return None
+                    if len(candidate) == 64:
+                        rows = connection.execute(
+                            f"SELECT {columns} FROM findings "
+                            "WHERE run_id = ? AND LOWER(fingerprint) = ?",
+                            (run_id, candidate),
+                        ).fetchall()
+                    else:
+                        rows = connection.execute(
+                            f"SELECT {columns} FROM findings "
+                            "WHERE run_id = ? AND LOWER(fingerprint) LIKE ? ESCAPE '\\'",
+                            (run_id, candidate + "%"),
+                        ).fetchall()
+            except sqlite3.Error as exc:
+                raise StorageError(f"解析 finding 失败: {exc}") from exc
+        if len(rows) != 1:
+            return None
+        return dict(rows[0])
+
+    def record_feedback(
+        self,
+        action: str,
+        *,
+        finding_id: int,
+        run_id: str,
+        actor: str | None = None,
+        comment: str | None = None,
+        repo: str | None = None,
+        pr_number: int | None = None,
+        source: str = "api",
+        external_id: str | None = None,
+        created_at: str | None = None,
+    ) -> dict[str, Any]:
+        """原子写入 feedback（可选幂等 receipt），并校验 finding/run/repo/PR 归属。
+
+        返回 ``{"status": "recorded"|"duplicate", "feedback_id", "finding_id",
+        "run_id", "action"}``；不会修改任何规则配置。
+        """
+        if action not in FEEDBACK_ACTIONS:
+            raise StorageError(f"invalid feedback action: {action!r}")
+        if isinstance(finding_id, bool) or not isinstance(finding_id, int) or finding_id < 1:
+            raise StorageError("finding_id 必须为正整数")
+        if not isinstance(run_id, str) or not run_id.strip():
+            raise StorageError("run_id 必须为非空字符串")
+        if source not in FEEDBACK_SOURCES:
+            raise StorageError(f"invalid feedback source: {source!r}")
+        if external_id is not None:
+            if (
+                not isinstance(external_id, str)
+                or not external_id.strip()
+                or len(external_id) > 256
+                or any(ord(ch) < 32 or ord(ch) == 127 for ch in external_id)
+            ):
+                raise StorageError("external_id 必须为 1-256 个可打印字符")
+            external_id = external_id.strip()
+        if actor is not None and (not isinstance(actor, str) or len(actor) > 100):
+            raise StorageError("actor 必须为不超过 100 字符的字符串或 None")
+        if comment is not None and (not isinstance(comment, str) or len(comment) > 500):
+            raise StorageError("comment 必须为不超过 500 字符的字符串或 None")
+        repo_value, pr_value = self._validate_feedback_repo_pr(repo, pr_number)
+        timestamp = created_at or _utc_now()
+        duplicate_query = """
+            SELECT fr.feedback_id, fb.finding_id, fb.run_id, fb.action
+            FROM feedback_receipts AS fr
+            JOIN feedback AS fb ON fb.id = fr.feedback_id
+            WHERE fr.source = ? AND fr.external_id = ?
+        """
+
+        connection = None
+        in_transaction = False
+        try:
+            with self.database.connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                in_transaction = True
+                owned = connection.execute(
+                    """
+                    SELECT f.id, f.run_id, r.repo, r.pr_number
+                    FROM findings AS f
+                    JOIN review_runs AS r ON r.id = f.run_id
+                    WHERE f.id = ? AND f.run_id = ?
+                    """,
+                    (finding_id, run_id),
+                ).fetchone()
+                if owned is None:
+                    connection.rollback()
+                    in_transaction = False
+                    raise StorageError("finding 不存在或不属于指定 run")
+                if repo_value is not None:
+                    if (
+                        str(owned["repo"]).strip().lower() != repo_value.lower()
+                        or owned["pr_number"] != pr_value
+                    ):
+                        connection.rollback()
+                        in_transaction = False
+                        raise StorageError("finding 不属于指定 repo/PR")
+                if external_id is not None:
+                    existing = connection.execute(
+                        duplicate_query, (source, external_id)
+                    ).fetchone()
+                    if existing is not None:
+                        connection.rollback()
+                        in_transaction = False
+                        return {
+                            "status": "duplicate",
+                            "feedback_id": int(existing["feedback_id"]),
+                            "finding_id": int(existing["finding_id"]),
+                            "run_id": str(existing["run_id"]),
+                            "action": str(existing["action"]),
+                        }
+                cursor = connection.execute(
+                    """
+                    INSERT INTO feedback (finding_id, run_id, action, actor, comment, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (finding_id, run_id, action, actor, comment, timestamp),
+                )
+                feedback_id = int(cursor.lastrowid)
+                if external_id is not None:
+                    connection.execute(
+                        """
+                        INSERT INTO feedback_receipts (
+                            source, external_id, feedback_id, repo, pr_number, created_at
+                        ) VALUES (?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            source,
+                            external_id,
+                            feedback_id,
+                            repo_value,
+                            pr_value,
+                            timestamp,
+                        ),
+                    )
+                connection.commit()
+                in_transaction = False
+                return {
+                    "status": "recorded",
+                    "feedback_id": feedback_id,
+                    "finding_id": finding_id,
+                    "run_id": run_id,
+                    "action": action,
+                }
+        except sqlite3.IntegrityError:
+            if connection is not None:
+                try:
+                    connection.rollback()
+                except sqlite3.Error:
+                    pass
+            if external_id is not None:
+                try:
+                    with self.database.connection() as retry_connection:
+                        existing = retry_connection.execute(
+                            duplicate_query, (source, external_id)
+                        ).fetchone()
+                except sqlite3.Error:
+                    existing = None
+                if existing is not None:
+                    return {
+                        "status": "duplicate",
+                        "feedback_id": int(existing["feedback_id"]),
+                        "finding_id": int(existing["finding_id"]),
+                        "run_id": str(existing["run_id"]),
+                        "action": str(existing["action"]),
+                    }
+            raise StorageError("保存 feedback 失败：记录冲突") from None
+        except StorageError:
+            raise
+        except sqlite3.Error as exc:
+            if connection is not None and in_transaction:
+                try:
+                    connection.rollback()
+                except sqlite3.Error:
+                    pass
+            raise StorageError(f"保存 feedback 失败: {exc}") from exc
+
+    def feedback_report(self) -> dict[str, Any]:
+        """按规则聚合反馈统计；仅输出报告，不自动修改任何规则。"""
+        try:
+            with self.database.connection() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT COALESCE(f.rule_id, 'unknown') AS rule_id,
+                           COUNT(*) AS total,
+                           SUM(CASE WHEN fb.action = 'accepted' THEN 1 ELSE 0 END) AS accepted,
+                           SUM(CASE WHEN fb.action = 'false_positive' THEN 1 ELSE 0 END) AS false_positive,
+                           SUM(CASE WHEN fb.action = 'ignored' THEN 1 ELSE 0 END) AS ignored,
+                           COUNT(DISTINCT CASE WHEN fb.finding_id IS NOT NULL THEN fb.finding_id END)
+                               AS distinct_findings
+                    FROM feedback AS fb
+                    LEFT JOIN findings AS f ON f.id = fb.finding_id
+                    GROUP BY COALESCE(f.rule_id, 'unknown')
+                    """
+                ).fetchall()
+                unmapped_row = connection.execute(
+                    "SELECT COUNT(*) AS n FROM feedback WHERE finding_id IS NULL"
+                ).fetchone()
+        except sqlite3.Error as exc:
+            raise StorageError(f"统计 feedback 失败: {exc}") from exc
+
+        ordered: dict[str, dict[str, Any]] = {
+            rule_id: {
+                "rule_id": rule_id,
+                "total": 0,
+                "accepted": 0,
+                "false_positive": 0,
+                "ignored": 0,
+                "accepted_rate": None,
+                "false_positive_rate": None,
+                "distinct_findings": 0,
+            }
+            for rule_id in RULE_ORDER
+        }
+        for row in rows:
+            rule_id = str(row["rule_id"])
+            entry = ordered.setdefault(
+                rule_id,
+                {
+                    "rule_id": rule_id,
+                    "total": 0,
+                    "accepted": 0,
+                    "false_positive": 0,
+                    "ignored": 0,
+                    "accepted_rate": None,
+                    "false_positive_rate": None,
+                    "distinct_findings": 0,
+                },
+            )
+            entry["total"] = int(row["total"] or 0)
+            entry["accepted"] = int(row["accepted"] or 0)
+            entry["false_positive"] = int(row["false_positive"] or 0)
+            entry["ignored"] = int(row["ignored"] or 0)
+            entry["distinct_findings"] = int(row["distinct_findings"] or 0)
+            entry["accepted_rate"] = _feedback_rate(entry["accepted"], entry["total"])
+            entry["false_positive_rate"] = _feedback_rate(
+                entry["false_positive"], entry["total"]
+            )
+        rule_rows = list(ordered.values())
+        return {
+            "schema_version": "feedback-report-0.1",
+            "generated_at": _utc_now(),
+            "total_feedback": sum(row["total"] for row in rule_rows),
+            "unmapped_feedback": int(unmapped_row["n"]) if unmapped_row is not None else 0,
+            "rules": rule_rows,
+            "auto_rule_changes": False,
+            "note": "仅记录并统计反馈，不自动禁用、降权或修改任何规则。",
+        }
+
 
 __all__ = [
     "FEEDBACK_ACTIONS",
+    "FEEDBACK_SOURCES",
     "ReviewRepository",
     "StorageError",
     "finding_fingerprint",

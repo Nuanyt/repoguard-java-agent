@@ -159,4 +159,19 @@ CREATE TABLE IF NOT EXISTS publication_comments (
 CREATE INDEX IF NOT EXISTS idx_publication_comments_repo_pr
     ON publication_comments (repo, pr_number);
 
-PRAGMA user_version = 4;
+-- T5-5 反馈指令幂等记录：同一验签评论只记录一次反馈；不保存评论正文或源码。
+CREATE TABLE IF NOT EXISTS feedback_receipts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL CHECK (source IN ('github_comment', 'api')),
+    external_id TEXT NOT NULL,
+    feedback_id INTEGER NOT NULL REFERENCES feedback (id) ON DELETE CASCADE,
+    repo TEXT,
+    pr_number INTEGER,
+    created_at TEXT NOT NULL,
+    UNIQUE (source, external_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_feedback_receipts_feedback_id
+    ON feedback_receipts (feedback_id);
+
+PRAGMA user_version = 5;
