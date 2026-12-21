@@ -89,4 +89,22 @@ CREATE INDEX IF NOT EXISTS idx_feedback_finding_id
 CREATE INDEX IF NOT EXISTS idx_feedback_run_id
     ON feedback (run_id);
 
-PRAGMA user_version = 1;
+-- T5-2 Webhook 安全入口的 delivery 幂等记录；不保存 webhook 原始正文。
+CREATE TABLE IF NOT EXISTS webhook_deliveries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    delivery_id TEXT NOT NULL UNIQUE,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    repo TEXT NOT NULL,
+    pr_number INTEGER NOT NULL,
+    head_sha TEXT NOT NULL,
+    base_sha TEXT NOT NULL,
+    action TEXT NOT NULL,
+    installation_id INTEGER NOT NULL,
+    sender_login TEXT,
+    received_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_repo
+    ON webhook_deliveries (repo);
+
+PRAGMA user_version = 2;

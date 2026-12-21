@@ -1,10 +1,13 @@
-"""T4-2 FastAPI 应用：``/health``、``/review``、``/review/{id}``。
+"""T4-2/T5-2 FastAPI 应用：``/health``、``/review``、``/review/{id}``、``/webhooks/github``。
 
 安全边界：
 - ``POST /review`` 只接收 diff 文本与元数据，模型 ``extra="forbid"`` 拒绝任何
   服务器路径字段；读取仓库文件/执行命令的入口不复用用户输入路径；
 - diff 字节数与文件段数量在解析前/解析时校验，超限返回 413；
 - 非 localhost 绑定必须配置 ``REPOGUARD_API_KEY``，配置后要求 ``X-API-Key``；
+- ``POST /webhooks/github`` 使用 Webhook HMAC 签名鉴权（不要求 ``X-API-Key``），
+  读取原始字节并限制大小，验签通过后才解析 JSON；只记录幂等 delivery 元数据，
+  不调用 LLM、不拉取仓库、不阻塞等待审查；
 - 所有错误统一返回 ``{"error": {"code", "message", "details?"}}``，不返回堆栈、
   diff 原文或密钥；``GET /health`` 不触发外部调用、不暴露密钥。
 """
@@ -36,6 +39,12 @@ from ..ingest.diff_parser import (
     parse_unified_diff,
 )
 from ..storage import StorageError
+from ..webhook import (
+    GitHubWebhookProcessor,
+    InMemoryWebhookReceiptStore,
+    SqliteWebhookReceiptStore,
+    register_github_webhook_route,
+)
 from .config import ApiSettings, load_api_settings
 from .schemas import ReviewRequest
 from .store import InMemoryReviewStore, SqliteReviewStore
@@ -239,10 +248,25 @@ def create_app(
     *,
     backend_factory: BackendFactory | None = None,
     store: InMemoryReviewStore | SqliteReviewStore | Any | None = None,
+    webhook_receipt_store: Any | None = None,
 ) -> FastAPI:
     resolved_settings = settings if settings is not None else load_api_settings()
     resolved_store = store if store is not None else SqliteReviewStore(resolved_settings.db_path)
     resolved_factory: BackendFactory = backend_factory or _default_backend_factory
+    if webhook_receipt_store is not None:
+        resolved_webhook_store = webhook_receipt_store
+    elif isinstance(resolved_store, SqliteReviewStore):
+        resolved_webhook_store = SqliteWebhookReceiptStore(resolved_store.repository.database)
+    else:
+        resolved_webhook_store = InMemoryWebhookReceiptStore()
+    allowlist = resolved_settings.github_repository_allowlist()
+    webhook_processor = GitHubWebhookProcessor(
+        secret=resolved_settings.github_webhook_secret,
+        allowlist=allowlist,
+        receipts=resolved_webhook_store,
+        skip_draft=resolved_settings.github_skip_draft,
+        pipeline_config_hash=resolved_settings.github_pipeline_config_hash,
+    )
 
     api = FastAPI(
         title="RepoGuard API",
@@ -252,6 +276,9 @@ def create_app(
     api.state.settings = resolved_settings
     api.state.backend_factory = resolved_factory
     api.state.store = resolved_store
+    api.state.webhook_receipt_store = resolved_webhook_store
+    api.state.github_repository_allowlist = allowlist
+    api.state.webhook_processor = webhook_processor
 
     @api.middleware("http")
     async def _limit_review_body(request: Request, call_next):
@@ -323,6 +350,11 @@ def create_app(
                 "live_configured": bool(current_settings.live_llm_configured),
             },
             "database": {"backend": store_backend, "available": store_available},
+            "github": {
+                "app_configured": bool(current_settings.github_app_configured),
+                "webhook_configured": bool(current_settings.webhook_configured),
+                "allowlist_size": len(current_settings.github_allowed_repos),
+            },
         }
         return JSONResponse(status_code=200, content=payload)
 
@@ -356,6 +388,7 @@ def create_app(
             raise ApiError(404, "NOT_FOUND", "review 不存在")
         return JSONResponse(status_code=200, content=report)
 
+    register_github_webhook_route(api)
     return api
 
 

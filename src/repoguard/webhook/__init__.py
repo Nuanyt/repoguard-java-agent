@@ -1,4 +1,4 @@
-"""T5-1 GitHub App：最小权限清单、RS256 JWT、installation token 短期缓存与仓库 allowlist。"""
+"""T5 GitHub 集成：GitHub App 认证与安全 Webhook 入口。"""
 
 from .github import (
     DEFAULT_GITHUB_API_BASE_URL,
@@ -16,10 +16,37 @@ from .github import (
     normalize_repo_full_name,
     parse_repo_allowlist,
 )
+from .processor import GitHubWebhookProcessor, WebhookResult
+from .receipts import (
+    InMemoryWebhookReceiptStore,
+    SqliteWebhookReceiptStore,
+    WebhookJob,
+)
+from .routes import register_github_webhook_route
+from .security import (
+    DEFAULT_WEBHOOK_MAX_BYTES,
+    DELIVERY_HEADER,
+    EVENT_HEADER,
+    SIGNATURE_HEADER,
+    SUPPORTED_PULL_REQUEST_ACTIONS,
+    PullRequestEvent,
+    WebhookError,
+    build_idempotency_key,
+    compute_signature,
+    get_header,
+    parse_pull_request_event,
+    parse_webhook_json,
+    read_limited_body,
+    validate_delivery_id,
+    verify_signature,
+)
 
 __all__ = [
     "DEFAULT_GITHUB_API_BASE_URL",
     "DEFAULT_TOKEN_MARGIN_S",
+    "DEFAULT_WEBHOOK_MAX_BYTES",
+    "DELIVERY_HEADER",
+    "EVENT_HEADER",
     "GITHUB_APP_OPTIONAL_PERMISSIONS",
     "GITHUB_APP_PERMISSIONS",
     "GITHUB_APP_WEBHOOK_EVENTS",
@@ -28,8 +55,26 @@ __all__ = [
     "GitHubAppAuthError",
     "GitHubAppConfig",
     "GitHubAppConfigError",
+    "GitHubWebhookProcessor",
+    "InMemoryWebhookReceiptStore",
     "InstallationTokenCache",
+    "PullRequestEvent",
     "RepositoryAllowlist",
+    "SIGNATURE_HEADER",
+    "SqliteWebhookReceiptStore",
+    "SUPPORTED_PULL_REQUEST_ACTIONS",
+    "WebhookError",
+    "WebhookJob",
+    "WebhookResult",
+    "build_idempotency_key",
+    "compute_signature",
+    "get_header",
     "normalize_repo_full_name",
+    "parse_pull_request_event",
     "parse_repo_allowlist",
+    "parse_webhook_json",
+    "read_limited_body",
+    "register_github_webhook_route",
+    "validate_delivery_id",
+    "verify_signature",
 ]

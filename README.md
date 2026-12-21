@@ -145,7 +145,7 @@ curl http://127.0.0.1:8000/health
 - 错误统一为 `{"error":{"code","message","details?"}}`；常见状态码：401 未授权、413 diff/请求体超限、422 请求/ diff 非法、503 未配置 LLM、504 审查超时、500 存储/内部错误。
 - 通过 `REPOGUARD_DB_PATH` 可覆盖数据库路径；运行时数据库、`.env` 与 `.repoguard/` 均已被 `.gitignore` 忽略。
 
-## GitHub App 与权限（V1 / T5-1）
+## GitHub App 与 Webhook（V1 / T5）
 
 RepoGuard 的 GitHub 集成采用最小权限 GitHub App：**只申请 `contents: read`、`pull_requests: write`、`metadata: read`**。PR 摘要评论与行内 review comment 均由 `pull_requests: write` 覆盖，**不申请 `issues: write`**，也不申请 `contents: write`；只有在后续启用评论指令反馈并订阅 `issue_comment` 事件时才追加 `issues: read`（当前默认不启用）。
 
@@ -159,10 +159,13 @@ RepoGuard 的 GitHub 集成采用最小权限 GitHub App：**只申请 `contents
 主要环境变量（完整模板见 [`.env.example`](.env.example)）：
 
 - `REPOGUARD_GITHUB_APP_ID`、`REPOGUARD_GITHUB_PRIVATE_KEY_PATH`：App ID 与仓库外的私钥 `.pem` 路径；JWT 为 RS256，有效期 9 分钟；installation token 在进程内短期缓存（到期前 60 秒刷新），不写入日志、SQLite 或响应。
-- `REPOGUARD_GITHUB_WEBHOOK_SECRET`：Webhook HMAC-SHA256 密钥（T5-2 安全入口使用；未配置时 Webhook 入口拒绝请求）。
+- `REPOGUARD_GITHUB_WEBHOOK_SECRET`：Webhook HMAC-SHA256 密钥；未配置时 `POST /webhooks/github` 返回 `503`。
 - `REPOGUARD_GITHUB_ALLOWED_REPOS`：逗号分隔精确 `owner/repo` allowlist，大小写不敏感，空值拒绝所有仓库（fail closed）。
-- `REPOGUARD_GITHUB_WEBHOOK_MAX_BYTES`：原始请求体上限，默认 5 MiB（T5-2 使用）。
-- 详细创建 App、安装到测试仓库、权限与配置说明见 [`docs/github-app.md`](docs/github-app.md)。
+- `REPOGUARD_GITHUB_WEBHOOK_MAX_BYTES`：原始请求体上限，默认 5 MiB。
+- `POST /webhooks/github`：GitHub Webhook 安全入口（使用签名鉴权，不要求 `X-API-Key`）：限制原始请求体大小（默认 5 MiB）、读取原始字节校验 `X-Hub-Signature-256`（HMAC-SHA256 + `hmac.compare_digest`，验签先于 JSON 解析），仅接受 `pull_request` 的 `opened`/`synchronize`/`reopened`/`ready_for_review`，校验仓库 allowlist，并按 delivery + `repo|PR|head_sha|pipeline_config_hash` 幂等写入 `webhook_deliveries`。状态码：新任务 `202`、重复 `200`、不支持事件/动作/草稿/非 allowlist 仓库 `204`、签名非法 `401`、请求体超限 `413`、JSON/payload/头非法 `400`、未配置 secret `503`。
+- Webhook 入口只做验签、过滤与幂等入队记录，不调用 LLM、不拉取仓库、不阻塞等待审查；异步任务队列、拉取 diff 与发布评论由后续 V1 任务接入。
+- `/health` 的 `github` 字段只返回 `app_configured`、`webhook_configured`、`allowlist_size` 布尔/计数信息，不返回任何密钥或 token。
+- 详细创建 App、安装到测试仓库、权限与本地 curl 验证步骤见 [`docs/github-app.md`](docs/github-app.md)。
 
 > 说明：GitHub App 的真实注册与测试仓库安装需要在有 GitHub 账号授权的浏览器中完成；仓库内只提供权限清单、配置代码与离线/本地测试，不包含真实私钥、Webhook secret 或 token。
 
@@ -189,7 +192,7 @@ python -m pytest -q
 python -m pytest -q --cov=repoguard --cov-report=term-missing:skip-covered
 ```
 
-当前结果：**441 passed**，Python 语句覆盖率 **89%**（9687 stmts / 1102 miss）；所有单测与集成测试离线运行（LLM 使用离线 stub/本地 mock）。安全用例覆盖路径穿越、提示注入边界、密钥脱敏、非法 API 请求、Schema 坏输出与降级路径；详见 [`docs/test-coverage.md`](docs/test-coverage.md)。
+当前结果：**459 passed**，Python 语句覆盖率 **89%**（10399 stmts / 1164 miss）；所有单测与集成测试离线运行（LLM 使用离线 stub/本地 mock）。安全用例覆盖路径穿越、提示注入边界、密钥脱敏、非法 API 请求、Schema 坏输出与降级路径、GitHub App JWT/token 缓存与权限清单、Webhook 验签/超限/重放/allowlist 日志脱敏；本地另用真实 `uvicorn` + `curl` 验证了 Webhook 合法（202）、重放（200）、篡改/缺头（401）、超大（413）与不支持事件（204）。详见 [`docs/test-coverage.md`](docs/test-coverage.md)。
 
 ## 已知局限
 
@@ -199,7 +202,7 @@ python -m pytest -q --cov=repoguard --cov-report=term-missing:skip-covered
 - **上下文受限**：索引/检索基于 diff head 重构文本与一跳关系，不等价于完整仓库构建/类型解析；Planner 可能因候选上限省略部分候选（在报告中可见）。
 - **演示视频**：5 分钟录屏脚本见 [`docs/demo-script.md`](docs/demo-script.md)；由于当前开发环境无图形录屏/ffmpeg 工具，仓库暂未附带录制好的视频文件，需按脚本在本机录制。
 - **API 安全模型**：提供单 API Key 与最小输入边界，不是多租户/细粒度权限系统；公网部署需自行加 TLS、网关与限流。
-- **GitHub App 真实安装**：本环境无法完成需要 GitHub 账号浏览器授权的 App 注册与测试仓库安装；已提供最小权限清单、配置、认证/allowlist 代码与离线测试，Webhook 安全入口在 T5-2 接入，真实安装步骤见 [`docs/github-app.md`](docs/github-app.md)。
+- **GitHub App 真实安装**：本环境无法完成需要 GitHub 账号浏览器授权的 App 注册与测试仓库安装；已提供最小权限清单、配置、认证/allowlist/验签/幂等代码与离线测试，真实安装步骤见 [`docs/github-app.md`](docs/github-app.md)。
 - **Docker 验证**：镜像构建/运行依赖本机 Docker daemon；当前开发环境无 Docker，已做静态校验但未在本机实际构建运行。
 
 ## 演示脚本

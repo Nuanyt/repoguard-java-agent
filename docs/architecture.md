@@ -1,4 +1,4 @@
-# RepoGuard 架构说明（MVP v0.1）
+# RepoGuard 架构说明（MVP v0.1 + V1 T5 GitHub 入口）
 
 本文档描述 RepoGuard Java/Spring Boot PR 审查 Agent 的组件边界、核心数据流与安全模型。口径与实现状态以仓库当前代码、[`docs/eval-report-v1.md`](eval-report-v1.md) 与 [`docs/test-coverage.md`](test-coverage.md) 为准。
 
@@ -21,6 +21,8 @@ RepoGuard 针对 Spring/MyBatis 项目中容易被通用审查工具漏掉的高
 flowchart LR
     U[用户 / CI] --> CLI[CLI: repoguard]
     U --> API[FastAPI: /review]
+    GH[GitHub App / Webhook] --> WH[POST /webhooks/github<br/>HMAC 验签 + 大小上限<br/>事件/allowlist 过滤 + 幂等记录]
+    WH --> STORE
     G[GitHub PR / 本地 git diff / diff 文件] --> INGEST
 
     subgraph CORE[确定性核心]
@@ -50,7 +52,8 @@ flowchart LR
     REPORTER --> REPORT[report.json / report.md]
     REPORT --> CLI
     REPORT --> API
-    API --> STORE[(SQLite WAL<br/>reports / findings / metrics / feedback)]
+    API --> STORE[(SQLite WAL<br/>reports / findings / metrics / feedback<br/>webhook_deliveries)]
+    WH -.->|后续 T5-3 异步任务队列| REVIEWER
     REPORT --> EVAL
     EVAL --> EVALS[评测报告 JSON / Markdown]
 ```
@@ -94,8 +97,9 @@ diff / git diff
 | Verifier | `agents/verifier.py` | 确定性校验：Schema、规则/类别/严重级矩阵、路径与允许文件集合、行号与新增行相交、`evidence_refs` 引文真实来自对应行（去空白归一化子串）、置信度阈值（默认 0.65）、候选作用域；每批失败重试 1 次 | 不信任模型输出的任何引文/行号；不静默丢弃（丢弃原因进入 metrics 与诊断） |
 | Reporter | `agents/reporter.py`、`orchestrator.py` | 确定性去重、排序、Top 3 摘要、`max_findings` 截断可见（`degraded=true` + `report_truncated`）、严格按 `report.schema.json` 生成 JSON 与 Markdown | 不调用 LLM、不修改 finding 内容（输入须先过 finding Schema） |
 | eval | `eval/dataset.py`、`matcher.py`、`metrics.py`、`runner.py`、`report.py` | 加载并校验 JSONL 数据集与 hash/split 隔离；finding 归一化、±2 行一对一匹配；micro/macro F1、严重召回、FP 占比、负样本/hard-negative 触发率、nearest-rank P50/P95；rules/agent 报告 | 不自动验证真实留出仓库来源；不把合成指标当真实泛化效果 |
-| 接口 | `cli.py`、`api/app.py`、`api/schemas.py` | CLI `review/serve/eval/index/mcp`；FastAPI `/health`、`POST /review`、`GET /review/{id}`；统一错误包络 | API 只接收 diff 文本与元数据，不接收 `path/repo_dir/diff_file/command/url` |
-| 存储 | `storage/db.py`、`repository.py`、`api/store.py` | SQLite WAL 持久化 `review_runs`、`findings`、`metrics`、`feedback`；按 run_id/diff_hash 索引；内存 store 供测试/注入 | 不保存完整 diff 或源码快照 |
+| 接口 | `cli.py`、`api/app.py`、`api/schemas.py`、`webhook/routes.py` | CLI `review/serve/eval/index/mcp`；FastAPI `/health`、`POST /review`、`GET /review/{id}`、`POST /webhooks/github`；统一错误包络 | API 只接收 diff 文本与元数据，不接收 `path/repo_dir/diff_file/command/url`；Webhook 不调用 LLM、不阻塞等待审查、不保存请求正文 |
+| GitHub 集成（V1 T5） | `webhook/github.py`、`security.py`、`processor.py`、`receipts.py`、`routes.py` | GitHub App RS256 JWT 与 installation token 短期缓存；最小权限清单；仓库 allowlist；Webhook 原始字节 HMAC 验签、大小上限、事件/action/草稿过滤、delivery/head SHA 幂等记录 | 不申请 `issues: write`/`contents: write`；token/secret 不入日志/DB/响应；真实 App 注册与测试仓库安装需用户 GitHub 账号浏览器完成 |
+| 存储 | `storage/db.py`、`repository.py`、`api/store.py`、`webhook/receipts.py` | SQLite WAL 持久化 `review_runs`、`findings`、`metrics`、`feedback`、`webhook_deliveries`；按 run_id/diff_hash 索引；内存 store 供测试/注入 | 不保存完整 diff、源码快照或 Webhook 请求正文 |
 
 ## 4. Reviewer 工具与安全边界
 
@@ -124,6 +128,8 @@ Gateway 额外做白名单、总调用预算（默认 50，Reviewer 每批再限
 | 执行仓库代码 | MVP 全流程只做静态解析与只读文本/索引访问，不编译、不运行、不安装候选仓库代码 |
 | 非法 API 请求 | `ReviewRequest` 使用 `extra="forbid", strict=True`，只接受 diff 文本与元数据；diff 大小 ≤1,000,000 字节、文件数 ≤300（超限 413）；校验/解析错误不回显输入详情与服务器路径 |
 | 未授权访问 | `GET /health` 公开；`POST /review` 与 `GET /review/{id}` 在配置 API Key 或非 localhost 绑定时要求 `X-API-Key`（非 localhost 未配置 Key 时拒绝启动） |
+| Webhook 伪造/重放/超大请求 | `POST /webhooks/github` 读取原始字节并限制上限（先 `Content-Length` 再流式累计，默认 5 MiB，超限 413）；用 `hmac.compare_digest` 校验 `X-Hub-Signature-256`（验签先于 JSON 解析，缺/错 401）；仅接受 `pull_request` 的 `opened`/`synchronize`/`reopened`/`ready_for_review`；仓库 allowlist 精确匹配且空值 fail closed（忽略请求 204）；幂等键由签名 payload 的 `repo|PR|head_sha|config_hash` 生成并持久化，重复返回 200；未配置 secret 返回 503 |
+| GitHub 凭据泄漏 | App 私钥仅从仓库外路径读取到内存；installation token 仅短期内存缓存；错误信息、`repr`、`/health`、日志均不包含私钥/JWT/token/Webhook secret/签名/请求体正文 |
 | 超时与资源耗尽 | API 请求超时默认 60s（504）；diff/文件数/工具调用/响应字节/行数均有上限；Reviewer 批次与工具轮数有界 |
 | 数据最小化 | SQLite 只保存报告、finding 证据片段与指标；不保存完整 diff 或源码快照；数据库、`.env`、缓存目录均被 `.gitignore` 忽略 |
 
@@ -136,12 +142,12 @@ Gateway 额外做白名单、总调用预算（默认 50，Reviewer 每批再限
 - `metrics`：`latency_ms`、`candidates`、`dropped_by_verifier`、`llm_calls`、`token_in`、`token_out`、`cost_cny`、`schema_failures`；
 - Reporter 确定性排序/去重与 Top 3 摘要；当报告被 `max_findings` 截断或链路降级时显式标记 `degraded` 与原因。
 
-SQLite 默认路径 `.repoguard/repoguard.db`（可由 `REPOGUARD_DB_PATH` 覆盖），使用 WAL 模式；`ReviewRepository` 以 `review_runs` 为主表，`findings`/`metrics`/`feedback` 以 `run_id` 外键关联，`diff_hash` 只保存 SHA-256 摘要。
+SQLite 默认路径 `.repoguard/repoguard.db`（可由 `REPOGUARD_DB_PATH` 覆盖），使用 WAL 模式；`ReviewRepository` 以 `review_runs` 为主表，`findings`/`metrics`/`feedback` 以 `run_id` 外键关联，`diff_hash` 只保存 SHA-256 摘要。`webhook_deliveries`（schema `user_version=2`）保存已验签 Webhook 的 `delivery_id`（唯一）、幂等键（唯一）、仓库/PR/head/base SHA/action/installation/received_at 等最小元数据，不保存请求正文或源码。
 
 ## 6. 接口与部署形态
 
 - **CLI**：`repoguard review`（diff 文件或本地 git 模式，`offline`/`live` 后端，`md`/`json`/`md,json` 输出，`--fail-on` 门禁）、`repoguard eval`（rules/agent）、`repoguard serve`、`repoguard index`、`repoguard mcp`。
-- **HTTP API**：`GET /health` 返回版本、模型配置是否就绪与数据库状态；`POST /review` 返回报告并在响应头 `X-Review-Id` 给出持久化 ID；`GET /review/{id}` 回查；错误统一为 `{"error":{"code","message","details?"}}`。
+- **HTTP API**：`GET /health` 返回版本、模型配置是否就绪、数据库状态与 GitHub 集成布尔/计数状态（不含密钥）；`POST /review` 返回报告并在响应头 `X-Review-Id` 给出持久化 ID；`GET /review/{id}` 回查；`POST /webhooks/github` 校验签名/大小/事件/allowlist 后返回 202（新任务）、200（重复）、204（忽略）、401/413/400/503；错误统一为 `{"error":{"code","message","details?"}}`。
 - **Docker**：多阶段 `python:3.13-slim` 镜像，以非 root UID `10001` 运行，`/health` 健康检查，SQLite 数据卷 `/app/.repoguard`，`.env`/测试/文档/运行时数据库不进入构建上下文。容器默认绑定 `0.0.0.0`，因此要求提供 `REPOGUARD_API_KEY`。
 - **LLM 配置**：通过环境变量 `REPOGUARD_LLM_PROVIDER`、`REPOGUARD_LLM_MODEL`、`REPOGUARD_LLM_API_KEY`、`REPOGUARD_LLM_BASE_URL`、`REPOGUARD_LLM_TIMEOUT`、`REPOGUARD_LLM_TEMPERATURE` 及可选价格/缓存变量配置；未配置时 CLI 默认 `offline`，API `use_llm=false` 使用离线 stub。
 
@@ -149,5 +155,5 @@ SQLite 默认路径 `.repoguard/repoguard.db`（可由 `REPOGUARD_DB_PATH` 覆�
 
 - 评测口径、指标定义与目标值见 [`docs/eval-rubric.md`](eval-rubric.md)；基准集与样本限制见 [`docs/dataset.md`](dataset.md)；v1 评测结果与边界见 [`docs/eval-report-v1.md`](eval-report-v1.md)。
 - 当前 v0 结果为合成/受控基准上的链路与契约验证：`rules-only` 在 dev/val/test 的 `with_synthetic` 上满指标，`agent-offline-stub` 在 dev/val 上指标与 rules 相同（仅证明链路、Schema、Verifier、Reporter 与评测聚合可工作），**不代表真实 LLM 效果**；`real_only` 因无真实正例标签为 N/A。
-- 本地验证：`pytest -q` 全绿（441 passed），覆盖率 89%，详见 [`docs/test-coverage.md`](test-coverage.md)；测试全部离线。
-- 未在本机验证的事项：Docker daemon 不可用，镜像构建/运行仅通过静态测试检查；真实 LLM live 运行需配置 API Key 后另行评测；演示视频需在有图形/录屏环境的本机按 [`docs/demo-script.md`](demo-script.md) 录制。
+- 本地验证：`pytest -q` 全绿（459 passed），覆盖率 89%，详见 [`docs/test-coverage.md`](test-coverage.md)；测试全部离线。另用真实本地 `uvicorn` + `curl` 验证 Webhook 合法（202）、重放（200）、篡改/缺头（401）、超大（413）、不支持事件（204）与日志脱敏。
+- 未在本机验证的事项：Docker daemon 不可用，镜像构建/运行仅通过静态测试检查；真实 LLM live 运行需配置 API Key 后另行评测；演示视频需在有图形/录屏环境的本机按 [`docs/demo-script.md`](demo-script.md) 录制；GitHub App 的真实注册与测试仓库安装需用户 GitHub 账号浏览器授权，当前以权限清单、离线 mock 与本地 curl 验证，步骤见 [`docs/github-app.md`](github-app.md)。

@@ -60,14 +60,14 @@ def test_database_initializes_schema_wal_and_expected_tables(tmp_path):
         mode = connection.execute("PRAGMA journal_mode").fetchone()[0]
         assert str(mode).lower() == "wal"
         version = connection.execute("PRAGMA user_version").fetchone()[0]
-        assert version == 1
+        assert version == 2
         tables = {
             row[0]
             for row in connection.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             ).fetchall()
         }
-        assert {"review_runs", "findings", "metrics", "feedback"} <= tables
+        assert {"review_runs", "findings", "metrics", "feedback", "webhook_deliveries"} <= tables
         run_columns = {
             row[1] for row in connection.execute("PRAGMA table_info(review_runs)").fetchall()
         }
