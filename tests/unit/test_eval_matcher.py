@@ -6,7 +6,6 @@ import hashlib
 import json
 from pathlib import Path
 
-import pytest
 
 from repoguard.eval.dataset import load_dataset
 from repoguard.eval.matcher import (

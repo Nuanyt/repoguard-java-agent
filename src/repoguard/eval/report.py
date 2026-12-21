@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from typing import Any, Mapping, Sequence
 
@@ -189,9 +190,12 @@ def _safe_float(value: Any) -> float:
     if isinstance(value, bool):
         return 0.0
     try:
-        return float(value or 0.0)
+        number = float(value or 0.0)
     except (TypeError, ValueError):
         return 0.0
+    if not math.isfinite(number) or number < 0:
+        return 0.0
+    return number
 
 
 def _schema_aggregate(stats_iter: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -834,7 +838,7 @@ def render_markdown(report: Mapping[str, Any]) -> str:
         f"- run_id: `{report['run_id']}`",
         f"- 生成时间: `{report['created_at']}`",
         f"- schema_version: `{report['schema_version']}`",
-        f"- 主口径目标核对: `real-only`",
+        "- 主口径目标核对: `real-only`",
         "",
         "## 1. 元信息",
         "",

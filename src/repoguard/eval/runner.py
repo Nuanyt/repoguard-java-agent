@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import math
 import subprocess
 import time
 import uuid
@@ -288,6 +289,22 @@ def _failed_agent_stats(case: Case, error: str) -> dict[str, Any]:
     }
 
 
+def _agent_stats_cost(stats: Mapping[str, Any]) -> float:
+    llm = stats.get("llm")
+    if not isinstance(llm, Mapping):
+        return 0.0
+    value = llm.get("cost_cny", 0.0)
+    if isinstance(value, bool):
+        return 0.0
+    try:
+        cost = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    if not math.isfinite(cost) or cost < 0:
+        return 0.0
+    return cost
+
+
 def run_agent_eval(
     dataset: Dataset,
     split: str,
@@ -300,12 +317,24 @@ def run_agent_eval(
     price_table_version: str | None = None,
     cost_note: str | None = None,
     agent_note: str | None = None,
+    max_cost_cny: float | None = None,
 ) -> dict[str, Any]:
-    """在指定 split 上运行 agent 全链路，并对最终 report.findings 评分。"""
+    """在指定 split 上运行 agent 全链路，并对最终 report.findings 评分。
+
+    ``max_cost_cny`` 为非负预算上限：在 case 之间检查累计 LLM 成本，达到上限后
+    不再调用后续 case 的 agent runner，并把被跳过的 case 标记为失败以便报告
+    如实披露；单个 case 执行中可能小幅超出上限。
+    """
     if split not in SPLITS:
         raise RunnerError(f"unknown split: {split!r}; expected one of {list(SPLITS)}")
     if not callable(agent_runner):
         raise RunnerError("agent_runner must be callable")
+    if max_cost_cny is not None:
+        if isinstance(max_cost_cny, bool) or not isinstance(max_cost_cny, (int, float)):
+            raise RunnerError("max_cost_cny must be a non-negative number or None")
+        if not math.isfinite(float(max_cost_cny)) or float(max_cost_cny) < 0:
+            raise RunnerError("max_cost_cny must be a finite non-negative number")
+        max_cost_cny = float(max_cost_cny)
     selected = dataset.cases_for_split(split)
     if not selected:
         raise RunnerError(f"split {split!r} contains no cases")
@@ -322,6 +351,8 @@ def run_agent_eval(
     latency_samples: list[float] = []
     failed_latency_samples: list[float] = []
     wall_start = time.perf_counter()
+    spent_cost = 0.0
+    budget_skipped = 0
 
     for case in selected:
         case_start = time.perf_counter()
@@ -329,16 +360,27 @@ def run_agent_eval(
         error: str | None = None
         raw_findings: list[Any] = []
         stats: dict[str, Any]
-        try:
-            outcome = agent_runner(case)
-            raw_findings, stats = _extract_agent_output(outcome)
-            stats["case_id"] = case.id
-            stats.setdefault("harness_failed", False)
-        except Exception as exc:  # noqa: BLE001 - 单 case 失败计入失败率，不终止整次评测
+        if max_cost_cny is not None and spent_cost >= max_cost_cny:
+            budget_skipped += 1
             failed = True
-            error = f"{type(exc).__name__}: {exc}"
+            error = (
+                "RunnerError: eval budget cap exceeded "
+                f"(max_cost_cny={max_cost_cny:g}, spent_cny={spent_cost:.8g})"
+            )
             raw_findings = []
             stats = _failed_agent_stats(case, error)
+        else:
+            try:
+                outcome = agent_runner(case)
+                raw_findings, stats = _extract_agent_output(outcome)
+                stats["case_id"] = case.id
+                stats.setdefault("harness_failed", False)
+            except Exception as exc:  # noqa: BLE001 - 单 case 失败计入失败率，不终止整次评测
+                failed = True
+                error = f"{type(exc).__name__}: {exc}"
+                raw_findings = []
+                stats = _failed_agent_stats(case, error)
+            spent_cost += _agent_stats_cost(stats)
         if failed:
             result = match_case(case, [], failed=True, error=error)
         else:
@@ -354,6 +396,13 @@ def run_agent_eval(
         results.append(result)
 
     wall_ms = (time.perf_counter() - wall_start) * 1000.0
+    effective_cost_note = cost_note
+    if max_cost_cny is not None:
+        effective_cost_note = (
+            "按 Planner + Reviewer（含重试）实际 LLM 调用 token 与配置单价估算；"
+            f"本次设置评测预算上限 max_cost_cny={max_cost_cny:g}，累计成本 {round(spent_cost, 8)} CNY，"
+            f"因预算上限跳过 {budget_skipped} 个 case（预算在 case 间检查，单个 case 可能小幅超出上限）。"
+        )
     return build_eval_report(
         results=results,
         dataset_path=str(dataset.path),
@@ -371,7 +420,7 @@ def run_agent_eval(
         annotation_versions=sorted({case.annotation_version for case in selected}),
         agent_stats=agent_stats,
         price_table_version=price_table_version,
-        cost_note=cost_note,
+        cost_note=effective_cost_note,
         agent_note=agent_note,
     )
 

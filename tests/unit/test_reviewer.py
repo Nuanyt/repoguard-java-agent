@@ -10,7 +10,6 @@ from jsonschema import Draft202012Validator
 
 from repoguard.agents import (
     BaseLLMBackend,
-    PromptTemplate,
     RawCompletion,
     Reviewer,
     TokenPricing,

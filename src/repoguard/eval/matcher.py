@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping, Sequence
 
 from ..ingest.guards import canonical_repo_path
-from ..models import RULE_CATALOG, SEVERITIES, SEVERITY_RANK, severity_rank
+from ..models import RULE_CATALOG, SEVERITIES, severity_rank
 from .dataset import Case, Label
 
 MATCH_WINDOW = 2

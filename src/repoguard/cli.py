@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 import tempfile
@@ -21,7 +22,6 @@ from .agents import (
     Reviewer,
     create_llm_backend_from_env,
     materialize_workspace,
-    render_report_markdown,
     run_agent_review,
 )
 from .eval.dataset import SPLITS, DatasetError, load_dataset
@@ -598,6 +598,11 @@ def eval_command(
         "--format",
         help="可选输出格式：md、json 或 md,json（显式指定时配合 --output 文件/目录；省略时保持 --output/--markdown-output 原行为）。",
     ),
+    max_cost_cny: Optional[float] = typer.Option(
+        None,
+        "--max-cost-cny",
+        help="agent 模式评测预算上限（CNY，非负）；在 case 间检查累计 LLM 成本，达到后跳过剩余 case 并记失败。",
+    ),
 ) -> None:
     """在指定 split 上运行 rules 或 agent 模式评测并输出 JSON/Markdown 报告。"""
     mode_normalized = mode.strip().lower()
@@ -615,6 +620,11 @@ def eval_command(
         _fail("--predictions 仅支持 --mode rules；agent 模式请使用 --agent-backend offline|live。", 2)
     if max_findings is not None and max_findings < 1:
         _fail("--max-findings 必须为正整数。", 2)
+    if max_cost_cny is not None:
+        if mode_normalized != "agent":
+            _fail("--max-cost-cny 仅支持 --mode agent。", 2)
+        if not math.isfinite(max_cost_cny) or max_cost_cny < 0:
+            _fail("--max-cost-cny 必须为有限非负数。", 2)
     if split not in SPLITS:
         _fail(f"未知 split {split!r}；可选 {', '.join(SPLITS)}。", 2)
     if not dataset.is_file():
@@ -664,6 +674,7 @@ def eval_command(
                     prediction_source=prediction_source,
                     price_table_version=price_table_version,
                     code_version=detect_code_version(),
+                    max_cost_cny=max_cost_cny,
                 )
             except RunnerError as exc:
                 _fail(str(exc), 1)

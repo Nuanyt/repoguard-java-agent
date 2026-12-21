@@ -28,7 +28,6 @@ from repoguard.webhook import (
     SqliteWebhookReceiptStore,
     WebhookJob,
     ReviewWorker,
-    WorkerResult,
     build_idempotency_key,
 )
 

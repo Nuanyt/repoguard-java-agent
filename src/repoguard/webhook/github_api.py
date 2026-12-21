@@ -21,7 +21,6 @@ import httpx
 from .github import (
     GITHUB_API_VERSION,
     GitHubAppAuth,
-    GitHubAppAuthError,
     normalize_repo_full_name,
 )
 

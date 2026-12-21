@@ -14,7 +14,6 @@ import pytest
 from typer.testing import CliRunner
 
 from repoguard.cli import app
-from repoguard.index import build_index
 from repoguard.tools import (
     ALLOWED_TOOLS,
     DEFAULT_REVIEWER_TOOLS,
@@ -544,7 +543,9 @@ def test_audit_log_records_metadata_without_content(tmp_path):
     marker = "AUDIT_SECRET_FILE_CONTENT_MARKER"
     _write_files(repo, {"src/Secret.java": f"class Secret {{ String value = \"{marker}\"; }}\n"})
     audit_file = tmp_path / "logs" / "audit.jsonl"
-    clock = lambda: datetime(2026, 12, 18, 1, 2, 3, tzinfo=timezone.utc)
+    def clock():
+        return datetime(2026, 12, 18, 1, 2, 3, tzinfo=timezone.utc)
+
     audit = AuditLog(audit_file, clock=clock)
     tools = _make_tools(repo, tmp_path, audit_log=audit)
 

@@ -11,9 +11,7 @@ from __future__ import annotations
 
 import json
 import re
-import time
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from jsonschema import Draft202012Validator, SchemaError
@@ -880,7 +878,6 @@ class Reviewer:
                         continue
 
                     tool_calls_used += 1
-                    started = time.perf_counter()
                     try:
                         payload = self.gateway.call(tool, arguments)
                     except Exception as exc:  # 工具网关异常同样结构化返回

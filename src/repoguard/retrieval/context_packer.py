@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable, Sequence
+from typing import Any, Callable, Iterable
 
 try:  # tiktoken 已锁定依赖；加载失败时退回确定性的字符估算。
     import tiktoken

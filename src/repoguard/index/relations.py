@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable
 
 from .java_ast import JavaMethod
-from .models import FILE_KIND_CONFIG, FILE_KIND_MYBATIS_XML, ConfigEntry, IndexedFile, MyBatisStatement
+from .models import FILE_KIND_CONFIG, FILE_KIND_MYBATIS_XML, IndexedFile, MyBatisStatement
 from .repository import RepositoryIndex
 from .xml import extract_sql_placeholders  # noqa: F401  (re-exported indirectly for tests)
 

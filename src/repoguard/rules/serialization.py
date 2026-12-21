@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 
-from ..index.java_ast import JavaAnnotation, JavaField, JavaMethod
-from .base import Candidate, RuleContext, annotation_has, get_annotation, make_candidate, owner_methods, simple_type
+from ..index.java_ast import JavaAnnotation, JavaField
+from .base import Candidate, RuleContext, make_candidate, owner_methods, simple_type
 
 _GLOBAL_LONG_TO_STRING_RE = re.compile(
     r"(?:serializerByType|addSerializer)\s*\(\s*(?:Long|java\.lang\.Long)\.(?:class|TYPE)\s*,"

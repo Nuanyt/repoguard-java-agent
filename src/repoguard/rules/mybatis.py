@@ -7,7 +7,6 @@ import re
 from ..index.java_ast import JavaCall
 from .base import (
     Candidate,
-    FileContext,
     RuleContext,
     is_mapper_query_call,
     make_candidate,

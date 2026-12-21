@@ -18,7 +18,7 @@ from repoguard.feedback import (
     parse_feedback_command,
     render_feedback_markdown,
 )
-from repoguard.storage import Database, ReviewRepository, StorageError
+from repoguard.storage import ReviewRepository, StorageError
 
 SECRET = "whsec_feedback_unit_test_secret_123456"
 API_KEY = "feedback-api-key-unit-test-123456"

@@ -7,7 +7,6 @@ import hmac
 import json
 import sqlite3
 from contextlib import closing
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient

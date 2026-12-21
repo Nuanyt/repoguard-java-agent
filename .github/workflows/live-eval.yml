@@ -1,0 +1,85 @@
+name: Live Eval
+
+# Manual or scheduled only. Never triggered by pull_request/pull_request_target,
+# so fork PRs cannot run up paid LLM calls or access repository secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      split:
+        description: "Dataset split to evaluate (dev or val)"
+        required: true
+        default: val
+        type: choice
+        options:
+          - val
+          - dev
+      max_cost_cny:
+        description: "Eval budget cap in CNY (checked between cases)"
+        required: true
+        default: "2.0"
+        type: string
+  schedule:
+    - cron: "0 2 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-eval
+  cancel-in-progress: false
+
+jobs:
+  live-eval:
+    name: Live LLM eval (budget-capped)
+    if: github.repository == 'Nuanyt/repoguard-java-agent'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: live-eval
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+      REPOGUARD_LLM_PROVIDER: ${{ vars.REPOGUARD_LLM_PROVIDER || 'openai-compatible' }}
+      REPOGUARD_LLM_MODEL: ${{ vars.REPOGUARD_LLM_MODEL }}
+      REPOGUARD_LLM_BASE_URL: ${{ vars.REPOGUARD_LLM_BASE_URL }}
+      REPOGUARD_LLM_API_KEY: ${{ secrets.REPOGUARD_LLM_API_KEY }}
+      REPOGUARD_LLM_TIMEOUT: "30"
+      REPOGUARD_LLM_TEMPERATURE: "0"
+      REPOGUARD_LLM_INPUT_CNY_PER_1K: ${{ vars.REPOGUARD_LLM_INPUT_CNY_PER_1K || '0' }}
+      REPOGUARD_LLM_OUTPUT_CNY_PER_1K: ${{ vars.REPOGUARD_LLM_OUTPUT_CNY_PER_1K || '0' }}
+      EVAL_SPLIT: ${{ github.event.inputs.split || 'val' }}
+      EVAL_MAX_COST_CNY: ${{ github.event.inputs.max_cost_cny || vars.LIVE_EVAL_MAX_COST_CNY || '2.0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install project
+        run: python -m pip install -e .
+      - name: Require live LLM configuration
+        run: |
+          set -euo pipefail
+          if [ -z "${REPOGUARD_LLM_MODEL:-}" ]; then
+            echo "::error::Repository variable REPOGUARD_LLM_MODEL is not configured"
+            exit 1
+          fi
+          if [ -z "${REPOGUARD_LLM_API_KEY:-}" ]; then
+            echo "::error::Secret REPOGUARD_LLM_API_KEY is not configured"
+            exit 1
+          fi
+      - name: Run live eval with budget cap
+        run: |
+          set -euo pipefail
+          mkdir -p live-eval-artifacts
+          repoguard eval --dataset eval/cases_v1.jsonl --split "$EVAL_SPLIT" \
+            --mode agent --agent-backend live \
+            --max-cost-cny "$EVAL_MAX_COST_CNY" \
+            --output "live-eval-artifacts/agent-live-${EVAL_SPLIT}.json" \
+            --markdown-output "live-eval-artifacts/agent-live-${EVAL_SPLIT}.md"
+      - name: Upload live eval reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-eval-reports
+          path: live-eval-artifacts/
+          if-no-files-found: ignore
+          retention-days: 14

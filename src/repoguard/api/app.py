@@ -500,6 +500,6 @@ def __getattr__(name: str) -> Any:
 __all__ = [
     "ApiError",
     "SERVICE_VERSION",
-    "app",
+    "app",  # noqa: F822 - lazy PEP 562 export
     "create_app",
 ]

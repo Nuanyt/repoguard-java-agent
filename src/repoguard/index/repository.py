@@ -21,10 +21,8 @@ from .models import (
     FILE_KIND_JAVA,
     FILE_KIND_MYBATIS_XML,
     INDEX_SCHEMA_VERSION,
-    ConfigEntry,
     IndexBuildStats,
     IndexedFile,
-    MyBatisXmlIndex,
     SqlAnnotation,
 )
 from .xml import extract_sql_placeholders, looks_like_mybatis_xml, parse_mybatis_xml

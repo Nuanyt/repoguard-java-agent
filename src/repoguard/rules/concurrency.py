@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import re
 
-from ..index.java_ast import JavaAst, JavaCall, JavaCreation, JavaMethod
+from ..index.java_ast import JavaAst, JavaCall, JavaCreation
 from .base import (
     Candidate,
     FileContext,
     RuleContext,
-    class_text,
     has_lock_guard,
     is_mapper_query_call,
     is_mapper_write_call,

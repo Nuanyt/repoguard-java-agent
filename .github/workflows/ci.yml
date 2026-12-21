@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  lint:
+    name: Lint (ruff + compileall)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install project with dev dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Ruff
+        run: python -m ruff check src tests
+      - name: Byte-compile check
+        run: python -m compileall -q src tests
+
+  test:
+    name: Unit and integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install project with dev dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Run tests with coverage
+        run: >-
+          python -m pytest -q
+          --cov=repoguard
+          --cov-fail-under=70
+          --cov-report=term-missing:skip-covered
+          --cov-report=xml:coverage.xml
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-xml
+          path: coverage.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
+  rules-eval:
+    name: Deterministic rules eval (dev / val)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install project
+        run: python -m pip install -e .
+      - name: Run deterministic rules eval
+        run: |
+          set -euo pipefail
+          mkdir -p eval-artifacts
+          repoguard eval --dataset eval/cases_v1.jsonl --split dev --mode rules \
+            --output eval-artifacts/rules-v1-dev.json \
+            --markdown-output eval-artifacts/rules-v1-dev.md
+          repoguard eval --dataset eval/cases_v1.jsonl --split val --mode rules \
+            --output eval-artifacts/rules-v1-val.json \
+            --markdown-output eval-artifacts/rules-v1-val.md
+      - name: Upload rules eval reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rules-eval-reports
+          path: eval-artifacts/
+          if-no-files-found: ignore
+          retention-days: 14

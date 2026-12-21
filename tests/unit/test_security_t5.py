@@ -14,7 +14,6 @@ from repoguard.agents import (
     LLMConfigError,
     OfflineStubBackend,
     RawCompletion,
-    ReviewPipeline,
     Reviewer,
     TokenPricing,
     load_schema,

@@ -30,7 +30,6 @@ from repoguard.webhook import (
     GitHubAppAuthError,
     GitHubAppConfig,
     GitHubAppConfigError,
-    InstallationTokenCache,
     RepositoryAllowlist,
     normalize_repo_full_name,
     parse_repo_allowlist,

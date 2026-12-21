@@ -18,7 +18,6 @@ from repoguard.agents import (
     load_prompt_template,
     load_schema,
 )
-from repoguard.models import RULE_CATALOG
 from repoguard.rules.base import Candidate
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -62,7 +61,6 @@ def _candidate(
     title: str | None = None,
     symbol: str = "Demo.method",
 ) -> Candidate:
-    spec = RULE_CATALOG[rule_id]
     return Candidate(
         rule_id=rule_id,
         file_path=file_path,

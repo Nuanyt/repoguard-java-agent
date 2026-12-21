@@ -181,7 +181,7 @@ def test_post_review_empty_and_malformed_diff_errors():
         _assert_error(response, 422, "EMPTY_DIFF")
 
     malformed = client.post("/review", json=_payload(diff="not a unified diff\n"))
-    error = _assert_error(malformed, 422, "INVALID_DIFF")
+    _assert_error(malformed, 422, "INVALID_DIFF")
     assert "not a unified diff" not in malformed.text
 
 

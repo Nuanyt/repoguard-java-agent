@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Iterable
 
 from ..eval.matcher import Prediction
 from ..index.java_ast import JavaAnnotation, JavaAst, JavaCall, JavaMethod, parse_java

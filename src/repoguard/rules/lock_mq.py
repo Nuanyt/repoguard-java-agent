@@ -7,7 +7,6 @@ import re
 from ..index.java_ast import JavaAst, JavaCall, JavaMethod
 from .base import (
     Candidate,
-    FileContext,
     RuleContext,
     class_text,
     is_cache_delete_call,

@@ -1,0 +1,69 @@
+# RepoGuard Docker Compose (T5-7)
+# Default: API service + named SQLite data volume.
+# GitHub App mode: configure .env and .secrets/github-app.pem, then run
+#   docker compose --profile github up -d --build
+# Local tunnel / small VPS deployment details: docs/deployment.md
+name: repoguard
+
+x-repoguard-common: &repoguard-common
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: ${REPOGUARD_IMAGE:-repoguard:0.1.0}
+  env_file:
+    - .env
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  app:
+    <<: *repoguard-common
+    container_name: repoguard-app
+    environment:
+      REPOGUARD_API_HOST: 0.0.0.0
+      REPOGUARD_DB_PATH: /app/.repoguard/repoguard.db
+    ports:
+      - "${REPOGUARD_BIND_ADDR:-127.0.0.1}:${REPOGUARD_HOST_PORT:-8000}:8000"
+    volumes:
+      - repoguard-data:/app/.repoguard
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).status == 200 else 1)"
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    stop_grace_period: 30s
+
+  # Optional GitHub App worker. Disabled by default so `docker compose up` works
+  # without GitHub credentials; enable with `--profile github`.
+  worker:
+    <<: *repoguard-common
+    container_name: repoguard-worker
+    profiles:
+      - github
+    command:
+      - repoguard
+      - worker
+    environment:
+      REPOGUARD_DB_PATH: /app/.repoguard/repoguard.db
+    volumes:
+      - repoguard-data:/app/.repoguard
+      - ./.secrets:/run/secrets:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    stop_grace_period: 30s
+
+volumes:
+  repoguard-data:

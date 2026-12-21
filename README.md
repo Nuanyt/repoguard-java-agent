@@ -174,21 +174,29 @@ RepoGuard 的 GitHub 集成采用最小权限 GitHub App：**只申请 `contents
 
 > 说明：GitHub App 的真实注册与测试仓库安装需要在有 GitHub 账号授权的浏览器中完成；仓库内只提供权限清单、配置代码与离线/本地测试，不包含真实私钥、Webhook secret 或 token。
 
-## Docker
+## Docker 与 Docker Compose
 
 ```bash
-cp .env.example .env    # edit REPOGUARD_API_KEY (and optional LLM settings)
+# 方式一：Docker Compose 一键启动（API + SQLite 命名卷，默认仅绑定 127.0.0.1:8000）
+cp .env.example .env    # edit REPOGUARD_API_KEY (and optional LLM / GitHub App settings)
+docker compose config
+docker compose up -d --build
+curl http://127.0.0.1:8000/health
+
+# 需要 GitHub App Worker 时再启用 github profile（需先准备 .secrets/github-app.pem）
+docker compose --profile github up -d --build
+
+# 方式二：直接 docker build / docker run
 docker build -t repoguard:0.1.0 .
-docker run --rm --name repoguard -p 8000:8000 \
-  --env-file .env \
-  -v repoguard-data:/app/.repoguard \
-  repoguard:0.1.0
+docker run --rm --name repoguard -p 8000:8000   --env-file .env   -v repoguard-data:/app/.repoguard   repoguard:0.1.0
 
 curl http://127.0.0.1:8000/health
 # POST /review and GET /review/{id} require the X-API-Key header.
 ```
 
-镜像采用多阶段 `python:3.13-slim` 构建，以非 root（`non-root`）UID `10001` 运行，带 `/health` `HEALTHCHECK`，SQLite 数据位于 `/app/.repoguard` 卷；`.env`、测试、文档与运行时数据库不进入构建上下文。容器默认绑定 `0.0.0.0`，因此必须提供 `REPOGUARD_API_KEY`；`/health` 保持公开，审查接口要求 `X-API-Key`。
+镜像采用多阶段 `python:3.13-slim` 构建，以非 root（`non-root`）UID `10001` 运行，带 `/health` `HEALTHCHECK`，SQLite 数据位于 `/app/.repoguard` 卷；`.env`、测试、文档与运行时数据库不进入构建上下文。Compose 中 `app` 使用只读根文件系统、`tmpfs /tmp`、`cap_drop: ALL` 与 `no-new-privileges`，容器默认绑定 `0.0.0.0`，因此必须提供 `REPOGUARD_API_KEY`；`/health` 保持公开，审查接口要求 `X-API-Key`。
+
+部署方式（本地 Compose / cloudflared 或 ngrok tunnel / 小 VPS + Caddy TLS）、SQLite 备份、GitHub App Worker 与 CI/live eval 说明见 [`docs/deployment.md`](docs/deployment.md)。仓库 CI（`.github/workflows/ci.yml`）在 PR 上运行 lint、离线单测/覆盖率与确定性 rules eval（dev/val）；live LLM 评测（`.github/workflows/live-eval.yml`）仅在手动或定时触发，并带 `--max-cost-cny` 预算上限，不会在 fork PR 上运行或消耗密钥。
 
 ## 测试与覆盖率
 
