@@ -9,7 +9,7 @@ x-repoguard-common: &repoguard-common
   build:
     context: .
     dockerfile: Dockerfile
-  image: ${REPOGUARD_IMAGE:-repoguard:0.1.0}
+  image: ${REPOGUARD_IMAGE:-repoguard:0.2.0}
   env_file:
     - .env
   restart: unless-stopped

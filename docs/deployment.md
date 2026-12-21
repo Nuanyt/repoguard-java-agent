@@ -42,7 +42,7 @@ curl http://127.0.0.1:8000/health
 
 默认行为：
 
-- `app` 服务构建镜像 `repoguard:0.1.0`（可用 `REPOGUARD_IMAGE` 覆盖），端口仅绑定宿主机回环 `127.0.0.1:8000`（可用 `REPOGUARD_BIND_ADDR` / `REPOGUARD_HOST_PORT` 覆盖）；
+- `app` 服务构建镜像 `repoguard:0.2.0`（可用 `REPOGUARD_IMAGE` 覆盖），端口仅绑定宿主机回环 `127.0.0.1:8000`（可用 `REPOGUARD_BIND_ADDR` / `REPOGUARD_HOST_PORT` 覆盖）；
 - SQLite 持久化在命名卷 `repoguard-data` 的 `/app/.repoguard`，容器重建不丢数据；
 - 容器使用只读根文件系统、`tmpfs /tmp`、`cap_drop: ALL`、`no-new-privileges`，以非 root `10001:10001` 运行；
 - `app` 带 `/health` 健康检查；`/health` 公开，`/review`、`/feedback` 等接口需要请求头 `X-API-Key`。

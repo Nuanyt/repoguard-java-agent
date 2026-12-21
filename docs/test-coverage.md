@@ -1,4 +1,4 @@
-# 测试与覆盖率报告（T4-5 / T5-1 ～ T5-6）
+# 测试与覆盖率报告（T4-5 / T5-1 ～ T5-8）
 
 - 统计日期：2026-12-21
 - 环境：Windows 10/11，Python 3.13.0，项目虚拟环境 `.venv`
@@ -12,8 +12,8 @@ PYTHONUTF8=1 PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe \
 ## 总体结果
 
 ```text
-507 passed in 46.63s
-TOTAL  Stmts 12145  Miss 1370  Cover 89%
+524 passed in 49.68s
+TOTAL  Stmts 12184  Miss 1361  Cover 89%
 ```
 
 - 所有单元/集成测试均为离线执行：LLM 使用本地 `OfflineStubBackend` 或脚本化桩，GitHub API/JWT 使用本地 mock RSA 密钥与 `httpx.MockTransport`，不调用真实网络与真实模型；SQLite 队列/发布状态使用临时文件库或内存库。
@@ -32,17 +32,17 @@ TOTAL  Stmts 12145  Miss 1370  Cover 89%
 | `agents/planner.py` | 235 | 21 | 91% |
 | `agents/prompts.py` | 58 | 6 | 90% |
 | `agents/reporter.py` | 239 | 20 | 92% |
-| `agents/reviewer.py` | 431 | 30 | 93% |
-| `agents/verifier.py` | 641 | 101 | 84% |
+| `agents/reviewer.py` | 428 | 30 | 93% |
+| `agents/verifier.py` | 640 | 101 | 84% |
 | `api/app.py` | 211 | 13 | 94% |
 | `api/config.py` | 210 | 11 | 95% |
 | `api/schemas.py` | 65 | 4 | 94% |
 | `api/store.py` | 64 | 4 | 94% |
-| `cli.py` | 445 | 98 | 78% |
+| `cli.py` | 451 | 98 | 78% |
 | `eval/dataset.py` | 275 | 19 | 93% |
 | `eval/matcher.py` | 247 | 9 | 96% |
-| `eval/report.py` | 326 | 39 | 88% |
-| `eval/runner.py` | 203 | 30 | 85% |
+| `eval/report.py` | 330 | 32 | 90% |
+| `eval/runner.py` | 236 | 28 | 88% |
 | `feedback.py` | 90 | 9 | 90% |
 | `index/config.py` | 129 | 20 | 84% |
 | `index/java_ast.py` | 527 | 32 | 94% |
@@ -107,6 +107,9 @@ TOTAL  Stmts 12145  Miss 1370  Cover 89%
 | 反馈验签/权限/归属（T5-5） | `test_signed_issue_comment_feedback_requires_association_and_maps_finding`、`test_issue_comment_rejects_forged_unknown_external_and_wrong_scope`、`test_issue_comment_with_memory_store_is_ignored_without_write` | 仅 `issue_comment` PR `created` + allowlist + `OWNER/MEMBER/COLLABORATOR` 可写；伪造签名验签先返回 401；外部用户/未知指令/非 PR/旧 run/错误 PR/缺 delivery 均不写入；同一评论重放 200 duplicate 且只记一次；日志/响应不含评论正文、note、secret |
 | 鉴权反馈 API 与 CLI 统计（T5-5） | `test_feedback_api_requires_configured_api_key_and_validates_ownership`、`test_feedback_api_unavailable_for_in_memory_store`、`test_cli_feedback_stats_outputs_json_and_markdown` | 未配置 `REPOGUARD_API_KEY` 即使 localhost 也 401；错误/缺失 key 401；跨 repo/PR/旧 run/不存在 finding 404；多余字段/非法 action 422；内存 store 503；`GET /feedback/stats` 与 `repoguard feedback stats --format json|md --output` 输出规则统计且不修改规则 |
 | 评测集 v1 扩容与冻结（T5-6） | `tests/unit/test_eval_benchmark_v1.py`（4 项） | 120 条（70 正 / 50 负）、72/24/24 切分、5 仓库、60 合成 PR 分组、12 条规则全覆盖；`freeze_v1.json` 哈希/计数/test_case_ids/双标 20% 与加载结果一致；dev 规则基线复跑 46/0/0 且 `real_only` 正样本触发为 0；V1 目标阈值与 Markdown 渲染一致 |
+
+| 部署与 CI 静态校验（T5-7） | `tests/unit/test_deploy_t5.py`（Compose/Workflow/文档 3 项 + 预算上限 9 项） | Compose 回环端口、只读根文件系统、`cap_drop: ALL`、命名卷、`github` profile Worker 与只读私钥挂载；CI 在 PR 上运行 ruff/compileall/离线测试覆盖率与 rules eval dev+val 且不引用 Secrets；live eval 仅 `workflow_dispatch`/`schedule`、repo guard、`environment: live-eval`、`--max-cost-cny`、不内联 key；部署文档覆盖 Compose/tunnel/VPS/备份；预算上限在 case 间跳过并如实标记失败、异常成本值归零 |
+| V1 端到端与发布收尾（T5-8） | `tests/unit/test_v1_e2e.py`、`tests/unit/test_release_t5.py` | 签名 Webhook 入队与重放去重 → SQLite 队列 → Worker 审查并发布摘要/行内评论 → 再次轮询不重复评论 → 评论指令反馈与重放幂等 → 鉴权 `/feedback/stats` 计数且声明不自动改规则；版本 `0.2.0` 在包/Compose/部署文档/README 一致，Gate G5 核对表如实区分离线通过项与待真实验证项 |
 
 ## 说明
 

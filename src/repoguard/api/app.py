@@ -51,7 +51,7 @@ from .config import ApiSettings, load_api_settings
 from .schemas import FeedbackRequest, ReviewRequest
 from .store import InMemoryReviewStore, SqliteReviewStore
 
-SERVICE_VERSION = "0.1.0"
+SERVICE_VERSION = "0.2.0"
 BODY_OVERHEAD_BYTES = 64 * 1024
 
 BackendFactory = Callable[[bool], Any]

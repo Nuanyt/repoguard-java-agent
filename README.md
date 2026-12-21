@@ -2,7 +2,7 @@
 
 Java/Spring Boot PR 审查 Agent：**确定性规则预筛 + AST/BM25 检索 + 有界只读工具 + Planner/Reviewer/Verifier/Reporter + 自建离线评测**。
 
-> 状态：MVP（v0.1）已实现，非生产就绪。当前评测基于合成基准 v1（120 条，test 冻结）与离线 stub，真实 LLM 效果尚未留档；详见[已知局限](#已知局限)与 [`docs/eval-report-v2.md`](docs/eval-report-v2.md)。
+> 状态：V1（v0.2.0）已实现，非生产就绪。当前评测基于合成基准 v1（120 条，test 冻结）与离线 stub，真实 LLM 效果尚未留档；详见[已知局限](#已知局限)、[`docs/eval-report-v2.md`](docs/eval-report-v2.md) 与 [`docs/release-v0.2.0.md`](docs/release-v0.2.0.md)。
 
 ## 为什么做这个项目
 
@@ -174,6 +174,13 @@ RepoGuard 的 GitHub 集成采用最小权限 GitHub App：**只申请 `contents
 
 > 说明：GitHub App 的真实注册与测试仓库安装需要在有 GitHub 账号授权的浏览器中完成；仓库内只提供权限清单、配置代码与离线/本地测试，不包含真实私钥、Webhook secret 或 token。
 
+## V1 交付与发布（v0.2.0）
+
+- 已完成 T5-1 ～ T5-8：GitHub App 最小权限、Webhook 安全入口、SQLite 任务队列与 Worker、PR 摘要/行内评论发布器、评论指令与鉴权 API 反馈入口、120 条基准集 v1、Docker Compose、PR CI、带预算上限的手动/定时 live eval、部署文档与 V1 端到端离线联调测试。
+- 发布说明与 **Gate G5 核对表**见 [`docs/release-v0.2.0.md`](docs/release-v0.2.0.md)，后续规划见 [`docs/roadmap.md`](docs/roadmap.md)。
+- Gate G5 中离线可验证项已通过；**真实 GitHub App 安装与在线 PR 触发、真实 LLM live eval、演示视频录制与 Docker daemon 实际构建**需在个人环境完成（本开发环境无 GitHub 浏览器授权/LLM Key/Docker daemon，如实标注为待验证，不伪造完成）。
+- 端到端离线联调（签名 Webhook → 队列 → Worker 审查并发布 → 评论指令反馈 → 鉴权统计 API）见 `tests/unit/test_v1_e2e.py`。
+
 ## Docker 与 Docker Compose
 
 ```bash
@@ -187,8 +194,11 @@ curl http://127.0.0.1:8000/health
 docker compose --profile github up -d --build
 
 # 方式二：直接 docker build / docker run
-docker build -t repoguard:0.1.0 .
-docker run --rm --name repoguard -p 8000:8000   --env-file .env   -v repoguard-data:/app/.repoguard   repoguard:0.1.0
+docker build -t repoguard:0.2.0 .
+docker run --rm --name repoguard -p 8000:8000 \
+  --env-file .env \
+  -v repoguard-data:/app/.repoguard \
+  repoguard:0.2.0
 
 curl http://127.0.0.1:8000/health
 # POST /review and GET /review/{id} require the X-API-Key header.
@@ -205,7 +215,7 @@ python -m pytest -q
 python -m pytest -q --cov=repoguard --cov-report=term-missing:skip-covered
 ```
 
-当前结果：**507 passed**，Python 语句覆盖率 **89%**（12145 stmts / 1370 miss）；所有单测与集成测试离线运行（LLM 使用离线 stub/本地 mock，GitHub API 使用 `httpx.MockTransport`）。安全用例覆盖路径穿越、提示注入边界、密钥脱敏、非法 API 请求、Schema 坏输出与降级路径、GitHub App JWT/token 缓存与权限清单、Webhook 验签/超限/重放/allowlist 日志脱敏、SQLite 任务队列并发领取/租约回收/幂等、发布器 HEAD 过期保护/摘要 upsert/422 降级/429/403/5xx 退避与去重、反馈评论指令解析/验签/权限/归属/重放幂等/鉴权 API 与统计；本地另用真实 `uvicorn` + `curl` 验证了 Webhook 合法（202）、重放（200）、篡改/缺头（401）、超大（413）与不支持事件（204）。详见 [`docs/test-coverage.md`](docs/test-coverage.md)。
+当前结果：**524 passed**，Python 语句覆盖率 **89%**（12184 stmts / 1361 miss）；所有单测与集成测试离线运行（LLM 使用离线 stub/本地 mock，GitHub API 使用 `httpx.MockTransport`）。安全用例覆盖路径穿越、提示注入边界、密钥脱敏、非法 API 请求、Schema 坏输出与降级路径、GitHub App JWT/token 缓存与权限清单、Webhook 验签/超限/重放/allowlist 日志脱敏、SQLite 任务队列并发领取/租约回收/幂等、发布器 HEAD 过期保护/摘要 upsert/422 降级/429/403/5xx 退避与去重、反馈评论指令解析/验签/权限/归属/重放幂等/鉴权 API 与统计、Compose/CI/部署静态校验、live eval 预算上限与 V1 端到端离线联调；本地另用真实 `uvicorn` + `curl` 验证了 Webhook 合法（202）、重放（200）、篡改/缺头（401）、超大（413）与不支持事件（204）。详见 [`docs/test-coverage.md`](docs/test-coverage.md)。
 
 ## 已知局限
 

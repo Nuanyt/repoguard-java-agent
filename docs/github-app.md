@@ -1,6 +1,6 @@
-# GitHub App 与 Webhook 配置（V1 / T5-1～T5-5）
+# GitHub App 与 Webhook 配置（V1 / T5-1～T5-5，v0.2.0）
 
-RepoGuard 通过 GitHub App 接收 PR Webhook，并使用 installation token 访问被允许的仓库。当前代码实现了 GitHub App 认证、仓库 allowlist、Webhook 安全入口、SQLite 持久化任务队列/Worker、PR 摘要/行内评论发布器与评论指令反馈入口；**真实 GitHub App 的注册、测试仓库安装与在线评论发布需要在你的 GitHub 账号中完成**，本仓库不包含任何真实私钥、Webhook secret 或安装 token。
+RepoGuard 通过 GitHub App 接收 PR Webhook，并使用 installation token 访问被允许的仓库。当前代码实现了 GitHub App 认证、仓库 allowlist、Webhook 安全入口、SQLite 持久化任务队列/Worker、PR 摘要/行内评论发布器与评论指令反馈入口（使用 Docker Compose/tunnel/VPS 部署与 CI/live eval 见 [`docs/deployment.md`](deployment.md)，发布与 Gate G5 核对见 [`docs/release-v0.2.0.md`](release-v0.2.0.md)）；**真实 GitHub App 的注册、测试仓库安装与在线评论发布需要在你的 GitHub 账号中完成**，本仓库不包含任何真实私钥、Webhook secret 或安装 token。
 
 ## 1. 最小权限清单
 

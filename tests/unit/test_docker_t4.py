@@ -111,7 +111,7 @@ def test_readme_contains_local_cli_and_docker_startup_commands():
         "repoguard eval",
         "repoguard serve",
         ".env.example",
-        "docker build -t repoguard:0.1.0 .",
+        "docker build -t repoguard:0.2.0 .",
         "docker run",
         "--env-file .env",
         "-v repoguard-data:/app/.repoguard",
