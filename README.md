@@ -33,7 +33,7 @@ TX-001 HIGH  src/main/java/com/repoguard/shop/order/OrderServiceImpl.java:19-19
 
 默认使用确定性 `offline` stub，不访问网络、不需要 API Key，可完整跑通 Planner → Reviewer/工具 → Verifier → Reporter 链路。
 
-## 快速开始（本地 10 分钟内跑通 `review`）
+## 快速开始（Quick Start，本地 10 分钟内跑通 `review`）
 
 要求：Python `3.12` 或 `3.13`（`pyproject.toml` 要求 `>=3.12,<3.14`）。以下命令在仓库根目录执行。
 
@@ -145,6 +145,27 @@ curl http://127.0.0.1:8000/health
 - 错误统一为 `{"error":{"code","message","details?"}}`；常见状态码：401 未授权、413 diff/请求体超限、422 请求/ diff 非法、503 未配置 LLM、504 审查超时、500 存储/内部错误。
 - 通过 `REPOGUARD_DB_PATH` 可覆盖数据库路径；运行时数据库、`.env` 与 `.repoguard/` 均已被 `.gitignore` 忽略。
 
+## GitHub App 与权限（V1 / T5-1）
+
+RepoGuard 的 GitHub 集成采用最小权限 GitHub App：**只申请 `contents: read`、`pull_requests: write`、`metadata: read`**。PR 摘要评论与行内 review comment 均由 `pull_requests: write` 覆盖，**不申请 `issues: write`**，也不申请 `contents: write`；只有在后续启用评论指令反馈并订阅 `issue_comment` 事件时才追加 `issues: read`（当前默认不启用）。
+
+| 权限 | 级别 | 说明 |
+| --- | --- | --- |
+| `metadata: read` | Read-only | GitHub App 必需 |
+| `contents: read` | Read-only | 读取 PR diff 与只读上下文 |
+| `pull_requests: write` | Read & write | PR 摘要评论与行内评论 |
+| `issues: read`（可选，默认未启用） | Read-only | 仅启用 `issue_comment` 指令反馈时追加 |
+
+主要环境变量（完整模板见 [`.env.example`](.env.example)）：
+
+- `REPOGUARD_GITHUB_APP_ID`、`REPOGUARD_GITHUB_PRIVATE_KEY_PATH`：App ID 与仓库外的私钥 `.pem` 路径；JWT 为 RS256，有效期 9 分钟；installation token 在进程内短期缓存（到期前 60 秒刷新），不写入日志、SQLite 或响应。
+- `REPOGUARD_GITHUB_WEBHOOK_SECRET`：Webhook HMAC-SHA256 密钥（T5-2 安全入口使用；未配置时 Webhook 入口拒绝请求）。
+- `REPOGUARD_GITHUB_ALLOWED_REPOS`：逗号分隔精确 `owner/repo` allowlist，大小写不敏感，空值拒绝所有仓库（fail closed）。
+- `REPOGUARD_GITHUB_WEBHOOK_MAX_BYTES`：原始请求体上限，默认 5 MiB（T5-2 使用）。
+- 详细创建 App、安装到测试仓库、权限与配置说明见 [`docs/github-app.md`](docs/github-app.md)。
+
+> 说明：GitHub App 的真实注册与测试仓库安装需要在有 GitHub 账号授权的浏览器中完成；仓库内只提供权限清单、配置代码与离线/本地测试，不包含真实私钥、Webhook secret 或 token。
+
 ## Docker
 
 ```bash
@@ -159,7 +180,7 @@ curl http://127.0.0.1:8000/health
 # POST /review and GET /review/{id} require the X-API-Key header.
 ```
 
-镜像采用多阶段 `python:3.13-slim` 构建，以非 root UID `10001` 运行，带 `/health` `HEALTHCHECK`，SQLite 数据位于 `/app/.repoguard` 卷；`.env`、测试、文档与运行时数据库不进入构建上下文。容器默认绑定 `0.0.0.0`，因此必须提供 `REPOGUARD_API_KEY`；`/health` 保持公开，审查接口要求 `X-API-Key`。
+镜像采用多阶段 `python:3.13-slim` 构建，以非 root（`non-root`）UID `10001` 运行，带 `/health` `HEALTHCHECK`，SQLite 数据位于 `/app/.repoguard` 卷；`.env`、测试、文档与运行时数据库不进入构建上下文。容器默认绑定 `0.0.0.0`，因此必须提供 `REPOGUARD_API_KEY`；`/health` 保持公开，审查接口要求 `X-API-Key`。
 
 ## 测试与覆盖率
 
@@ -178,6 +199,7 @@ python -m pytest -q --cov=repoguard --cov-report=term-missing:skip-covered
 - **上下文受限**：索引/检索基于 diff head 重构文本与一跳关系，不等价于完整仓库构建/类型解析；Planner 可能因候选上限省略部分候选（在报告中可见）。
 - **演示视频**：5 分钟录屏脚本见 [`docs/demo-script.md`](docs/demo-script.md)；由于当前开发环境无图形录屏/ffmpeg 工具，仓库暂未附带录制好的视频文件，需按脚本在本机录制。
 - **API 安全模型**：提供单 API Key 与最小输入边界，不是多租户/细粒度权限系统；公网部署需自行加 TLS、网关与限流。
+- **GitHub App 真实安装**：本环境无法完成需要 GitHub 账号浏览器授权的 App 注册与测试仓库安装；已提供最小权限清单、配置、认证/allowlist 代码与离线测试，Webhook 安全入口在 T5-2 接入，真实安装步骤见 [`docs/github-app.md`](docs/github-app.md)。
 - **Docker 验证**：镜像构建/运行依赖本机 Docker daemon；当前开发环境无 Docker，已做静态校验但未在本机实际构建运行。
 
 ## 演示脚本

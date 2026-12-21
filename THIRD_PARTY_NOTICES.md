@@ -12,6 +12,8 @@ RepoGuard 项目自身代码采用 MIT License（见 `LICENSE`，Copyright (c) 2
 | `openai` | `1.109.1` | Apache-2.0 | OpenAI-compatible SDK |
 | `pydantic` | `2.13.5` | MIT | 数据模型与校验 |
 | `httpx` | `0.28.1` | BSD-3-Clause | HTTP 客户端 |
+| `PyJWT` | `2.15.1` | MIT | GitHub App RS256 JWT 签名（T5-1） |
+| `cryptography` | `51.0.1` | Apache-2.0 OR BSD-3-Clause | RS256 私钥加载/校验与 JWT 签名依赖（T5-1） |
 | `jsonschema` | `4.26.0` | MIT | JSON Schema 校验 |
 | `tree-sitter` | `0.27.0` | MIT（包元数据 License 字段为空，Classifier 为 MIT License） | Java AST 解析运行时 |
 | `tree-sitter-java` | `0.23.5` | MIT | Java grammar |

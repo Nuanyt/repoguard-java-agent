@@ -31,6 +31,8 @@ dependencies = [
   "openai==1.109.1",
   "pydantic==2.13.5",
   "httpx==0.28.1",
+  "PyJWT==2.15.1",
+  "cryptography==51.0.1",
   "jsonschema==4.26.0",
   "tree-sitter==0.27.0",
   "tree-sitter-java==0.23.5",

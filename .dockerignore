@@ -25,6 +25,10 @@ data
 .env
 .env.*
 !.env.example
+*.pem
+*.private-key
+*.key
+.secrets/
 
 docs
 tests

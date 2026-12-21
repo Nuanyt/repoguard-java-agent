@@ -233,3 +233,9 @@ __marimo__/
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm
+
+# GitHub App private keys and local secret material (never committed)
+*.pem
+*.private-key
+*.key
+.secrets/

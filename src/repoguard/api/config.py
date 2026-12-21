@@ -1,19 +1,33 @@
-"""T4-2 API 配置：监听上下文、API Key 开关与请求限制。
+"""T4-2/T5-1 API 配置：监听上下文、API Key、请求限制与 GitHub App/Webhook 配置。
 
 非 localhost 绑定时必须配置 ``REPOGUARD_API_KEY``（``repoguard serve --host``
 会在启动前显式校验）；配置了 API Key 时即使是 localhost 也要求
 ``X-API-Key``。``GET /health`` 不返回任何密钥值。
+
+GitHub 相关配置（V1）：
+- App 认证：``REPOGUARD_GITHUB_APP_ID`` + ``REPOGUARD_GITHUB_PRIVATE_KEY_PATH``；
+- Webhook：``REPOGUARD_GITHUB_WEBHOOK_SECRET`` 与
+  ``REPOGUARD_GITHUB_ALLOWED_REPOS``（逗号分隔 ``owner/repo``，空 allowlist
+  默认拒绝所有仓库）；请求体上限默认 5 MiB。
 """
 
 from __future__ import annotations
 
 import math
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Mapping
+from urllib.parse import urlparse
 
 from ..ingest.guards import DEFAULT_MAX_DIFF_BYTES, DEFAULT_MAX_FILES
 from ..storage.db import DEFAULT_DB_PATH
+from ..webhook.github import (
+    DEFAULT_GITHUB_API_BASE_URL,
+    GitHubAppConfig,
+    RepositoryAllowlist,
+    normalize_repo_full_name,
+    parse_repo_allowlist,
+)
 
 API_KEY_ENV = "REPOGUARD_API_KEY"
 API_HOST_ENV = "REPOGUARD_API_HOST"
@@ -22,6 +36,19 @@ MAX_FILES_ENV = "REPOGUARD_MAX_FILES"
 REVIEW_TIMEOUT_ENV = "REPOGUARD_REVIEW_TIMEOUT_S"
 MAX_STORED_REVIEWS_ENV = "REPOGUARD_MAX_STORED_REVIEWS"
 DB_PATH_ENV = "REPOGUARD_DB_PATH"
+
+GITHUB_APP_ID_ENV = "REPOGUARD_GITHUB_APP_ID"
+GITHUB_PRIVATE_KEY_PATH_ENV = "REPOGUARD_GITHUB_PRIVATE_KEY_PATH"
+GITHUB_WEBHOOK_SECRET_ENV = "REPOGUARD_GITHUB_WEBHOOK_SECRET"
+GITHUB_ALLOWED_REPOS_ENV = "REPOGUARD_GITHUB_ALLOWED_REPOS"
+GITHUB_WEBHOOK_MAX_BYTES_ENV = "REPOGUARD_GITHUB_WEBHOOK_MAX_BYTES"
+GITHUB_API_BASE_URL_ENV = "REPOGUARD_GITHUB_API_BASE_URL"
+GITHUB_HTTP_TIMEOUT_ENV = "REPOGUARD_GITHUB_HTTP_TIMEOUT_S"
+GITHUB_SKIP_DRAFT_ENV = "REPOGUARD_GITHUB_SKIP_DRAFT"
+GITHUB_PIPELINE_CONFIG_HASH_ENV = "REPOGUARD_GITHUB_PIPELINE_CONFIG_HASH"
+
+DEFAULT_GITHUB_WEBHOOK_MAX_BYTES = 5 * 1024 * 1024
+DEFAULT_GITHUB_PIPELINE_CONFIG_HASH = "mvp-v1"
 
 _LOOPBACK_NAMES = frozenset({"localhost", "::1", "0:0:0:0:0:0:0:1"})
 
@@ -69,10 +96,30 @@ def _env_positive_float(env: Mapping[str, str], key: str, default: float) -> flo
     return value
 
 
+def _env_bool(env: Mapping[str, str], key: str, default: bool) -> bool:
+    raw = env.get(key)
+    if raw is None or not str(raw).strip():
+        return default
+    text = str(raw).strip().lower()
+    if text in ("1", "true", "yes", "on"):
+        return True
+    if text in ("0", "false", "no", "off"):
+        return False
+    raise ApiSettingsError(f"环境变量 {key} 必须为布尔值（true/false）")
+
+
+def _optional_env_str(env: Mapping[str, str], key: str) -> str | None:
+    raw = env.get(key)
+    if raw is None:
+        return None
+    cleaned = str(raw).strip()
+    return cleaned or None
+
+
 @dataclass(frozen=True)
 class ApiSettings:
     host: str = "127.0.0.1"
-    api_key: str | None = None
+    api_key: str | None = field(default=None, repr=False)
     max_diff_bytes: int = DEFAULT_MAX_DIFF_BYTES
     max_files: int = DEFAULT_MAX_FILES
     review_timeout_s: float = 60.0
@@ -81,6 +128,15 @@ class ApiSettings:
     llm_provider: str | None = None
     llm_model_name: str | None = None
     live_llm_configured: bool = False
+    github_app_id: str | None = None
+    github_private_key_path: str | None = None
+    github_api_base_url: str = DEFAULT_GITHUB_API_BASE_URL
+    github_http_timeout_s: float = 10.0
+    github_webhook_secret: str | None = field(default=None, repr=False)
+    github_allowed_repos: tuple[str, ...] = ()
+    github_webhook_max_bytes: int = DEFAULT_GITHUB_WEBHOOK_MAX_BYTES
+    github_skip_draft: bool = True
+    github_pipeline_config_hash: str = DEFAULT_GITHUB_PIPELINE_CONFIG_HASH
 
     def __post_init__(self) -> None:
         if not isinstance(self.host, str) or not self.host.strip():
@@ -92,7 +148,12 @@ class ApiSettings:
             raise ValueError("db_path must be a non-empty string")
         if "\x00" in self.db_path:
             raise ValueError("db_path must not contain NUL")
-        for name in ("max_diff_bytes", "max_files", "max_stored_reviews"):
+        for name in (
+            "max_diff_bytes",
+            "max_files",
+            "max_stored_reviews",
+            "github_webhook_max_bytes",
+        ):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
                 raise ValueError(f"{name} must be a positive integer")
@@ -103,10 +164,119 @@ class ApiSettings:
             or float(self.review_timeout_s) <= 0
         ):
             raise ValueError("review_timeout_s must be a finite positive number")
+        if (
+            isinstance(self.github_http_timeout_s, bool)
+            or not isinstance(self.github_http_timeout_s, (int, float))
+            or not math.isfinite(float(self.github_http_timeout_s))
+            or float(self.github_http_timeout_s) <= 0
+        ):
+            raise ValueError("github_http_timeout_s must be a finite positive number")
+        if self.github_app_id is not None:
+            if not isinstance(self.github_app_id, str) or not self.github_app_id.strip().isdigit():
+                raise ValueError("github_app_id must be a positive integer string or None")
+            if int(self.github_app_id.strip()) < 1:
+                raise ValueError("github_app_id must be a positive integer string or None")
+            object.__setattr__(self, "github_app_id", self.github_app_id.strip())
+        if self.github_private_key_path is not None:
+            if (
+                not isinstance(self.github_private_key_path, str)
+                or not self.github_private_key_path.strip()
+                or "\x00" in self.github_private_key_path
+                or any(
+                    ord(ch) < 32 or ord(ch) == 127
+                    for ch in self.github_private_key_path
+                )
+            ):
+                raise ValueError("github_private_key_path must be a non-empty path or None")
+            object.__setattr__(
+                self, "github_private_key_path", self.github_private_key_path.strip()
+            )
+        if not isinstance(self.github_api_base_url, str) or not self.github_api_base_url.strip():
+            raise ValueError("github_api_base_url must be a non-empty URL")
+        parsed_url = urlparse(self.github_api_base_url.strip())
+        if (
+            parsed_url.scheme not in ("https", "http")
+            or not parsed_url.netloc
+            or parsed_url.username is not None
+            or parsed_url.password is not None
+            or parsed_url.query
+            or parsed_url.fragment
+        ):
+            raise ValueError("github_api_base_url must be a valid HTTP(S) base URL")
+        if parsed_url.scheme == "http" and parsed_url.hostname not in (
+            "127.0.0.1",
+            "localhost",
+            "::1",
+        ):
+            raise ValueError("github_api_base_url must use https outside localhost")
+        object.__setattr__(
+            self, "github_api_base_url", self.github_api_base_url.strip().rstrip("/")
+        )
+        if self.github_webhook_secret is not None:
+            if (
+                not isinstance(self.github_webhook_secret, str)
+                or not self.github_webhook_secret.strip()
+                or any(
+                    ord(ch) < 32 or ord(ch) == 127
+                    for ch in self.github_webhook_secret
+                )
+            ):
+                raise ValueError("github_webhook_secret must be a non-empty printable string or None")
+        if isinstance(self.github_allowed_repos, str) or not isinstance(
+            self.github_allowed_repos, (tuple, list, set, frozenset)
+        ):
+            raise ValueError("github_allowed_repos must be an iterable of owner/repo strings")
+        normalized_repos: list[str] = []
+        for item in self.github_allowed_repos:
+            if not isinstance(item, str):
+                raise ValueError("github_allowed_repos items must be owner/repo strings")
+            try:
+                normalized = normalize_repo_full_name(item)
+            except ValueError as exc:
+                raise ValueError(f"github_allowed_repos 项非法: {exc}") from exc
+            if normalized not in normalized_repos:
+                normalized_repos.append(normalized)
+        object.__setattr__(self, "github_allowed_repos", tuple(normalized_repos))
+        if not isinstance(self.github_skip_draft, bool):
+            raise ValueError("github_skip_draft must be a boolean")
+        if (
+            not isinstance(self.github_pipeline_config_hash, str)
+            or not self.github_pipeline_config_hash.strip()
+            or any(
+                ord(ch) < 32 or ord(ch) == 127
+                for ch in self.github_pipeline_config_hash
+            )
+        ):
+            raise ValueError("github_pipeline_config_hash must be a non-empty string")
+        object.__setattr__(
+            self, "github_pipeline_config_hash", self.github_pipeline_config_hash.strip()
+        )
 
     @property
     def requires_auth(self) -> bool:
         return bool(self.api_key) or not is_loopback_host(self.host)
+
+    @property
+    def github_app_configured(self) -> bool:
+        return bool(self.github_app_id and self.github_private_key_path)
+
+    @property
+    def webhook_configured(self) -> bool:
+        return bool(self.github_webhook_secret)
+
+    def github_app_config(self) -> GitHubAppConfig | None:
+        """在 App ID 与私钥路径都提供时构造认证配置；不会读取私钥文件。"""
+        if not self.github_app_configured:
+            return None
+        return GitHubAppConfig(
+            app_id=self.github_app_id or "",
+            private_key_path=self.github_private_key_path or "",
+            api_base_url=self.github_api_base_url,
+            http_timeout_s=self.github_http_timeout_s,
+        )
+
+    def github_repository_allowlist(self) -> RepositoryAllowlist:
+        return RepositoryAllowlist(self.github_allowed_repos)
 
     def ensure_serve_safe(self) -> None:
         """非 localhost 绑定前必须显式提供 API Key，避免裸奔。"""
@@ -139,24 +309,63 @@ def load_api_settings(
 
     provider = (source.get("REPOGUARD_LLM_PROVIDER") or source.get("LLM_PROVIDER") or "").strip()
     model_name = (source.get("REPOGUARD_LLM_MODEL") or source.get("LLM_MODEL_ID") or "").strip()
-    return ApiSettings(
-        host=resolved_host,
-        api_key=api_key,
-        max_diff_bytes=_env_positive_int(source, MAX_DIFF_BYTES_ENV, DEFAULT_MAX_DIFF_BYTES),
-        max_files=_env_positive_int(source, MAX_FILES_ENV, DEFAULT_MAX_FILES),
-        review_timeout_s=_env_positive_float(source, REVIEW_TIMEOUT_ENV, 60.0),
-        max_stored_reviews=_env_positive_int(source, MAX_STORED_REVIEWS_ENV, 1000),
-        db_path=db_path,
-        llm_provider=provider or None,
-        llm_model_name=model_name or None,
-        live_llm_configured=bool(model_name),
+
+    raw_allowed = source.get(GITHUB_ALLOWED_REPOS_ENV) or ""
+    try:
+        allowed_repos = parse_repo_allowlist(str(raw_allowed))
+    except ValueError as exc:
+        raise ApiSettingsError(f"环境变量 {GITHUB_ALLOWED_REPOS_ENV} 非法: {exc}") from exc
+
+    github_api_base_url = (
+        _optional_env_str(source, GITHUB_API_BASE_URL_ENV) or DEFAULT_GITHUB_API_BASE_URL
     )
+    github_pipeline_hash = (
+        _optional_env_str(source, GITHUB_PIPELINE_CONFIG_HASH_ENV)
+        or DEFAULT_GITHUB_PIPELINE_CONFIG_HASH
+    )
+    try:
+        return ApiSettings(
+            host=resolved_host,
+            api_key=api_key,
+            max_diff_bytes=_env_positive_int(source, MAX_DIFF_BYTES_ENV, DEFAULT_MAX_DIFF_BYTES),
+            max_files=_env_positive_int(source, MAX_FILES_ENV, DEFAULT_MAX_FILES),
+            review_timeout_s=_env_positive_float(source, REVIEW_TIMEOUT_ENV, 60.0),
+            max_stored_reviews=_env_positive_int(source, MAX_STORED_REVIEWS_ENV, 1000),
+            db_path=db_path,
+            llm_provider=provider or None,
+            llm_model_name=model_name or None,
+            live_llm_configured=bool(model_name),
+            github_app_id=_optional_env_str(source, GITHUB_APP_ID_ENV),
+            github_private_key_path=_optional_env_str(source, GITHUB_PRIVATE_KEY_PATH_ENV),
+            github_api_base_url=github_api_base_url,
+            github_http_timeout_s=_env_positive_float(source, GITHUB_HTTP_TIMEOUT_ENV, 10.0),
+            github_webhook_secret=_optional_env_str(source, GITHUB_WEBHOOK_SECRET_ENV),
+            github_allowed_repos=allowed_repos,
+            github_webhook_max_bytes=_env_positive_int(
+                source, GITHUB_WEBHOOK_MAX_BYTES_ENV, DEFAULT_GITHUB_WEBHOOK_MAX_BYTES
+            ),
+            github_skip_draft=_env_bool(source, GITHUB_SKIP_DRAFT_ENV, True),
+            github_pipeline_config_hash=github_pipeline_hash,
+        )
+    except ValueError as exc:
+        raise ApiSettingsError(str(exc)) from exc
 
 
 __all__ = [
     "API_HOST_ENV",
     "API_KEY_ENV",
     "DB_PATH_ENV",
+    "DEFAULT_GITHUB_PIPELINE_CONFIG_HASH",
+    "DEFAULT_GITHUB_WEBHOOK_MAX_BYTES",
+    "GITHUB_ALLOWED_REPOS_ENV",
+    "GITHUB_API_BASE_URL_ENV",
+    "GITHUB_APP_ID_ENV",
+    "GITHUB_HTTP_TIMEOUT_ENV",
+    "GITHUB_PIPELINE_CONFIG_HASH_ENV",
+    "GITHUB_PRIVATE_KEY_PATH_ENV",
+    "GITHUB_SKIP_DRAFT_ENV",
+    "GITHUB_WEBHOOK_MAX_BYTES_ENV",
+    "GITHUB_WEBHOOK_SECRET_ENV",
     "ApiSettings",
     "ApiSettingsError",
     "is_loopback_host",
