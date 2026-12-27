@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from ..eval.matcher import Prediction
 from ..ingest.diff_parser import ParsedDiff
@@ -35,11 +35,24 @@ DETECTORS: dict[str, Detector] = {
 _RULE_INDEX = {rule_id: index for index, rule_id in enumerate(RULE_ORDER)}
 
 
-def run_rules_on_context(context: RuleContext) -> list[Candidate]:
-    """在给定上下文上运行全部规则，返回稳定排序且按 (规则, 文件, 区间) 去重后的候选。"""
+def run_rules_on_context(
+    context: RuleContext,
+    *,
+    allowed_rules: Sequence[str] | None = None,
+) -> list[Candidate]:
+    """在给定上下文上运行规则，返回稳定排序且按 (规则, 文件, 区间) 去重后的候选。
+
+    ``allowed_rules`` 为空/None 时运行全部规则（保持既有行为）；提供时只运行
+    目录内且被选中的规则，未知规则 ID 会被忽略并由上层做参数校验。
+    """
+    selected: set[str] | None = None
+    if allowed_rules is not None:
+        selected = {str(rule_id) for rule_id in allowed_rules}
     candidates: list[Candidate] = []
     seen: set[tuple[str, str, int, int]] = set()
     for rule_id in RULE_ORDER:
+        if selected is not None and rule_id not in selected:
+            continue
         detector = DETECTORS.get(rule_id)
         if detector is None:
             continue
