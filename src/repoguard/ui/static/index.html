@@ -21,6 +21,11 @@
         <button type="button" class="nav-item is-active" data-view="dashboard">启动中心</button>
         <button type="button" class="nav-item" data-view="scan">代码扫描</button>
         <button type="button" class="nav-item" data-view="workbench">逐行扫描</button>
+        <button type="button" class="nav-item" data-view="github">GitHub 与 Worker</button>
+        <button type="button" class="nav-item" data-view="eval">评测任务</button>
+        <button type="button" class="nav-item" data-view="index">索引任务</button>
+        <button type="button" class="nav-item" data-view="mcp">MCP 配置</button>
+        <button type="button" class="nav-item" data-view="settings">设置与模型</button>
         <button type="button" class="nav-item" data-view="history">历史记录</button>
       </nav>
       <div class="sidebar-note">
@@ -30,7 +35,7 @@
       <div class="sidebar-footer">
         <span id="sidebar-version">版本 -</span>
         <span class="dot" aria-hidden="true"></span>
-        <span>P1</span>
+        <span>P2</span>
       </div>
     </aside>
 
@@ -53,9 +58,9 @@
         <section id="view-dashboard" class="view" aria-labelledby="top-title">
           <div class="hero-card">
             <div>
-              <div class="eyebrow">P1 · 统一扫描与逐行可视化</div>
+              <div class="eyebrow">P2 · IntelliJ、私有仓库与可选服务管理</div>
               <h2>先看运行状态，再开始一次本地代码审查</h2>
-              <p>支持 diff / git 范围审查，以及 IDE 当前文件/选区、本地文件/文件夹、公开 GitHub 仓库的统一扫描；逐行查看问题、时间线与反馈，报告自动保存到历史记录。</p>
+              <p>支持 diff / git 范围审查，以及 IDE 当前文件/选区、本地文件/文件夹、GitHub 公开与私有仓库（GitHub App / 本地 PAT）的统一扫描；可管理本地 Worker、评测与索引任务、MCP 配置和模型设置。</p>
             </div>
             <div class="hero-actions">
               <button type="button" class="btn btn-primary" data-goto="workbench">开始逐行扫描</button>
@@ -205,12 +210,12 @@
             <div>
               <div class="eyebrow">P1 · 统一扫描与逐行可视化</div>
               <h2>逐行代码扫描</h2>
-              <p>从 IDE 当前缓冲区（含未保存修改）、本地文件/文件夹或公开 GitHub 仓库创建统一扫描快照；只读展示源码与逐行状态，不执行仓库代码、不自动修复。</p>
+              <p>从 IntelliJ / VS Code 当前缓冲区（含未保存修改）、本地文件/文件夹或 GitHub 公开/私有仓库创建统一扫描快照；只读展示源码与逐行状态，不执行仓库代码、不自动修复。</p>
             </div>
             <div class="mode-switch" role="tablist" aria-label="扫描来源">
               <button type="button" class="mode-btn is-active" data-wb-source="ide" role="tab" aria-selected="true">IDE 当前文件/选区</button>
               <button type="button" class="mode-btn" data-wb-source="local" role="tab" aria-selected="false">本地文件/文件夹</button>
-              <button type="button" class="mode-btn" data-wb-source="github" role="tab" aria-selected="false">GitHub 公开仓库</button>
+              <button type="button" class="mode-btn" data-wb-source="github" role="tab" aria-selected="false">GitHub 仓库</button>
             </div>
           </div>
 
@@ -221,12 +226,12 @@
                 <span id="wb-ide-summary" class="muted">正在读取 IDE Bridge 状态...</span>
                 <button type="button" id="wb-ide-refresh" class="btn btn-ghost btn-small">刷新连接状态</button>
               </div>
-              <div id="wb-ide-context" class="wb-ide-context">尚未检测到 IDE 活动文件。请在 VS Code 中打开项目与 Java/XML 文件，并启用 RepoGuard 本地桥接扩展。</div>
+              <div id="wb-ide-context" class="wb-ide-context">尚未检测到 IDE 活动文件。请在 IntelliJ IDEA 或 VS Code 中打开项目与 Java/XML 文件，并启用对应 RepoGuard 本地桥接扩展/插件。</div>
               <div class="inline-actions">
                 <button type="button" id="wb-ide-scan-current" class="btn btn-primary btn-small">通过扩展扫描当前文件</button>
                 <button type="button" id="wb-ide-scan-selection" class="btn btn-small">通过扩展扫描选区</button>
               </div>
-              <p class="notice">首次使用：请先运行 start.bat 或 start.sh 启动本地工作台，再按 ide/vscode/README.md 启用 VS Code 扩展。扩展仅在显式触发扫描时发送编辑器缓冲区（包含未保存修改）；未连接时仍可使用本地文件/文件夹扫描。内容变更后旧结果会标记“已过期”，不会自动后台重扫。</p>
+              <p class="notice">首次使用：请先运行 start.bat 或 start.sh 启动本地工作台，再按 ide/vscode/README.md 启用 VS Code 扩展，或按 ide/intellij/README.md 构建/安装 IntelliJ 插件（磁盘安装或 zip）。扩展/插件仅在显式触发扫描时通过本机回环 WebSocket 发送编辑器缓冲区（包含未保存修改）；未连接时仅扫描磁盘文件，无法读取未保存内容（VS Code / IntelliJ 同理），请复制文件路径:行号到 IDE 打开。内容变更后旧结果会标记“已过期”，不会自动后台重扫。</p>
             </div>
 
             <div id="wb-source-local" class="field-group is-hidden">
@@ -257,7 +262,7 @@
             <div id="wb-source-github" class="field-group is-hidden">
               <div class="field-row three-col">
                 <label class="field">
-                  <span class="field-label">公开仓库（owner/repo 或仓库地址）</span>
+                  <span class="field-label">GitHub 仓库（owner/repo 或仓库地址）</span>
                   <input id="wb-github-repo" type="text" maxlength="256" autocomplete="off" placeholder="例如 owner/repo">
                 </label>
                 <label class="field">
@@ -269,12 +274,31 @@
                   <input id="wb-github-path" type="text" maxlength="4096" autocomplete="off" placeholder="例如 src/main/java">
                 </label>
               </div>
+              <div class="field-row three-col">
+                <label class="field">
+                  <span class="field-label">仓库认证方式</span>
+                  <select id="wb-github-auth-mode">
+                    <option value="public">公开访问（无需凭据）</option>
+                    <option value="app">GitHub App（私有仓库，需 allowlist）</option>
+                    <option value="pat">本地 PAT（私有仓库，需 allowlist）</option>
+                  </select>
+                </label>
+                <div class="field">
+                  <span class="field-label">认证就绪状态</span>
+                  <span id="wb-github-auth-status" class="field-help">正在读取认证配置...</span>
+                </div>
+                <div class="field">
+                  <span class="field-label">私有仓库配置</span>
+                  <button type="button" class="btn btn-ghost btn-small" data-goto="settings">前往设置与模型</button>
+                </div>
+              </div>
+              <div id="wb-github-auth-guidance" class="alert alert-warn is-hidden" role="status"></div>
               <div class="inline-actions">
                 <button type="button" id="wb-github-inspect-btn" class="btn btn-small">检查仓库与文件树</button>
-                <span class="field-help">仅支持公开 GitHub 仓库；解析固定 commit SHA 后下载归档，不保存完整源码。</span>
+                <span class="field-help">支持公开与授权私有仓库；解析固定 commit SHA 后下载归档，不保存完整源码，token 不写入报告、SQLite、界面或日志。</span>
               </div>
               <div id="wb-github-inspect-result" class="wb-inspect-result is-hidden"></div>
-              <p class="notice">GitHub 限流、404、网络超时或仓库过大时会显示明确错误；私有仓库与 GitHub App/Token 流程不在 P1 范围内。</p>
+              <p class="notice">私有仓库必须显式选择 App 或 PAT 认证，且仓库位于 allowlist 中；App 需已安装到目标仓库。401/403/404/限流/未安装等情况会显示原因与处理建议，不会回显凭据。</p>
             </div>
 
             <div class="panel-section">
@@ -410,6 +434,332 @@
             </div>
 
             <div id="wb-status-bar" class="wb-status-bar" aria-live="polite">等待扫描...</div>
+          </div>
+        </section>
+
+
+        <section id="view-github" class="view is-hidden" aria-label="GitHub 与 Worker">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">P2 · 私有仓库与可选服务</div>
+              <h2>GitHub 认证与 Worker 服务</h2>
+              <p>查看公开 / GitHub App / PAT 认证就绪状态，并显式启停本机 Worker；只允许管理白名单内的 worker 服务，不执行仓库代码。</p>
+            </div>
+            <div class="inline-actions">
+              <button type="button" id="gh-refresh-btn" class="btn btn-small">刷新 GitHub 与队列</button>
+              <button type="button" class="btn btn-small" data-goto="settings">设置与模型</button>
+              <button type="button" class="btn btn-small" data-goto="workbench">前往 GitHub 扫描</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>GitHub 仓库认证</h3>
+                <p class="panel-sub">认证配置只保存在本地 .env / 受保护文件；所有凭据在界面与日志中均脱敏。</p>
+              </div>
+            </div>
+            <div id="gh-auth-cards" class="card-grid"></div>
+            <p class="field-help">私有仓库流程：选择公开 / App / PAT，确认 allowlist 包含 owner/repo，App 需安装到目标仓库；PAT 文件建议 chmod 600 并加入 .gitignore。</p>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>可选服务：后台 Worker</h3>
+                <p class="panel-sub">默认不启动；仅在需要处理 GitHub Webhook 队列时显式启动或重启。</p>
+              </div>
+              <div class="inline-actions">
+                <button type="button" id="worker-refresh-btn" class="btn btn-ghost btn-small">刷新服务状态</button>
+                <button type="button" id="worker-start-btn" class="btn btn-primary btn-small">启动 Worker</button>
+                <button type="button" id="worker-stop-btn" class="btn btn-small">停止</button>
+                <button type="button" id="worker-restart-btn" class="btn btn-small">重启</button>
+              </div>
+            </div>
+            <div id="worker-error" class="alert alert-error is-hidden" role="alert"></div>
+            <div id="worker-missing" class="alert alert-warn is-hidden" role="status"></div>
+            <div id="worker-summary" class="wb-meta-grid"></div>
+            <p class="field-help">启动前会校验 App ID / 私钥可读性 / allowlist / 数据库等配置；重复启动返回当前状态；停止/重启只作用于由本界面管理的 Worker 进程树。日志与运行状态位于 .repoguard 下。</p>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>Worker 运行日志</h3>
+                <p class="panel-sub">脱敏后的 .repoguard/logs/worker.log 尾部内容</p>
+              </div>
+              <div class="inline-actions">
+                <select id="worker-logs-tail" aria-label="日志尾部行数">
+                  <option value="100">最近 100 行</option>
+                  <option value="200" selected>最近 200 行</option>
+                  <option value="500">最近 500 行</option>
+                </select>
+                <button type="button" id="worker-logs-refresh-btn" class="btn btn-ghost btn-small">刷新日志</button>
+              </div>
+            </div>
+            <pre id="worker-logs-output" class="log-output">正在加载 Worker 日志...</pre>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>队列任务</h3>
+                <p class="panel-sub">分页展示脱敏后的安全任务字段，不显示完整源码、payload 或凭据。</p>
+              </div>
+              <div class="inline-actions">
+                <select id="queue-status-filter" aria-label="任务状态过滤">
+                  <option value="">全部状态</option>
+                  <option value="queued">queued</option>
+                  <option value="running">running</option>
+                  <option value="succeeded">succeeded</option>
+                  <option value="failed">failed</option>
+                  <option value="superseded">superseded</option>
+                </select>
+                <button type="button" id="queue-refresh-btn" class="btn btn-ghost btn-small">刷新队列</button>
+              </div>
+            </div>
+            <div id="queue-counts" class="inline-actions"></div>
+            <div id="queue-jobs-list" class="history-list" aria-live="polite"></div>
+            <div class="pagination">
+              <span id="queue-summary" class="muted"></span>
+              <div class="inline-actions">
+                <button type="button" id="queue-prev-btn" class="btn btn-small">上一页</button>
+                <span id="queue-page-info" class="muted"></span>
+                <button type="button" id="queue-next-btn" class="btn btn-small">下一页</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>Webhook 配置说明</h3>
+                <p class="panel-sub">在 GitHub 仓库/App 的 Webhook 设置中填写本机公开隧道地址或本机转发地址。</p>
+              </div>
+              <button type="button" id="webhook-copy-btn" class="btn btn-small">复制地址</button>
+            </div>
+            <pre id="webhook-url-info" class="log-output"></pre>
+            <p class="field-help">请求路径固定为 /webhooks/github；需要配置 Webhook Secret（保存在本地 .env，界面不回显）。推送事件会先验签，重复/已忽略事件不会重复执行；Worker 为可选服务，不启动时仍可使用扫描、评测与索引功能。</p>
+          </div>
+        </section>
+
+        <section id="view-eval" class="view is-hidden" aria-label="评测任务">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">P2 · 固定白名单评测任务</div>
+              <h2>离线评测任务</h2>
+              <p>使用固定 CLI 参数启动评测，任务目录与报告保存在 .repoguard/tasks/&lt;id&gt;/；test split 默认禁止，需显式确认。</p>
+            </div>
+          </div>
+          <form id="eval-form" class="panel form-panel" novalidate>
+            <div class="field-row three-col">
+              <label class="field">
+                <span class="field-label">数据集路径</span>
+                <input id="eval-dataset" type="text" value="eval/cases_v1.jsonl" maxlength="4096" autocomplete="off">
+                <span class="field-help">默认 eval/cases_v1.jsonl；相对路径基于项目根目录。</span>
+              </label>
+              <label class="field">
+                <span class="field-label">split</span>
+                <select id="eval-split">
+                  <option value="dev">dev</option>
+                  <option value="val" selected>val</option>
+                  <option value="test">test（冻结测试集，需确认）</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">mode</span>
+                <select id="eval-mode">
+                  <option value="rules" selected>rules</option>
+                  <option value="agent">agent</option>
+                </select>
+              </label>
+            </div>
+            <div class="field-row three-col">
+              <label class="field">
+                <span class="field-label">Agent 后端（仅 agent 模式）</span>
+                <select id="eval-backend">
+                  <option value="offline" selected>offline（stub，非真实模型）</option>
+                  <option value="live">live（真实 LLM，需完整配置）</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">最大发现数（可选）</span>
+                <input id="eval-max-findings" class="input-number" type="number" min="1" max="100" step="1" placeholder="例如 20">
+              </label>
+              <label class="field">
+                <span class="field-label">最大成本（CNY，仅 agent）</span>
+                <input id="eval-max-cost-cny" class="input-number" type="number" min="0" step="0.01" placeholder="例如 0.50">
+              </label>
+            </div>
+            <div id="eval-test-warning" class="alert alert-warn is-hidden" role="alert">
+              <strong>test split 警告：</strong>test 为冻结测试集，开发调参期不得使用。仅最终确认评估时可运行，结果不应反馈用于调参。
+              <label class="checkbox-row">
+                <input id="eval-test-confirm" type="checkbox">
+                <span>我已了解警告，仅将 test split 用于最终评估</span>
+              </label>
+            </div>
+            <div id="eval-live-hint" class="alert alert-warn is-hidden" role="status"></div>
+            <div id="eval-error" class="alert alert-error is-hidden" role="alert"></div>
+            <div class="form-actions">
+              <button type="submit" id="eval-submit" class="btn btn-primary">启动评测任务</button>
+              <button type="button" id="eval-refresh-btn" class="btn btn-small">刷新任务</button>
+              <span id="eval-progress" class="muted" aria-live="polite"></span>
+            </div>
+          </form>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>评测任务列表</h3>
+                <p class="panel-sub">展示进度、成本、stub/live 标签、failed/skipped 用例、取消与 JSON/Markdown 下载。</p>
+              </div>
+            </div>
+            <div id="eval-tasks-list" class="history-list" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <section id="view-index" class="view is-hidden" aria-label="索引任务">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">P2 · 固定白名单索引任务</div>
+              <h2>仓库索引任务</h2>
+              <p>为所选仓库根目录构建只读索引缓存（默认 .repoguard/index），不执行仓库代码，不返回完整源码或敏感配置。</p>
+            </div>
+          </div>
+          <form id="index-form" class="panel form-panel" novalidate>
+            <div class="field-row two-col">
+              <label class="field">
+                <span class="field-label">仓库根目录</span>
+                <input id="index-repo-root" type="text" value="." maxlength="4096" autocomplete="off" placeholder="例如 D:\projects\my-service">
+                <span class="field-help">后端只读扫描 Java 与 MyBatis XML 文件，并写入所选仓库下的缓存目录。</span>
+              </label>
+              <label class="field">
+                <span class="field-label">缓存目录（可选）</span>
+                <input id="index-cache-dir" type="text" maxlength="4096" autocomplete="off" placeholder="留空使用 .repoguard/index">
+                <span class="field-help">必须位于所选仓库根目录内。</span>
+              </label>
+            </div>
+            <div class="field-row two-col">
+              <label class="checkbox-row">
+                <input id="index-force" type="checkbox">
+                <span>强制全量重建（force）</span>
+              </label>
+              <label class="checkbox-row">
+                <input id="index-changed-only" type="checkbox">
+                <span>仅索引当前变更文件（changed-only，结果统计可能不完整）</span>
+              </label>
+            </div>
+            <div id="index-error" class="alert alert-error is-hidden" role="alert"></div>
+            <div class="form-actions">
+              <button type="submit" id="index-submit" class="btn btn-primary">启动索引任务</button>
+              <button type="button" id="index-refresh-btn" class="btn btn-small">刷新任务</button>
+              <span id="index-progress" class="muted" aria-live="polite"></span>
+            </div>
+          </form>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>索引任务列表</h3>
+                <p class="panel-sub">展示任务进度、计数统计、变更文件摘要、取消与 JSON/Markdown 下载。</p>
+              </div>
+            </div>
+            <div id="index-tasks-list" class="history-list" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <section id="view-mcp" class="view is-hidden" aria-label="MCP 配置">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">P2 · MCP 配置助手</div>
+              <h2>MCP 只读服务配置</h2>
+              <p>基于同一份 MCP 工具定义（5 个只读工具）生成 stdio 客户端配置，并可执行只读自检（initialize / list_tools / 安全工具调用摘要）。</p>
+            </div>
+          </div>
+          <div class="panel form-panel">
+            <div class="field-row two-col">
+              <label class="field">
+                <span class="field-label">仓库根目录</span>
+                <input id="mcp-repo-root" type="text" value="." maxlength="4096" autocomplete="off">
+                <span class="field-help">必须存在且可读；路径不会越出所选仓库根目录。</span>
+              </label>
+              <div class="field">
+                <span class="field-label">操作</span>
+                <div class="inline-actions">
+                  <button type="button" id="mcp-load-btn" class="btn btn-small">生成配置</button>
+                  <button type="button" id="mcp-copy-btn" class="btn btn-small">复制 JSON</button>
+                  <button type="button" id="mcp-selfcheck-btn" class="btn btn-primary btn-small">只读自检</button>
+                </div>
+              </div>
+            </div>
+            <div id="mcp-error" class="alert alert-error is-hidden" role="alert"></div>
+            <div id="mcp-selfcheck-result" class="alert is-hidden" role="status"></div>
+          </div>
+          <div class="wb-layout p2-two-col">
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h3>客户端配置片段</h3>
+                  <p class="panel-sub">使用当前 Python 以 stdio 启动 repoguard mcp；仅本地标准输入输出。</p>
+                </div>
+              </div>
+              <pre id="mcp-config-json" class="log-output">正在生成 MCP 配置...</pre>
+              <ul id="mcp-instructions" class="p2-list"></ul>
+            </section>
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h3>MCP 只读工具</h3>
+                  <p id="mcp-tool-summary" class="panel-sub">正在加载工具列表...</p>
+                </div>
+              </div>
+              <div id="mcp-tools-list" class="p2-list"></div>
+            </section>
+          </div>
+        </section>
+
+        <section id="view-settings" class="view is-hidden" aria-label="设置与模型">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">P2 · 本地配置与 LLM 连通性</div>
+              <h2>设置与模型</h2>
+              <p>配置来源为进程环境变量 &gt; .env &gt; 默认值；密钥字段仅显示是否已配置，留空表示保持已有值。</p>
+            </div>
+            <div class="inline-actions">
+              <button type="button" id="settings-refresh-btn" class="btn btn-small">重新读取</button>
+              <button type="button" id="settings-save-btn" class="btn btn-primary btn-small">保存到 .env</button>
+              <button type="button" id="settings-llm-test-btn" class="btn btn-small">测试 LLM 连接</button>
+            </div>
+          </div>
+          <div id="settings-restart" class="alert alert-warn is-hidden" role="status"></div>
+          <div id="settings-error" class="alert alert-error is-hidden" role="alert"></div>
+          <div id="settings-success" class="alert alert-ok is-hidden" role="status"></div>
+          <div id="settings-llm-test-result" class="alert is-hidden" role="status"></div>
+          <p id="settings-notice" class="notice">正在读取本地配置...</p>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>LLM / 模型</h3>
+                <p id="settings-llm-readiness" class="panel-sub">正在读取模型就绪状态...</p>
+              </div>
+            </div>
+            <div id="settings-llm-fields" class="settings-grid"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>GitHub 与私有仓库 / Worker</h3>
+                <p id="settings-github-readiness" class="panel-sub">正在读取 GitHub 认证就绪状态...</p>
+              </div>
+            </div>
+            <div id="settings-github-fields" class="settings-grid"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>本地服务</h3>
+                <p class="panel-sub">重启工作台/受管 Worker 后生效；不会把配置写入 SQLite 或日志。</p>
+              </div>
+            </div>
+            <div id="settings-service-fields" class="settings-grid"></div>
           </div>
         </section>
 

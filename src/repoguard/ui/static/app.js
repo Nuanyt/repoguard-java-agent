@@ -2,7 +2,12 @@ const UI_HEADER = { "X-RepoGuard-UI": "1" };
 const VIEW_TITLES = {
   dashboard: ["启动中心", "查看服务、模型、存储、IDE Bridge 与扫描能力状态"],
   scan: ["代码扫描", "审查本次提供的 diff 或本地 git 提交范围"],
-  workbench: ["逐行扫描", "IDE 当前文件/选区、本地文件/文件夹与 GitHub 公开仓库逐行扫描"],
+  workbench: ["逐行扫描", "IntelliJ / VS Code 当前文件/选区、本地文件与 GitHub 仓库逐行扫描"],
+  github: ["GitHub 与 Worker", "私有仓库认证状态、可选 Worker 服务、日志与队列"],
+  eval: ["评测任务", "固定白名单离线评测任务、test 警告确认与结果下载"],
+  index: ["索引任务", "仓库只读索引任务、增量/强制重建与统计"],
+  mcp: ["MCP 配置", "生成 stdio 客户端配置并执行只读自检"],
+  settings: ["设置与模型", "本地 .env 配置脱敏编辑与 LLM 连通性测试"],
   history: ["历史记录", "查看已保存的审查报告摘要"],
   report: ["报告详情", "完整发现、证据与导出"],
 };
@@ -21,7 +26,7 @@ const SOURCE_LABELS = {
   ide_vscode: "VS Code 当前文档",
   ide_intellij: "IntelliJ 当前文档",
   local_folder: "本地文件/文件夹",
-  github_repo: "GitHub 公开仓库",
+  github_repo: "GitHub 仓库",
   diff_file: "diff 文件/文本",
   git_range: "本地 git 范围",
 };
@@ -64,6 +69,22 @@ const state = {
   wbIdeRequesting: false,
   wbFeedback: {},
   wbExpandedFindings: new Set(),
+  githubAuth: null,
+  workerStatus: null,
+  workerBusy: false,
+  workerPollTimer: null,
+  queueOffset: 0,
+  queueLimit: 10,
+  queueTotal: 0,
+  queueCounts: {},
+  evalTasks: [],
+  evalPollTimer: null,
+  evalObservedActive: false,
+  indexTasks: [],
+  indexPollTimer: null,
+  mcpConfig: null,
+  settingsSnapshot: null,
+  settingsBusy: false,
   wbCode: {
     scanId: "",
     filePath: "",
@@ -289,6 +310,16 @@ function setView(view) {
   } else if (view === "workbench") {
     refreshIdeStatus({ silent: true });
     loadFeedbackStats();
+  } else if (view === "github") {
+    loadGithubWorkerPage();
+  } else if (view === "eval") {
+    loadTasks("eval");
+  } else if (view === "index") {
+    loadTasks("index");
+  } else if (view === "mcp") {
+    loadMcpPage();
+  } else if (view === "settings") {
+    loadSettingsPage();
   }
 }
 
@@ -301,6 +332,8 @@ async function fetchStatus() {
     renderRules(data.rules || []);
     updateLlmHint();
     updateWbLiveWarning();
+    renderGithubAuthControls();
+    updateEvalLiveHint();
     if (data.ide) renderIdeStatus(data.ide);
   } catch (error) {
     renderStatusError(error);
@@ -369,10 +402,11 @@ function renderStatusCards(status) {
       title: "IDE Bridge",
       badgeText: ide.connected ? "已连接" : "未连接",
       badgeClass: ide.connected ? "badge-ok" : "badge-grey",
-      value: ide.connected ? `${ide.client_type || "IDE"}${ide.project_root ? ` · ${ide.project_root_name || shortText(ide.project_root, 24)}` : ""}` : "等待 VS Code 扩展",
+      value: ide.connected ? `${ide.client_type || "IDE"}${ide.project_root ? ` · ${ide.project_root_name || shortText(ide.project_root, 24)}` : ""}` : "等待 IntelliJ / VS Code 扩展",
       details: [
-        ide.connected ? `活动文件：${ideContext.file_path || "-"}` : "请在工作台“逐行扫描”页按 ide/vscode/README.md 启用扩展。",
+        ide.connected ? `活动文件：${ideContext.file_path || "-"}` : "请在“逐行扫描”页按 ide/vscode/README.md 或 ide/intellij/README.md 启用对应扩展/插件。",
         ide.connected && ideContext.is_dirty ? "当前活动文档含未保存修改（显式扫描时由扩展发送缓冲区）。" : null,
+        !ide.connected ? "未连接时仅扫描磁盘文件，无法读取未保存内容（IntelliJ / VS Code 同理）。" : null,
         ide.last_scan_id ? `最近扫描：${shortText(ide.last_scan_id, 24)}${ide.stale ? "（结果已过期，需重新扫描）" : ""}` : "尚未通过 IDE 创建扫描。",
         "仅回环 WebSocket；状态只含元数据，不包含源码或 token。",
       ],
@@ -407,6 +441,11 @@ function renderStatusCards(status) {
   );
 
   const githubMissing = Array.isArray(github.missing) ? github.missing : [];
+  const githubAuth = status.github_auth || {};
+  const authModes = Array.isArray(githubAuth.modes) ? githubAuth.modes : [];
+  const authModeSummary = authModes.length
+    ? authModes.map((mode) => `${mode.label || mode.id}:${mode.ready ? "就绪" : "缺配置"}`).join(" · ")
+    : "公开访问始终可用";
   cards.append(
     createCard({
       title: "GitHub 集成",
@@ -414,10 +453,11 @@ function renderStatusCards(status) {
       badgeClass: github.configured ? "badge-ok" : "badge-grey",
       value: `白名单 ${github.allowlist_size ?? 0} 个仓库`,
       details: [
-        `App 凭据：${github.app_configured ? "已配置" : "未配置"}`,
+        `App 凭据：${github.app_configured ? "已配置" : "未配置"} · 本地 PAT：${githubAuth.pat_configured ? "已配置" : "未配置"}`,
         `Webhook：${github.webhook_configured ? "已配置" : "未配置"}`,
-        githubMissing.length ? `待配置：${githubMissing.join("、")}` : "GitHub 配置项齐全。",
-        features.github_repo_scan ? "P1 支持公开 GitHub 仓库只读扫描（无需 App 凭据，固定 commit SHA）。" : "公开仓库扫描未启用。",
+        `认证方式：${authModeSummary}`,
+        githubMissing.length ? `App 待配置：${githubMissing.join("、")}` : "GitHub App 配置项齐全。",
+        features.github_repo_scan ? "支持 GitHub 公开与授权私有仓库只读扫描（固定 commit SHA，allowlist 校验）。" : "GitHub 仓库扫描未启用。",
       ],
     }),
   );
@@ -428,29 +468,41 @@ function renderStatusCards(status) {
     const parts = Object.entries(counts).map(([key, value]) => `${key}=${value}`);
     queueDetail = `队列任务：${queue.total ?? 0} 个${parts.length ? `（${parts.join("，")}）` : ""}`;
   }
+  const workerReady = worker.ready !== false;
+  let workerBadgeText = worker.configured ? "配置完整" : "未配置";
+  let workerBadgeClass = worker.configured ? "badge-warn" : "badge-grey";
+  if (worker.state === "running") {
+    workerBadgeText = "运行中";
+    workerBadgeClass = "badge-ok";
+  } else if (worker.state === "error") {
+    workerBadgeText = "错误";
+    workerBadgeClass = "badge-danger";
+  }
   cards.append(
     createCard({
-      title: "后台 Worker",
-      badgeText: worker.configured ? "配置完整" : "未配置",
-      badgeClass: worker.configured ? "badge-warn" : "badge-grey",
-      value: worker.managed_by_ui ? "界面托管" : "独立 CLI 运行",
+      title: "后台 Worker（可选）",
+      badgeText: workerBadgeText,
+      badgeClass: workerBadgeClass,
+      value: worker.managed_by_ui ? `界面托管 · ${worker.state || "stopped"}` : "独立 CLI 运行",
       details: [
         queueDetail,
-        "P0/P1 不支持界面启停 Worker；请使用 repoguard worker 命令。",
+        `配置就绪：${worker.config && worker.config.github_app_configured ? "App 已配置" : "App 未配置"} · allowlist ${worker.config && worker.config.allowlist_size != null ? worker.config.allowlist_size : 0} 个 · 数据库：${worker.config && worker.config.db_configured ? "已配置" : "未配置"}`,
+        Array.isArray(worker.missing_config) && worker.missing_config.length ? `Worker 待补齐：${worker.missing_config.join("、")}` : (workerReady ? "启动前配置检查就绪。" : "启动前配置检查未通过。"),
+        worker.managed_by_ui ? "可在“GitHub 与 Worker”页显式启动/停止/重启并查看日志；不启动不影响扫描、评测与索引。" : "P2 本地工作台应提供界面托管；若未启用请检查启动参数。",
       ],
     }),
   );
 
   cards.append(
     createCard({
-      title: "当前可用能力",
-      badgeText: "P1",
+      title: "P2 可用能力",
+      badgeText: "P2",
       badgeClass: "badge-ok",
-      value: "统一扫描 + 逐行可视化",
+      value: "IntelliJ + 私有仓库 + 服务管理",
       details: [
-        `支持：diff / git 范围审查（${features.diff_review ? "可用" : "不可用"}）、历史记录与报告导出。`,
-        `新增：本地文件/文件夹扫描（${features.folder_scan ? "可用" : "不可用"}）、IDE Bridge 当前文件/选区扫描（${features.ide_bridge ? "可用" : "不可用"}）、公开 GitHub 仓库扫描（${features.github_repo_scan ? "可用" : "不可用"}）。`,
-        "不开放：界面启停 Worker、配置编辑、私有仓库完整流程（P2+）；不会执行仓库代码或自动修复。",
+        `统一扫描：本地文件（${features.folder_scan ? "可用" : "不可用"}）、IDE Bridge（${features.ide_bridge ? "可用" : "不可用"}）、GitHub 仓库（${features.github_repo_scan ? "可用" : "不可用"}）。`,
+        `新增：Worker 界面管理（${features.worker_control ? "可用" : "不可用"}）、配置编辑（${features.settings_edit ? "可用" : "不可用"}）、私有仓库认证（${features.github_private_repo ? "可用" : "不可用"}）、评测任务（${features.eval_tasks ? "可用" : "不可用"}）、索引任务（${features.index_tasks ? "可用" : "不可用"}）、MCP 配置（${features.mcp_config ? "可用" : "不可用"}）。`,
+        "不开放：桌面安装器、内部 skills 注册表、逐行 LLM 深度审计、自动修复、执行仓库代码/构建（P3+）。",
       ],
     }),
   );
@@ -1212,6 +1264,8 @@ function pendingIdeStatus() {
     last_scan: null,
     stale: false,
     stale_reason: null,
+    disk_only: true,
+    fallback_notice: "未连接 IntelliJ 插件，仅扫描磁盘文件，无法读取未保存内容（VS Code 插件未连接时同理）",
   };
 }
 
@@ -1223,7 +1277,7 @@ function renderIdeStatus(ide) {
   if (ideChip) {
     ideChip.textContent = connected ? `IDE：已连接（${data.client_type || "IDE"}）` : "IDE：未连接";
     ideChip.className = `chip ${connected ? "chip-ok" : "chip-muted"}`;
-    ideChip.title = connected ? `项目根：${data.project_root || "-"}` : "IDE 扩展未连接；仍可使用本地/GitHub 扫描";
+    ideChip.title = connected ? `项目根：${data.project_root || "-"}` : "IDE 扩展未连接；仍可使用本地文件与 GitHub 仓库扫描";
   }
   const badge = $("wb-ide-badge");
   const summary = $("wb-ide-summary");
@@ -1233,14 +1287,14 @@ function renderIdeStatus(ide) {
   badge.className = `badge ${connected ? "badge-ok" : "badge-grey"}`;
   summary.textContent = connected
     ? `${data.client_type || "IDE"} · 项目根：${data.project_root || "-"}`
-    : "IDE 扩展未连接（本地文件/文件夹与 GitHub 公开仓库扫描仍可用）";
+    : "IDE 扩展/插件未连接（本地文件/文件夹与 GitHub 公开/私有仓库扫描仍可用）";
   contextNode.replaceChildren();
   if (!connected) {
     contextNode.append(
       el(
         "div",
         "muted",
-        "尚未连接。请先启动本地工作台，再在 VS Code 中启用 RepoGuard 本地桥接扩展（见 ide/vscode/README.md）。扩展仅在你显式点击扫描时发送当前缓冲区。",
+        "尚未连接。请先启动本地工作台，再在 IntelliJ IDEA 中安装/启用 RepoGuard 插件（见 ide/intellij/README.md）或 VS Code 扩展（见 ide/vscode/README.md）。扩展/插件仅在你显式点击扫描时发送当前缓冲区。未连接时仅扫描磁盘文件，无法读取未保存内容（IntelliJ / VS Code 同理），请复制文件路径:行号到 IDE 打开。",
       ),
     );
     if (data.last_scan_id) {
@@ -1278,7 +1332,7 @@ function renderIdeStatus(ide) {
     }
   } else {
     contextNode.append(
-      el("div", "muted", "已连接，但尚未收到活动文件元数据。请在 VS Code 中打开并聚焦受支持的 .java 或 MyBatis .xml 文件。"),
+      el("div", "muted", "已连接，但尚未收到活动文件元数据。请在 IntelliJ IDEA 或 VS Code 中打开并聚焦受支持的 .java 或 MyBatis .xml 文件。"),
     );
   }
   if (data.last_scan_id) {
@@ -1351,7 +1405,7 @@ async function requestIdeScan(target, explicitOptions = null) {
   try {
     const ideBefore = await refreshIdeStatus({ silent: true, autoOpen: false });
     if (!ideBefore || !ideBefore.connected) {
-      showWbError("IDE 扩展未连接。请按 ide/vscode/README.md 启用扩展并打开项目，或改用本地/GitHub 扫描。");
+      showWbError("IDE 扩展/插件未连接。请按 ide/intellij/README.md 或 ide/vscode/README.md 安装/启用并打开项目；未连接时仅扫描磁盘文件，无法读取未保存内容，可改用本地文件或 GitHub 扫描。");
       setWbProgress("");
       return;
     }
@@ -1386,7 +1440,7 @@ async function requestIdeScan(target, explicitOptions = null) {
         return;
       }
     }
-    showWbError("等待扩展提交扫描超时：请确认 VS Code 已打开受支持的 Java/XML 文件且位于活动编辑器，然后重试。");
+    showWbError("等待扩展/插件提交扫描超时：请确认 IntelliJ IDEA 或 VS Code 已打开受支持的 Java/XML 文件且位于活动编辑器，然后重试。");
     setWbProgress("");
   } catch (error) {
     showWbError(`IDE 扫描请求失败：${error.message || "未知错误"}`);
@@ -1394,6 +1448,61 @@ async function requestIdeScan(target, explicitOptions = null) {
   } finally {
     state.wbIdeRequesting = false;
   }
+}
+
+function authModeLabel(mode) {
+  if (mode === "app") return "GitHub App";
+  if (mode === "pat") return "本地 PAT";
+  return "公开访问";
+}
+
+function selectedGithubAuthMode() {
+  const node = $("wb-github-auth-mode");
+  const value = node ? node.value : "public";
+  return ["public", "app", "pat"].includes(value) ? value : "public";
+}
+
+function renderGithubAuthControls() {
+  const select = $("wb-github-auth-mode");
+  const statusNode = $("wb-github-auth-status");
+  const guidance = $("wb-github-auth-guidance");
+  if (!select || !statusNode || !guidance) return;
+  const auth = (state.status && state.status.github_auth) || {};
+  const modes = Array.isArray(auth.modes) ? auth.modes : [];
+  const mode = selectedGithubAuthMode();
+  const info = modes.find((item) => item && item.id === mode) || null;
+  const ready = mode === "public" ? true : Boolean(info && info.ready);
+  const missing = info && Array.isArray(info.missing) ? info.missing : [];
+  statusNode.textContent = ready
+    ? `当前选择：${authModeLabel(mode)} · 配置就绪`
+    : `当前选择：${authModeLabel(mode)} · 缺少配置：${missing.length ? missing.join("、") : "请前往设置检查"}`;
+  if (!ready) {
+    let text = "";
+    if (mode === "app") {
+      text = "GitHub App 模式需要 APP ID、可读私钥路径、Installation ID 与 allowlist；请前往“设置与模型”补齐并在 GitHub 安装 App 到目标仓库。";
+    } else if (mode === "pat") {
+      text = "本地 PAT 模式需要配置 PAT 或可读的 PAT 文件，并配置 allowlist；PAT 文件建议 chmod 600 且不要提交到版本库。";
+    }
+    guidance.textContent = text;
+    show(guidance, Boolean(text));
+  } else {
+    guidance.textContent = "";
+    show(guidance, false);
+  }
+}
+
+function githubErrorGuidance(error) {
+  const code = String((error && error.code) || "");
+  const status = Number(error && error.status);
+  if (code === "GITHUB_REPO_NOT_ALLOWED") return "私有仓库认证前必须把 owner/repo 加入 allowlist（REPOGUARD_GITHUB_ALLOWED_REPOS），保存配置后重试。";
+  if (code === "GITHUB_APP_NOT_INSTALLED") return "GitHub App 未安装到该仓库或 installation_id 不正确；请在 GitHub 安装/授权目标仓库，或改用本地 PAT。";
+  if (code === "GITHUB_APP_CONFIG_INVALID" || code === "GITHUB_AUTH_CONFIG_MISSING") return "GitHub App 配置不完整或私钥不可读；请前往“设置与模型”检查 App ID、私钥路径与 Installation ID。";
+  if (code === "GITHUB_PAT_MISSING" || code === "GITHUB_PAT_UNREADABLE" || code === "GITHUB_PAT_INVALID") return "本地 PAT 未配置、文件不可读或格式非法；请重新配置 PAT 或 PAT 文件，并确认权限为 chmod 600。";
+  if (code === "GITHUB_AUTH_REQUIRED" || code === "GITHUB_AUTH_FAILED" || code === "GITHUB_FORBIDDEN" || status === 401 || status === 403 || status === 451) return "认证失败或无权访问：请检查 GitHub App 安装与 contents: read 权限，或 PAT 是否具备目标仓库读取权限；私有仓库请确认认证方式选择正确。";
+  if (code === "GITHUB_RATE_LIMITED" || status === 429) return "GitHub 限流：请稍后重试；如频繁触发，请配置认证模式并降低请求频率。";
+  if (code === "GITHUB_REPO_NOT_FOUND" || status === 404) return "仓库/分支/commit 不存在或当前凭据无权访问；私有仓库请切换 GitHub App 或本地 PAT，并检查 allowlist 与权限。";
+  if (code === "GITHUB_TIMEOUT") return "GitHub 请求超时：请检查本机网络/代理与 GitHub 连通性后重试。";
+  return "请检查仓库名称 owner/repo、ref、认证模式与 allowlist 配置；错误信息不会包含 token 或私钥内容。";
 }
 
 function renderGithubInspectResult(data) {
@@ -1408,12 +1517,14 @@ function renderGithubInspectResult(data) {
   const tree = data.tree || {};
   const head = el("div", "wb-inspect-head");
   head.append(el("strong", "", data.repo || "-"));
-  head.append(makeBadge(`公开仓库`, "badge-ok"));
+  head.append(makeBadge(data.private ? "私有仓库" : "公开仓库", data.private ? "badge-warn" : "badge-ok"));
+  head.append(makeBadge(`${data.auth_label || authModeLabel(data.auth_mode)}`, "badge-grey"));
   head.append(makeBadge(`commit ${shortHash(data.commit_sha)}`, "badge-grey"));
   head.append(makeBadge(`默认分支 ${data.default_branch || "-"}`, "badge-grey"));
   container.append(head);
   const meta = el("div", "wb-inspect-meta muted");
   meta.textContent = [
+    `认证方式：${data.auth_label || authModeLabel(data.auth_mode)}（${data.auth_mode || "public"}）`,
     `解析 ref：${data.ref || "-"}`,
     `可见 commit SHA：${data.commit_sha || "-"}`,
     `仓库体积（GitHub 元数据）：${data.size_kb ?? 0} KB`,
@@ -1459,10 +1570,11 @@ async function inspectGithubRepo() {
   hideWbError();
   const repo = $("wb-github-repo") ? $("wb-github-repo").value.trim() : "";
   if (!repo) {
-    showWbError("请填写公开 GitHub 仓库（owner/repo 或仓库地址）。");
+    showWbError("请填写 GitHub 仓库（owner/repo 或仓库地址）。");
     return;
   }
-  const payload = { repo };
+  const authMode = selectedGithubAuthMode();
+  const payload = { repo, auth_mode: authMode };
   const ref = $("wb-github-ref") ? $("wb-github-ref").value.trim() : "";
   const directory = $("wb-github-path") ? $("wb-github-path").value.trim() : "";
   if (ref) payload.ref = ref;
@@ -1473,7 +1585,7 @@ async function inspectGithubRepo() {
     button.disabled = true;
     button.textContent = "检查中...";
   }
-  setWbProgress("正在读取公开仓库元数据与文件树...");
+  setWbProgress(`正在读取仓库元数据与文件树（${authModeLabel(authMode)}）...`);
   try {
     const data = await apiFetch("/ui/api/github/repo/inspect", {
       method: "POST",
@@ -1483,7 +1595,7 @@ async function inspectGithubRepo() {
     setWbProgress("仓库文件树检查完成");
   } catch (error) {
     renderGithubInspectResult(null);
-    showWbError(`仓库检查失败：${error.message || "未知错误"}`);
+    showWbError(`仓库检查失败：${error.message || "未知错误"}；${githubErrorGuidance(error)}`);
     setWbProgress("");
   } finally {
     if (button) {
@@ -1539,12 +1651,12 @@ async function submitUnifiedScan(event) {
   } else {
     const repo = $("wb-github-repo") ? $("wb-github-repo").value.trim() : "";
     if (!repo) {
-      showWbError("请填写公开 GitHub 仓库（owner/repo 或仓库地址）。");
+      showWbError("请填写 GitHub 仓库（owner/repo 或仓库地址）。");
       return;
     }
     const ref = $("wb-github-ref") ? $("wb-github-ref").value.trim() : "";
     const directory = $("wb-github-path") ? $("wb-github-path").value.trim() : "";
-    payload = { source: "github_repo", repo, ...options };
+    payload = { source: "github_repo", repo, auth_mode: selectedGithubAuthMode(), ...options };
     if (ref) payload.ref = ref;
     if (directory) payload.directory = directory;
     requestMeta = { kind: "github", payload, source: "github_repo" };
@@ -1567,7 +1679,8 @@ async function submitCreateScan(payload, requestMeta) {
     await beginWorkbenchScan(created.scan_id, created);
     toast("扫描任务已创建");
   } catch (error) {
-    showWbError(`创建扫描失败：${error.message || "未知错误"}`);
+    const suffix = requestMeta && requestMeta.kind === "github" ? `；${githubErrorGuidance(error)}` : "";
+    showWbError(`创建扫描失败：${error.message || "未知错误"}${suffix}`);
     setWbProgress("");
   } finally {
     state.wbCreating = false;
@@ -2080,7 +2193,7 @@ function renderUnavailableViewer(payload, file) {
   const terminal = TERMINAL_STATUSES.has(status);
   let message;
   if (!terminal) {
-    message = "正在准备只读源码快照（例如 GitHub 公开仓库下载/解压或本地索引中），完成后会自动加载逐行代码。";
+    message = "正在准备只读源码快照（例如 GitHub 仓库下载/解压或本地索引中），完成后会自动加载逐行代码。";
   } else if (status === "failed" || status === "cancelled") {
     message = "扫描未完成或失败，临时源码快照已清理。请调整后重新扫描。";
   } else {
@@ -3045,7 +3158,7 @@ async function rescanCurrent() {
   if (String(scan.source || "").startsWith("ide_")) {
     const ide = await refreshIdeStatus({ silent: true, autoOpen: false });
     if (!ide || !ide.connected) {
-      showWbError("IDE 扩展未连接，无法基于当前缓冲区重新扫描；请先重新连接扩展或改用本地/GitHub 扫描。");
+      showWbError("IDE 扩展/插件未连接，无法基于当前缓冲区重新扫描；请先重新连接扩展/插件或改用本地文件/GitHub 扫描（未连接时仅扫描磁盘文件，无法读取未保存内容）。");
       return;
     }
     const target = scan.target_scope === "selection" || scan.scope === "selection" ? "selection" : "current_file";
@@ -3178,6 +3291,993 @@ async function loadFeedbackStats() {
   }
 }
 
+
+function workerStateText(state) {
+  const labels = {
+    stopped: "已停止",
+    starting: "启动中",
+    running: "运行中",
+    stopping: "停止中",
+    error: "错误",
+  };
+  return labels[state] || state || "已停止";
+}
+
+function renderGithubAuthCards() {
+  const container = $("gh-auth-cards");
+  if (!container) return;
+  container.replaceChildren();
+  const auth = (state.status && state.status.github_auth) || {};
+  const modes = Array.isArray(auth.modes) ? auth.modes : [];
+  const labels = { public: "公开访问", app: "GitHub App", pat: "本地 PAT" };
+  const values = {
+    public: "无需凭据",
+    app: auth.app_configured ? (auth.private_key_readable ? "App 已配置，私钥可读" : "App 已配置，私钥不可读") : "App 未配置",
+    pat: auth.pat_configured ? (auth.pat_file_readable ? "PAT 已配置，文件可读" : "PAT 已配置") : "PAT 未配置",
+  };
+  for (const id of ["public", "app", "pat"]) {
+    const info = modes.find((item) => item && item.id === id) || { id, label: labels[id], ready: id === "public", missing: [] };
+    const ready = id === "public" ? true : Boolean(info.ready);
+    const missing = Array.isArray(info.missing) ? info.missing : [];
+    container.append(
+      createCard({
+        title: labels[id],
+        badgeText: ready ? "就绪" : "缺少配置",
+        badgeClass: ready ? "badge-ok" : "badge-warn",
+        value: values[id],
+        details: [
+          id === "public" ? "公开仓库无需凭据，直接按固定 commit SHA 只读拉取。" : null,
+          id === "app" ? "需要 App ID、可读私钥、Installation ID 与 allowlist，并将 App 安装到目标仓库。" : null,
+          id === "pat" ? "PAT 或 PAT 文件仅保存在本地；私有访问仍需 allowlist。" : null,
+          `allowlist 数量：${auth.allowlist_size ?? 0}`,
+          missing.length ? `缺少：${missing.join("、")}` : (ready ? "配置检查通过。" : "请前往“设置与模型”补齐。"),
+        ],
+      }),
+    );
+  }
+}
+
+function renderWorkerStatus(data) {
+  const summary = $("worker-summary");
+  const missingNode = $("worker-missing");
+  if (!summary) return;
+  const info = data || {};
+  state.workerStatus = info;
+  summary.replaceChildren();
+  const config = info.config || {};
+  summary.append(
+    createCard({
+      title: "运行状态",
+      badgeText: workerStateText(info.state),
+      badgeClass: info.state === "running" ? "badge-ok" : info.state === "error" ? "badge-danger" : "badge-grey",
+      value: info.running ? `PID ${info.pid ?? "-"}` : "未运行",
+      details: [
+        `服务：${info.service || "worker"}（白名单：${(info.allowed_services || ["worker"]).join("、")}）`,
+        `开始：${formatTime(info.started_at)} · 停止：${formatTime(info.stopped_at)}`,
+        `退出码：${formatValue(info.exit_code)} · 轮询间隔：${info.poll_interval_s ?? "-"}s`,
+        `状态记录：${Array.isArray(info.state_history) && info.state_history.length ? info.state_history.join(" → ") : "-"}`,
+      ],
+    }),
+  );
+  summary.append(
+    createCard({
+      title: "配置检查",
+      badgeText: info.ready ? "就绪" : "缺少配置",
+      badgeClass: info.ready ? "badge-ok" : "badge-warn",
+      value: `allowlist ${config.allowlist_size ?? 0} 个`,
+      details: [
+        `GitHub App：${config.github_app_configured ? "已配置" : "未配置"} · Webhook：${config.webhook_configured ? "已配置" : "未配置"} · 数据库：${config.db_configured ? "已配置" : "未配置"}`,
+        `日志：${info.log_path || ".repoguard/logs/worker.log"}`,
+        `运行摘要：${info.runtime_path || ".repoguard/run/worker.json"}`,
+      ],
+    }),
+  );
+  const missing = Array.isArray(info.missing_config) ? info.missing_config : [];
+  if (missing.length) {
+    missingNode.textContent = `Worker 启动前配置检查未通过，请补齐：${missing.join("、")}`;
+    show(missingNode, true);
+  } else {
+    missingNode.textContent = "";
+    show(missingNode, false);
+  }
+  if (info.last_error) {
+    setError($("worker-error"), `最近错误：${info.last_error}`);
+  }
+  const busy = Boolean(state.workerBusy);
+  const running = Boolean(info.running);
+  if ($("worker-start-btn")) $("worker-start-btn").disabled = busy || running;
+  if ($("worker-stop-btn")) $("worker-stop-btn").disabled = busy || !running;
+  if ($("worker-restart-btn")) $("worker-restart-btn").disabled = busy;
+}
+
+async function refreshWorkerStatus({ silent = false } = {}) {
+  try {
+    const data = await apiFetch("/ui/api/services/worker/status");
+    if (!silent) setError($("worker-error"), "");
+    renderWorkerStatus(data);
+    return data;
+  } catch (error) {
+    if (!silent) setError($("worker-error"), `读取 Worker 状态失败：${error.message || "未知错误"}`);
+    return null;
+  }
+}
+
+async function workerAction(action) {
+  if (state.workerBusy) return;
+  state.workerBusy = true;
+  setError($("worker-error"), "");
+  setError($("worker-missing"), "");
+  renderWorkerStatus(state.workerStatus || {});
+  try {
+    const data = await apiFetch(`/ui/api/services/worker/${encodeURIComponent(action)}`, { method: "POST" });
+    renderWorkerStatus(data);
+    toast(`Worker ${action} 完成：${workerStateText(data.state)}`);
+    await loadWorkerLogs({ silent: true });
+    await loadQueueJobs({ silent: true });
+    fetchStatus();
+  } catch (error) {
+    const missing = error.details && Array.isArray(error.details.missing) ? error.details.missing : [];
+    const suffix = missing.length ? `（缺少：${missing.join("、")}）` : "";
+    setError($("worker-error"), `Worker ${action} 失败：${error.message || "未知错误"}${suffix}`);
+    toast("Worker 操作失败");
+    await refreshWorkerStatus({ silent: true });
+  } finally {
+    state.workerBusy = false;
+    if (state.workerStatus) renderWorkerStatus(state.workerStatus);
+  }
+}
+
+async function loadWorkerLogs({ silent = false } = {}) {
+  const output = $("worker-logs-output");
+  if (!output) return;
+  const tail = $("worker-logs-tail") ? $("worker-logs-tail").value : "200";
+  try {
+    const data = await apiFetch(`/ui/api/services/worker/logs?tail=${encodeURIComponent(tail)}`);
+    const lines = Array.isArray(data.lines) ? data.lines : [];
+    output.textContent = lines.length ? lines.join("\n") : "暂无 Worker 日志。";
+  } catch (error) {
+    if (!silent) output.textContent = `Worker 日志加载失败：${error.message || "未知错误"}`;
+  }
+}
+
+function queueJobStatusBadge(status) {
+  const raw = String(status || "unknown").toLowerCase();
+  if (raw === "succeeded") return makeBadge(raw, "badge-ok");
+  if (raw === "running") return makeBadge(raw, "badge-warn");
+  if (raw === "failed") return makeBadge(raw, "badge-danger");
+  if (raw === "queued") return makeBadge(raw, "badge-grey");
+  return makeBadge(raw, "badge-grey");
+}
+
+function renderQueueJobs(data) {
+  const list = $("queue-jobs-list");
+  const countsNode = $("queue-counts");
+  if (!list) return;
+  list.replaceChildren();
+  if (countsNode) {
+    countsNode.replaceChildren();
+    const counts = data.counts || {};
+    const entries = Object.entries(counts);
+    if (!entries.length) countsNode.append(el("span", "muted", "暂无队列统计"));
+    for (const [key, value] of entries) countsNode.append(makeBadge(`${key}：${value}`, "badge-grey"));
+  }
+  const items = Array.isArray(data.items) ? data.items : [];
+  if (!items.length) {
+    list.append(el("div", "empty-state", "暂无符合条件的队列任务。"));
+  } else {
+    for (const item of items) {
+      const row = el("div", "history-item p2-job-item");
+      const left = el("div");
+      left.append(el("div", "history-repo", `${item.repo || "-"} #${item.pr_number ?? "-"}`));
+      const parts = [
+        `job #${item.id ?? "-"}`,
+        `attempts ${item.attempts ?? 0}`,
+        `head ${shortHash(item.head_sha)}`,
+        `base ${shortHash(item.base_sha)}`,
+        item.run_id ? `run ${shortText(item.run_id, 20)}` : null,
+        `更新 ${formatTime(item.updated_at)}`,
+      ].filter(Boolean);
+      left.append(el("div", "history-meta", parts.join(" · ")));
+      if (item.last_error) left.append(el("div", "history-meta", `最近错误：${item.last_error}`));
+      const middle = el("div", "history-stats");
+      middle.append(queueJobStatusBadge(item.status));
+      row.append(left, middle);
+      list.append(row);
+    }
+  }
+  const total = Number(data.total) || 0;
+  const offset = Number(data.offset) || 0;
+  const limit = Number(data.limit) || state.queueLimit;
+  const itemsOnPage = items.length;
+  const pages = Math.max(1, Math.ceil(total / limit));
+  const page = Math.min(pages, Math.floor(offset / limit) + 1);
+  if ($("queue-summary")) {
+    $("queue-summary").textContent = total === 0 ? "共 0 个任务" : `共 ${total} 个任务，显示第 ${offset + 1}-${Math.min(total, offset + itemsOnPage)} 个`;
+  }
+  if ($("queue-page-info")) $("queue-page-info").textContent = `第 ${page} / ${pages} 页`;
+  if ($("queue-prev-btn")) $("queue-prev-btn").disabled = offset <= 0;
+  if ($("queue-next-btn")) $("queue-next-btn").disabled = offset + limit >= total;
+}
+
+async function loadQueueJobs({ silent = false } = {}) {
+  const params = new URLSearchParams({
+    limit: String(state.queueLimit),
+    offset: String(state.queueOffset),
+  });
+  const status = $("queue-status-filter") ? $("queue-status-filter").value : "";
+  if (status) params.set("status", status);
+  try {
+    const data = await apiFetch(`/ui/api/jobs?${params.toString()}`);
+    state.queueTotal = Number(data.total) || 0;
+    renderQueueJobs(data);
+  } catch (error) {
+    if (!silent) {
+      setError($("worker-error"), `读取队列任务失败：${error.message || "未知错误"}`);
+      if ($("queue-jobs-list")) $("queue-jobs-list").replaceChildren();
+    }
+  }
+}
+
+function renderWebhookInfo() {
+  const node = $("webhook-url-info");
+  if (!node) return;
+  const origin = window.location && window.location.origin ? String(window.location.origin) : "127.0.0.1";
+  const fullUrl = `${origin}/webhooks/github`;
+  state.webhookUrl = fullUrl;
+  node.textContent = [
+    `Webhook URL（当前本地工作台）：${fullUrl}`,
+    "路径固定为 /webhooks/github，仅接受本地回环访问。",
+    "GitHub 公网投递时需要自行提供 HTTPS 隧道或反向代理并转发到该路径。",
+    "建议事件：pull_request；Content-Type：application/json；签名头：X-Hub-Signature-256。",
+    "Webhook Secret 请在“设置与模型”中配置到本地 .env（界面不会回显明文）。",
+    "Worker 为可选服务：不启动 Worker 时不会消费队列执行审查。",
+  ].join("\n");
+}
+
+async function loadGithubWorkerPage() {
+  renderWebhookInfo();
+  await fetchStatus();
+  renderGithubAuthCards();
+  await Promise.all([
+    refreshWorkerStatus({ silent: true }),
+    loadWorkerLogs({ silent: true }),
+    loadQueueJobs({ silent: true }),
+  ]);
+}
+
+function formatDurationMs(value) {
+  const ms = Number(value);
+  if (!Number.isFinite(ms) || ms < 0) return "-";
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  if (ms < 60000) return `${(ms / 1000).toFixed(1)} s`;
+  return `${(ms / 60000).toFixed(1)} min`;
+}
+
+function taskStatusBadge(status) {
+  const raw = String(status || "unknown").toLowerCase();
+  if (raw === "succeeded") return makeBadge("succeeded", "badge-ok");
+  if (raw === "running" || raw === "queued") return makeBadge(raw, "badge-warn");
+  if (raw === "failed") return makeBadge("failed", "badge-danger");
+  if (raw === "cancelled") return makeBadge("cancelled", "badge-grey");
+  return makeBadge(raw, "badge-grey");
+}
+
+function taskErrorMessage(error) {
+  const details = error && error.details && Array.isArray(error.details.missing)
+    ? `（缺少：${error.details.missing.join("、")}）`
+    : "";
+  return `${error.message || "未知错误"}${details}`;
+}
+
+function appendTaskLogPanel(container, task) {
+  const details = el("details", "wb-inspect-details p2-task-log-details");
+  details.append(el("summary", "", "查看脱敏日志"));
+  const pre = el("pre", "log-output p2-task-log", "点击下方按钮加载日志。");
+  const btn = el("button", "btn btn-small", "加载日志");
+  btn.type = "button";
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    try {
+      const data = await apiFetch(`/ui/api/tasks/${encodeURIComponent(task.task_id)}/logs?tail=200`);
+      const lines = Array.isArray(data.lines) ? data.lines : [];
+      pre.textContent = lines.length ? lines.join("\n") : "暂无任务日志。";
+    } catch (error) {
+      pre.textContent = `日志加载失败：${taskErrorMessage(error)}`;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  details.append(btn, pre);
+  container.append(details);
+}
+
+function renderEvalTaskResult(container, task) {
+  const evaluation = task.result && task.result.evaluation ? task.result.evaluation : null;
+  if (!evaluation) return;
+  const liveLabel = evaluation.is_live ? "live 真实模型" : "stub 离线结果（非真实模型）";
+  const head = el("div", "inline-actions");
+  head.append(makeBadge(liveLabel, evaluation.is_live ? "badge-warn" : "badge-grey"));
+  head.append(el("span", "field-help", evaluation.execution_label || ""));
+  container.append(head);
+  const meta = [
+    `mode：${evaluation.mode || task.params.mode || "-"}`,
+    `agent_backend：${evaluation.agent_backend || "-"}`,
+    `split：${evaluation.split || task.params.split || "-"}`,
+    `dataset：${evaluation.dataset || task.params.dataset || "-"}`,
+    `用例：${evaluation.case_count ?? "-"}`,
+    `失败用例：${evaluation.failed_cases ?? 0}`,
+    `跳过用例：${evaluation.skipped_cases ?? 0}`,
+    `成本：${evaluation.total_cost_cny != null ? evaluation.total_cost_cny : "-"} CNY / 上限 ${evaluation.max_cost_cny != null ? evaluation.max_cost_cny : "-"} CNY`,
+    `模型：${evaluation.model || "-"}`,
+  ].filter(Boolean);
+  container.append(el("div", "wb-inspect-meta muted", meta.join(" · ")));
+  if (evaluation.test_holdout_note) {
+    container.append(el("div", "field-help", evaluation.test_holdout_note));
+  }
+  const metrics = evaluation.metrics && typeof evaluation.metrics === "object" ? Object.entries(evaluation.metrics) : [];
+  if (metrics.length) {
+    const parts = metrics.slice(0, 8).map(([key, value]) => `${key}=${typeof value === "object" ? JSON.stringify(value) : value}`);
+    container.append(el("div", "field-help", `指标摘要：${parts.join(" · ")}`));
+  }
+  if (evaluation.failed_cases || evaluation.skipped_cases) {
+    container.append(makeBadge(`存在失败 ${evaluation.failed_cases ?? 0} / 跳过 ${evaluation.skipped_cases ?? 0} 用例`, "badge-warn"));
+  }
+}
+
+function renderIndexTaskResult(container, task) {
+  const index = task.result && task.result.index ? task.result.index : null;
+  if (!index) return;
+  const counts = index.counts && typeof index.counts === "object" ? index.counts : {};
+  const countParts = Object.entries(counts).map(([key, value]) => `${key}=${value}`);
+  const stats = [
+    `缓存：${index.cache_file || ".repoguard/index"}`,
+    `文件：${index.files ?? "-"}（Java ${index.java ?? "-"} · MyBatis XML ${index.mybatis_xml ?? "-"} · 配置 ${index.config ?? "-"}）`,
+    `复用：${index.reused ?? "-"} · 重建：${index.rebuilt ?? "-"} · 移除：${index.removed ?? "-"} · 失败：${index.failed ?? "-"}`,
+    `耗时：${formatDurationMs(index.elapsed_ms)} · force=${Boolean(index.force)} · changed_only=${Boolean(index.changed_only)}`,
+    countParts.length ? `计数：${countParts.join("，")}` : null,
+  ].filter(Boolean);
+  container.append(el("div", "wb-inspect-meta muted", stats.join(" · ")));
+  const rebuilt = Array.isArray(index.rebuilt_paths) ? index.rebuilt_paths : [];
+  const removed = Array.isArray(index.removed_paths) ? index.removed_paths : [];
+  if (rebuilt.length) {
+    const block = el("details", "wb-inspect-details");
+    block.append(el("summary", "", `重建文件路径（最多 200 条，当前 ${rebuilt.length} 条）`));
+    const list = el("ul", "wb-inspect-list");
+    for (const path of rebuilt.slice(0, 200)) list.append(el("li", "", String(path)));
+    block.append(list);
+    container.append(block);
+  }
+  if (removed.length) {
+    const block = el("details", "wb-inspect-details");
+    block.append(el("summary", "", `移除文件路径（最多 200 条，当前 ${removed.length} 条）`));
+    const list = el("ul", "wb-inspect-list");
+    for (const path of removed.slice(0, 200)) list.append(el("li", "", String(path)));
+    block.append(list);
+    container.append(block);
+  }
+}
+
+function renderTaskCard(task, kind) {
+  const card = el("article", "history-item p2-task-card");
+  const head = el("div", "p2-task-head");
+  head.append(el("strong", "", `${kind === "eval" ? "评测" : "索引"}任务 ${task.task_id || "-"}`));
+  head.append(taskStatusBadge(task.status));
+  if (task.cancel_requested && !task.terminal) head.append(makeBadge("取消中", "badge-warn"));
+  head.append(el("span", "muted", `创建 ${formatTime(task.created_at)} · 结束 ${formatTime(task.finished_at)}`));
+  card.append(head);
+
+  const params = task.params || {};
+  if (kind === "eval") {
+    const parts = [
+      `dataset=${params.dataset || "-"}`,
+      `split=${params.split || "-"}`,
+      `mode=${params.mode || "-"}`,
+      `backend=${params.agent_backend || "offline"}`,
+      params.max_findings != null ? `max_findings=${params.max_findings}` : null,
+      params.max_cost_cny != null ? `max_cost_cny=${params.max_cost_cny}` : null,
+    ].filter(Boolean);
+    card.append(el("div", "history-meta", parts.join(" · ")));
+  } else {
+    const parts = [
+      `repo_root=${params.repo_root || "-"}`,
+      `cache_dir=${params.cache_dir || ".repoguard/index"}`,
+      `force=${Boolean(params.force)}`,
+      `changed_only=${Boolean(params.changed_only)}`,
+    ];
+    card.append(el("div", "history-meta", parts.join(" · ")));
+  }
+
+  const progress = task.progress || {};
+  const progressParts = [
+    `状态：${progress.stage || task.status || "-"}`,
+    `耗时：${formatDurationMs(progress.elapsed_ms)}`,
+    progress.cost_cny != null ? `成本：${progress.cost_cny} CNY` : null,
+    progress.case_count != null ? `用例：${progress.case_count}（失败 ${progress.failed_cases ?? 0}，跳过 ${progress.skipped_cases ?? 0}）` : null,
+    progress.files != null ? `文件：${progress.files}（失败 ${progress.failed_files ?? 0}）` : null,
+  ].filter(Boolean);
+  card.append(el("div", "history-meta", progressParts.join(" · ")));
+
+  if (kind === "eval") renderEvalTaskResult(card, task);
+  else renderIndexTaskResult(card, task);
+
+  if (task.error) {
+    card.append(el("div", "alert alert-error", `${task.error.code || "TASK_ERROR"}：${task.error.message || "任务失败"}`));
+  }
+
+  const actions = el("div", "inline-actions p2-task-actions");
+  if (!task.terminal) {
+    const cancelBtn = el("button", "btn btn-small", "取消任务");
+    cancelBtn.type = "button";
+    cancelBtn.addEventListener("click", () => cancelTask(task.task_id, kind));
+    actions.append(cancelBtn);
+  }
+  const jsonBtn = el("button", "btn btn-small", "下载 JSON");
+  jsonBtn.type = "button";
+  jsonBtn.disabled = task.status !== "succeeded";
+  jsonBtn.addEventListener("click", async () => {
+    try {
+      await apiDownload(`/ui/api/tasks/${encodeURIComponent(task.task_id)}/download?format=json`, `${task.task_id}.json`);
+    } catch (error) {
+      toast(`下载 JSON 失败：${taskErrorMessage(error)}`);
+    }
+  });
+  const mdBtn = el("button", "btn btn-small", "下载 Markdown");
+  mdBtn.type = "button";
+  mdBtn.disabled = task.status !== "succeeded";
+  mdBtn.addEventListener("click", async () => {
+    try {
+      await apiDownload(`/ui/api/tasks/${encodeURIComponent(task.task_id)}/download?format=md`, `${task.task_id}.md`);
+    } catch (error) {
+      toast(`下载 Markdown 失败：${taskErrorMessage(error)}`);
+    }
+  });
+  actions.append(jsonBtn, mdBtn);
+  card.append(actions);
+  appendTaskLogPanel(card, task);
+  return card;
+}
+
+function renderTasksList(kind, tasks) {
+  const list = $(kind === "eval" ? "eval-tasks-list" : "index-tasks-list");
+  if (!list) return;
+  list.replaceChildren();
+  if (!Array.isArray(tasks) || tasks.length === 0) {
+    list.append(el("div", "empty-state", kind === "eval" ? "暂无评测任务。" : "暂无索引任务。"));
+    return;
+  }
+  for (const task of tasks) list.append(renderTaskCard(task, kind));
+}
+
+function ensureTaskPolling(kind) {
+  const key = kind === "eval" ? "evalPollTimer" : "indexPollTimer";
+  if (state[key]) return;
+  state[key] = window.setInterval(() => {
+    if (document.hidden) return;
+    if (state.activeView !== kind) return;
+    const tasks = kind === "eval" ? state.evalTasks : state.indexTasks;
+    if (Array.isArray(tasks) && tasks.some((task) => !task.terminal)) {
+      loadTasks(kind, { silent: true });
+    }
+  }, 2000);
+}
+
+async function loadTasks(kind, { silent = false } = {}) {
+  try {
+    const data = await apiFetch(`/ui/api/tasks?kind=${encodeURIComponent(kind)}`);
+    const items = Array.isArray(data.items) ? data.items : [];
+    if (kind === "eval") state.evalTasks = items;
+    else state.indexTasks = items;
+    renderTasksList(kind, items);
+    ensureTaskPolling(kind);
+    return items;
+  } catch (error) {
+    if (!silent) {
+      const node = $(kind === "eval" ? "eval-error" : "index-error");
+      setError(node, `加载任务列表失败：${taskErrorMessage(error)}`);
+    }
+    return [];
+  }
+}
+
+async function cancelTask(taskId, kind) {
+  try {
+    await apiFetch(`/ui/api/tasks/${encodeURIComponent(taskId)}/cancel`, { method: "POST" });
+    toast("已提交取消请求");
+    await loadTasks(kind, { silent: true });
+  } catch (error) {
+    const node = $(kind === "eval" ? "eval-error" : "index-error");
+    setError(node, `取消任务失败：${taskErrorMessage(error)}`);
+  }
+}
+
+function updateEvalLiveHint() {
+  const hint = $("eval-live-hint");
+  if (!hint) return;
+  const mode = $("eval-mode") ? $("eval-mode").value : "rules";
+  const backend = $("eval-backend") ? $("eval-backend").value : "offline";
+  const llm = (state.status && state.status.llm) || {};
+  const missing = Array.isArray(llm.missing) ? llm.missing : [];
+  if (mode === "agent" && backend === "live") {
+    const text = llm.ready
+      ? "live 后端将调用真实 LLM；请确认预算上限，任务会记录 live 标签与成本。"
+      : `当前 LLM 配置不完整，live 预检会阻止启动；缺少：${missing.length ? missing.join("、") : "provider/model/API Key/Base URL"}。请到“设置与模型”补齐或改用 offline stub。`;
+    hint.textContent = text;
+    show(hint, true);
+  } else if (mode === "agent" && backend === "offline") {
+    hint.textContent = "offline 为本地确定性 stub（非真实模型），不发起外部请求；结果会明确标记 stub。";
+    show(hint, true);
+  } else {
+    hint.textContent = "";
+    show(hint, false);
+  }
+}
+
+function updateEvalTestWarning() {
+  const split = $("eval-split") ? $("eval-split").value : "val";
+  const warning = $("eval-test-warning");
+  if (!warning) return;
+  show(warning, split === "test");
+}
+
+function readOptionalPositiveInt(node, label) {
+  if (!node) return null;
+  const raw = String(node.value || "").trim();
+  if (raw === "") return null;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1 || value > 100) {
+    throw new Error(`${label} 必须为 1-100 的整数，或留空。`);
+  }
+  return value;
+}
+
+function readOptionalNonNegative(node, label) {
+  if (!node) return null;
+  const raw = String(node.value || "").trim();
+  if (raw === "") return null;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0) {
+    throw new Error(`${label} 必须为不小于 0 的数字，或留空。`);
+  }
+  return value;
+}
+
+async function submitEvalTask(event) {
+  if (event) event.preventDefault();
+  setError($("eval-error"), "");
+  const submit = $("eval-submit");
+  const progress = $("eval-progress");
+  try {
+    const dataset = $("eval-dataset") ? $("eval-dataset").value.trim() : "";
+    if (!dataset) throw new Error("请填写评测数据集路径。");
+    const split = $("eval-split") ? $("eval-split").value : "val";
+    const mode = $("eval-mode") ? $("eval-mode").value : "rules";
+    const backend = mode === "agent" && $("eval-backend") ? $("eval-backend").value : "offline";
+    if (split === "test" && $("eval-test-confirm") && !$("eval-test-confirm").checked) {
+      throw new Error("test split 为冻结测试集，必须显式勾选警告确认后才能启动。");
+    }
+    const payload = {
+      dataset,
+      split,
+      mode,
+      agent_backend: backend,
+    };
+    if (split === "test") payload.confirm_test = true;
+    if (mode === "agent") {
+      const maxFindings = readOptionalPositiveInt($("eval-max-findings"), "最大发现数");
+      const maxCost = readOptionalNonNegative($("eval-max-cost-cny"), "最大成本");
+      if (maxFindings !== null) payload.max_findings = maxFindings;
+      if (maxCost !== null) payload.max_cost_cny = maxCost;
+    }
+    if (submit) submit.disabled = true;
+    if (progress) progress.textContent = "正在启动评测任务...";
+    const created = await apiFetch("/ui/api/tasks/eval", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (progress) progress.textContent = `已启动评测任务：${created.task_id || "-"}`;
+    toast("评测任务已启动");
+    await loadTasks("eval");
+  } catch (error) {
+    if (progress) progress.textContent = "";
+    setError($("eval-error"), `启动评测失败：${taskErrorMessage(error)}`);
+  } finally {
+    if (submit) submit.disabled = false;
+  }
+}
+
+async function submitIndexTask(event) {
+  if (event) event.preventDefault();
+  setError($("index-error"), "");
+  const submit = $("index-submit");
+  const progress = $("index-progress");
+  try {
+    const repoRoot = $("index-repo-root") ? $("index-repo-root").value.trim() : "";
+    if (!repoRoot) throw new Error("请填写索引仓库根目录。");
+    const payload = {
+      repo_root: repoRoot,
+      force: Boolean($("index-force") && $("index-force").checked),
+      changed_only: Boolean($("index-changed-only") && $("index-changed-only").checked),
+    };
+    const cacheDir = $("index-cache-dir") ? $("index-cache-dir").value.trim() : "";
+    if (cacheDir) payload.cache_dir = cacheDir;
+    if (submit) submit.disabled = true;
+    if (progress) progress.textContent = "正在启动索引任务...";
+    const created = await apiFetch("/ui/api/tasks/index", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (progress) progress.textContent = `已启动索引任务：${created.task_id || "-"}`;
+    toast("索引任务已启动");
+    await loadTasks("index");
+  } catch (error) {
+    if (progress) progress.textContent = "";
+    setError($("index-error"), `启动索引失败：${taskErrorMessage(error)}`);
+  } finally {
+    if (submit) submit.disabled = false;
+  }
+}
+
+function renderMcpConfig(data) {
+  const config = data || {};
+  state.mcpConfig = config;
+  if ($("mcp-config-json")) $("mcp-config-json").textContent = config.snippet || config.config_json || "配置为空";
+  if ($("mcp-tool-summary")) {
+    $("mcp-tool-summary").textContent = `运输方式：${config.transport || "stdio"} · 工具数量：${config.tool_count ?? 0} · 仓库根：${config.repo_root || "-"}`;
+  }
+  const toolsList = $("mcp-tools-list");
+  if (toolsList) {
+    toolsList.replaceChildren();
+    const tools = Array.isArray(config.tools) ? config.tools : [];
+    for (const tool of tools) {
+      const row = el("div", "p2-list-item");
+      row.append(el("strong", "", tool.name || "-"));
+      row.append(makeBadge(tool.read_only ? "只读" : "未知", tool.read_only ? "badge-ok" : "badge-warn"));
+      row.append(el("div", "field-help", tool.description || ""));
+      toolsList.append(row);
+    }
+  }
+  const instructions = $("mcp-instructions");
+  if (instructions) {
+    instructions.replaceChildren();
+    for (const line of Array.isArray(config.instructions) ? config.instructions : []) {
+      instructions.append(el("li", "", line));
+    }
+    for (const line of Array.isArray(config.security_notes) ? config.security_notes : []) {
+      instructions.append(el("li", "muted", line));
+    }
+  }
+}
+
+async function loadMcpPage() {
+  setError($("mcp-error"), "");
+  const root = $("mcp-repo-root") ? $("mcp-repo-root").value.trim() : ".";
+  if ($("mcp-config-json")) $("mcp-config-json").textContent = "正在生成 MCP 配置...";
+  try {
+    const data = await apiFetch(`/ui/api/mcp/config?repo_root=${encodeURIComponent(root || ".")}`);
+    renderMcpConfig(data);
+  } catch (error) {
+    if ($("mcp-config-json")) $("mcp-config-json").textContent = "配置生成失败";
+    setError($("mcp-error"), `生成 MCP 配置失败：${error.message || "未知错误"}`);
+  }
+}
+
+async function runMcpSelfCheck() {
+  setError($("mcp-error"), "");
+  const resultNode = $("mcp-selfcheck-result");
+  const button = $("mcp-selfcheck-btn");
+  const root = $("mcp-repo-root") ? $("mcp-repo-root").value.trim() : ".";
+  if (button) button.disabled = true;
+  if (resultNode) {
+    resultNode.textContent = "正在执行只读自检（initialize / list_tools / search_code）...";
+    resultNode.className = "alert is-hidden";
+  }
+  try {
+    const data = await apiFetch("/ui/api/mcp/self-check", {
+      method: "POST",
+      body: JSON.stringify({ repo_root: root || "." }),
+    });
+    if (resultNode) {
+      resultNode.textContent = [
+        `自检通过：${data.message || "OK"}`,
+        `服务器：${data.server_name || "-"} · 协议：${data.protocol_version || "-"} · 运输：${data.transport || "stdio"}`,
+        `工具：${data.tool_count ?? "-"}/${data.expected_tool_count ?? "-"} 匹配=${Boolean(data.tools_match)} · 探针工具：${data.checked_tool || "-"} · 调用成功=${Boolean(data.call_ok)}`,
+        `只返回摘要字符数：${data.result_chars ?? 0} · 耗时：${formatDurationMs(data.latency_ms)}`,
+      ].join("\n");
+      resultNode.className = "alert alert-ok";
+    }
+    toast("MCP 只读自检通过");
+  } catch (error) {
+    if (resultNode) {
+      const code = error.code || "MCP_SELF_CHECK_FAILED";
+      resultNode.textContent = `自检失败（${code}）：${error.message || "未知错误"}`;
+      resultNode.className = "alert alert-error";
+    }
+    toast("MCP 自检失败");
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+function renderSettingsField(entry) {
+  const wrapper = el("div", "setting-field");
+  const label = el("label", "field");
+  const labelText = el("span", "field-label", `${entry.label || entry.key}（${entry.key}）`);
+  label.append(labelText);
+  let input;
+  if (entry.kind === "bool") {
+    input = document.createElement("select");
+    for (const value of ["true", "false"]) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      input.append(option);
+    }
+    input.value = String(entry.value || entry.default || "false") === "true" ? "true" : "false";
+  } else {
+    input = document.createElement("input");
+    input.type = entry.secret ? "password" : (entry.kind === "int" || entry.kind === "float" ? "number" : "text");
+    if (entry.kind === "int") input.step = "1";
+    if (entry.kind === "float") input.step = "any";
+    if (entry.secret) {
+      input.value = "";
+      input.placeholder = entry.configured ? (entry.masked_value || "已配置（******）") : "未配置（留空保持不变）";
+      input.autocomplete = "new-password";
+    } else {
+      input.value = entry.value ?? entry.default ?? "";
+    }
+  }
+  input.className = "settings-input";
+  input.dataset.envKey = entry.key;
+  input.dataset.secret = entry.secret ? "1" : "0";
+  input.dataset.kind = entry.kind || "string";
+  label.append(input);
+  const meta = el("span", "field-help");
+  const source = entry.source_label || entry.source || "默认值";
+  const secretState = entry.secret ? (entry.configured ? "密钥已配置（******），留空保持已有值" : "密钥未配置") : "";
+  meta.textContent = [
+    source ? `来源：${source}` : null,
+    secretState,
+    entry.help || null,
+    entry.default ? `默认：${entry.default}` : null,
+  ].filter(Boolean).join(" · ");
+  label.append(meta);
+  wrapper.append(label);
+  return wrapper;
+}
+
+function renderSettingsSection(containerId, snapshot, section) {
+  const container = $(containerId);
+  if (!container) return;
+  container.replaceChildren();
+  const sectionInfo = snapshot.sections && snapshot.sections[section] ? snapshot.sections[section] : {};
+  const keys = Array.isArray(sectionInfo.fields) ? sectionInfo.fields : [];
+  const fields = snapshot.fields || {};
+  for (const key of keys) {
+    const entry = fields[key];
+    if (!entry) continue;
+    container.append(renderSettingsField(entry));
+  }
+}
+
+function renderSettingsPage(data) {
+  if (!data) return;
+  state.settingsSnapshot = data;
+  const readiness = data.readiness || {};
+  const llm = readiness.llm || {};
+  const github = readiness.github || {};
+  if ($("settings-notice")) {
+    $("settings-notice").textContent = `${data.notice || ""}${data.env_file ? ` 配置文件：${data.env_file}` : ""}`;
+  }
+  if ($("settings-llm-readiness")) {
+    const missing = Array.isArray(llm.missing) ? llm.missing : [];
+    $("settings-llm-readiness").textContent = llm.ready
+      ? `模型配置就绪：${llm.provider || "-"} / ${llm.model || "-"}`
+      : `模型配置未就绪；缺少：${missing.length ? missing.join("、") : "provider/model/API Key/Base URL"}`;
+  }
+  if ($("settings-github-readiness")) {
+    const modes = Array.isArray(github.auth_modes) ? github.auth_modes : [];
+    const modeText = modes.map((mode) => `${mode.label || mode.id}:${mode.ready ? "就绪" : "缺配置"}`).join(" · ");
+    $("settings-github-readiness").textContent = `allowlist ${github.allowlist_size ?? 0} 个 · ${modeText || "公开访问可用"}`;
+  }
+  show($("settings-restart"), Boolean(data.restart_required));
+  if ($("settings-restart") && data.restart_required) {
+    $("settings-restart").textContent = "配置已保存；请重启本地工作台或受管 Worker 使变更生效（界面不会显示密钥明文）。";
+  }
+  renderSettingsSection("settings-llm-fields", data, "llm");
+  renderSettingsSection("settings-github-fields", data, "github");
+  renderSettingsSection("settings-service-fields", data, "service");
+}
+
+async function loadSettingsPage() {
+  setError($("settings-error"), "");
+  try {
+    const data = await apiFetch("/ui/api/settings");
+    renderSettingsPage(data);
+  } catch (error) {
+    setError($("settings-error"), `读取本地配置失败：${error.message || "未知错误"}`);
+  }
+}
+
+function collectSettingsPayload(containerId) {
+  const container = $(containerId);
+  const payload = {};
+  if (!container) return payload;
+  for (const input of container.querySelectorAll(".settings-input")) {
+    const key = input.dataset.envKey;
+    if (!key) continue;
+    const secret = input.dataset.secret === "1";
+    const value = String(input.value || "");
+    if (secret && value.trim() === "") continue;
+    payload[key] = value;
+  }
+  return payload;
+}
+
+async function saveSettings() {
+  if (state.settingsBusy) return;
+  state.settingsBusy = true;
+  setError($("settings-error"), "");
+  setError($("settings-success"), "");
+  const button = $("settings-save-btn");
+  if (button) button.disabled = true;
+  try {
+    const payload = {
+      ...collectSettingsPayload("settings-llm-fields"),
+      ...collectSettingsPayload("settings-github-fields"),
+      ...collectSettingsPayload("settings-service-fields"),
+    };
+    if (!Object.keys(payload).length) throw new Error("没有可保存的配置字段。");
+    const result = await apiFetch("/ui/api/settings", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+    if (result.settings) renderSettingsPage(result.settings);
+    const updated = Array.isArray(result.updated_keys) ? result.updated_keys.length : 0;
+    const kept = Array.isArray(result.kept_secret_keys) ? result.kept_secret_keys.length : 0;
+    const success = $("settings-success");
+    if (success) {
+      success.textContent = `已保存到本地 .env（更新 ${updated} 项，保留密钥 ${kept} 项）；请重启工作台或受管 Worker 使变更生效。`;
+      show(success, true);
+    }
+    toast("配置已保存");
+    fetchStatus();
+  } catch (error) {
+    setError($("settings-error"), `保存配置失败：${error.message || "未知错误"}`);
+    toast("保存配置失败");
+  } finally {
+    state.settingsBusy = false;
+    if (button) button.disabled = false;
+  }
+}
+
+async function testSettingsLlm() {
+  if (state.settingsBusy) return;
+  state.settingsBusy = true;
+  setError($("settings-error"), "");
+  const resultNode = $("settings-llm-test-result");
+  const button = $("settings-llm-test-btn");
+  if (button) button.disabled = true;
+  if (resultNode) {
+    resultNode.className = "alert";
+    resultNode.textContent = "正在测试 LLM 连接...";
+    show(resultNode, true);
+  }
+  try {
+    const payload = collectSettingsPayload("settings-llm-fields");
+    const data = await apiFetch("/ui/api/config/llm/test", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    const stats = data.stats || {};
+    if (resultNode) {
+      resultNode.className = "alert alert-ok";
+      resultNode.textContent = [
+        `连接成功：${data.provider || "-"} / ${data.model || "-"} · 耗时 ${formatDurationMs(data.latency_ms)}`,
+        `tokens：prompt ${stats.prompt_tokens ?? 0} / completion ${stats.completion_tokens ?? 0} / total ${stats.total_tokens ?? 0} · 估算成本 ${stats.estimated_cost_cny ?? 0} CNY`,
+        "响应只统计字符数，不保存或显示模型返回内容与密钥。",
+      ].join("\n");
+    }
+    toast("LLM 连接测试成功");
+  } catch (error) {
+    const missing = error.details && Array.isArray(error.details.missing) ? error.details.missing : [];
+    const suffix = missing.length ? `；缺少：${missing.join("、")}` : "";
+    if (resultNode) {
+      resultNode.className = "alert alert-error";
+      resultNode.textContent = `连接测试失败（${error.code || `HTTP ${error.status || "-"}`}）：${error.message || "未知错误"}${suffix}`;
+    }
+    toast("LLM 连接测试失败");
+  } finally {
+    state.settingsBusy = false;
+    if (button) button.disabled = false;
+  }
+}
+
+function bindP2Events() {
+  if ($("gh-refresh-btn")) {
+    $("gh-refresh-btn").addEventListener("click", async () => {
+      await loadGithubWorkerPage();
+      toast("GitHub 与队列已刷新");
+    });
+  }
+  if ($("worker-refresh-btn")) {
+    $("worker-refresh-btn").addEventListener("click", async () => {
+      await refreshWorkerStatus();
+      await loadWorkerLogs();
+      await loadQueueJobs();
+      toast("Worker 状态已刷新");
+    });
+  }
+  if ($("worker-start-btn")) $("worker-start-btn").addEventListener("click", () => workerAction("start"));
+  if ($("worker-stop-btn")) $("worker-stop-btn").addEventListener("click", () => workerAction("stop"));
+  if ($("worker-restart-btn")) $("worker-restart-btn").addEventListener("click", () => workerAction("restart"));
+  if ($("worker-logs-refresh-btn")) $("worker-logs-refresh-btn").addEventListener("click", () => loadWorkerLogs());
+  if ($("worker-logs-tail")) $("worker-logs-tail").addEventListener("change", () => loadWorkerLogs());
+  if ($("queue-status-filter")) {
+    $("queue-status-filter").addEventListener("change", () => {
+      state.queueOffset = 0;
+      loadQueueJobs();
+    });
+  }
+  if ($("queue-refresh-btn")) {
+    $("queue-refresh-btn").addEventListener("click", () => loadQueueJobs());
+  }
+  if ($("queue-prev-btn")) {
+    $("queue-prev-btn").addEventListener("click", () => {
+      state.queueOffset = Math.max(0, state.queueOffset - state.queueLimit);
+      loadQueueJobs();
+    });
+  }
+  if ($("queue-next-btn")) {
+    $("queue-next-btn").addEventListener("click", () => {
+      if (state.queueOffset + state.queueLimit < state.queueTotal) {
+        state.queueOffset += state.queueLimit;
+        loadQueueJobs();
+      }
+    });
+  }
+  if ($("webhook-copy-btn")) {
+    $("webhook-copy-btn").addEventListener("click", async () => {
+      const ok = await copyText(state.webhookUrl || "");
+      toast(ok ? "Webhook 地址已复制" : "复制失败，请手动选择地址");
+    });
+  }
+  if ($("eval-form")) $("eval-form").addEventListener("submit", submitEvalTask);
+  if ($("eval-refresh-btn")) $("eval-refresh-btn").addEventListener("click", () => loadTasks("eval"));
+  if ($("eval-split")) $("eval-split").addEventListener("change", () => {
+    updateEvalTestWarning();
+    if ($("eval-split").value !== "test" && $("eval-test-confirm")) $("eval-test-confirm").checked = false;
+  });
+  if ($("eval-mode")) $("eval-mode").addEventListener("change", updateEvalLiveHint);
+  if ($("eval-backend")) $("eval-backend").addEventListener("change", updateEvalLiveHint);
+  if ($("index-form")) $("index-form").addEventListener("submit", submitIndexTask);
+  if ($("index-refresh-btn")) $("index-refresh-btn").addEventListener("click", () => loadTasks("index"));
+  if ($("mcp-load-btn")) $("mcp-load-btn").addEventListener("click", loadMcpPage);
+  if ($("mcp-copy-btn")) {
+    $("mcp-copy-btn").addEventListener("click", async () => {
+      const snippet = state.mcpConfig && (state.mcpConfig.snippet || state.mcpConfig.config_json);
+      if (!snippet) {
+        toast("请先生成 MCP 配置");
+        return;
+      }
+      const ok = await copyText(snippet);
+      toast(ok ? "MCP JSON 已复制" : "复制失败，请手动选择配置文本");
+    });
+  }
+  if ($("mcp-selfcheck-btn")) $("mcp-selfcheck-btn").addEventListener("click", runMcpSelfCheck);
+  if ($("settings-refresh-btn")) $("settings-refresh-btn").addEventListener("click", loadSettingsPage);
+  if ($("settings-save-btn")) $("settings-save-btn").addEventListener("click", saveSettings);
+  if ($("settings-llm-test-btn")) $("settings-llm-test-btn").addEventListener("click", testSettingsLlm);
+  if (!state.workerPollTimer) {
+    state.workerPollTimer = window.setInterval(() => {
+      if (document.hidden) return;
+      if (state.activeView !== "github") return;
+      if (state.workerBusy) return;
+      refreshWorkerStatus({ silent: true });
+      loadQueueJobs({ silent: true });
+    }, 5000);
+  }
+}
+
 function bindWorkbenchEvents() {
   for (const button of document.querySelectorAll("[data-wb-source]")) {
     button.addEventListener("click", () => setWbSource(button.dataset.wbSource));
@@ -3208,6 +4308,13 @@ function bindWorkbenchEvents() {
   if ($("wb-github-inspect-btn")) {
     $("wb-github-inspect-btn").addEventListener("click", inspectGithubRepo);
   }
+  if ($("wb-github-auth-mode")) {
+    $("wb-github-auth-mode").addEventListener("change", () => {
+      renderGithubAuthControls();
+      hideWbError();
+      if ($("wb-github-inspect-result")) renderGithubInspectResult(null);
+    });
+  }
   if ($("wb-scan-cancel")) $("wb-scan-cancel").addEventListener("click", cancelCurrentScan);
   if ($("wb-rescan-btn")) $("wb-rescan-btn").addEventListener("click", rescanCurrent);
   if ($("wb-load-more")) {
@@ -3221,6 +4328,9 @@ function bindWorkbenchEvents() {
   window.addEventListener("beforeunload", () => {
     stopWorkbenchStreams();
     if (state.idePollTimer) window.clearInterval(state.idePollTimer);
+    if (state.workerPollTimer) window.clearInterval(state.workerPollTimer);
+    if (state.evalPollTimer) window.clearInterval(state.evalPollTimer);
+    if (state.indexPollTimer) window.clearInterval(state.indexPollTimer);
   });
 }
 
@@ -3286,8 +4396,11 @@ function bindEvents() {
 function init() {
   bindEvents();
   bindWorkbenchEvents();
+  bindP2Events();
   setScanMode("diff");
   setWbSource("ide");
+  updateEvalTestWarning();
+  updateEvalLiveHint();
   fetchStatus();
   loadLogs();
   refreshIdeStatus({ silent: true, autoOpen: false });
