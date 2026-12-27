@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>RepoGuard 本地工作台</title>
+  <link rel="stylesheet" href="/ui/assets/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">RG</div>
+        <div>
+          <div class="brand-name">RepoGuard</div>
+          <div class="brand-sub">本地审查工作台</div>
+        </div>
+      </div>
+      <nav class="nav" aria-label="主导航">
+        <button type="button" class="nav-item is-active" data-view="dashboard">启动中心</button>
+        <button type="button" class="nav-item" data-view="scan">代码扫描</button>
+        <button type="button" class="nav-item" data-view="history">历史记录</button>
+      </nav>
+      <div class="sidebar-note">
+        <div class="note-title">本地模式</div>
+        <p>仅监听本机回环地址，页面不会暴露 API Key 或密钥配置。</p>
+      </div>
+      <div class="sidebar-footer">
+        <span id="sidebar-version">版本 -</span>
+        <span class="dot" aria-hidden="true"></span>
+        <span>P0</span>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div>
+          <h1 id="top-title">启动中心</h1>
+          <p id="top-subtitle" class="top-subtitle">查看服务、模型、存储与扫描能力状态</p>
+        </div>
+        <div class="topbar-actions">
+          <span id="model-chip" class="chip chip-muted">模型加载中</span>
+          <span id="database-chip" class="chip chip-muted">存储加载中</span>
+          <button type="button" id="refresh-status-btn" class="btn btn-ghost btn-small">刷新状态</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <section id="view-dashboard" class="view" aria-labelledby="top-title">
+          <div class="hero-card">
+            <div>
+              <div class="eyebrow">P0 · 一键启动与图形化基础</div>
+              <h2>先看运行状态，再开始一次本地代码审查</h2>
+              <p>当前版本支持 diff 文件/文本与本地 git 提交范围审查，结果自动保存到历史记录，可查看并导出 JSON / Markdown 报告。</p>
+            </div>
+            <div class="hero-actions">
+              <button type="button" class="btn btn-primary" data-goto="scan">开始代码扫描</button>
+              <button type="button" class="btn" data-goto="history">查看历史记录</button>
+            </div>
+          </div>
+
+          <div id="status-cards" class="card-grid" aria-live="polite">
+            <div class="card skeleton-card">正在读取本地服务状态...</div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>本地运行日志</h3>
+                <p class="panel-sub">只展示脱敏后的启动摘要，最多显示最近 100 行</p>
+              </div>
+              <button type="button" id="refresh-logs-btn" class="btn btn-ghost btn-small">刷新日志</button>
+            </div>
+            <pre id="logs-output" class="log-output">正在加载日志...</pre>
+          </div>
+        </section>
+
+        <section id="view-scan" class="view is-hidden" aria-label="代码扫描">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">P0 可用能力</div>
+              <h2>本地代码扫描</h2>
+              <p>只审查本次提供的 diff 或 git 提交差异，不执行仓库代码、不自动修改代码。</p>
+            </div>
+            <div class="mode-switch" role="tablist" aria-label="扫描方式">
+              <button type="button" class="mode-btn is-active" data-scan-mode="diff" role="tab" aria-selected="true">上传 / 粘贴 diff</button>
+              <button type="button" class="mode-btn" data-scan-mode="git" role="tab" aria-selected="false">本地 git 范围</button>
+            </div>
+          </div>
+
+          <form id="scan-form" class="panel form-panel" novalidate>
+            <div id="diff-fields" class="field-group">
+              <div class="field-row two-col">
+                <label class="field">
+                  <span class="field-label">仓库标识</span>
+                  <input id="diff-repo" type="text" value="local-diff" maxlength="256" autocomplete="off" placeholder="例如 local-diff">
+                  <span class="field-help">写入报告元信息，仅用于区分历史记录。</span>
+                </label>
+                <label class="field">
+                  <span class="field-label">最大发现数</span>
+                  <span class="field-inline">
+                    <input id="max-findings-diff" class="input-number" type="number" value="10" min="1" max="100" step="1">
+                    <span class="field-help">范围 1-100，超出会被截断并标记降级。</span>
+                  </span>
+                </label>
+              </div>
+              <div class="field-row two-col">
+                <label class="field">
+                  <span class="field-label">base_sha</span>
+                  <input id="diff-base-sha" type="text" value="local-base" maxlength="256" autocomplete="off">
+                </label>
+                <label class="field">
+                  <span class="field-label">head_sha</span>
+                  <input id="diff-head-sha" type="text" value="local-head" maxlength="256" autocomplete="off">
+                </label>
+              </div>
+              <label class="field">
+                <span class="field-label">上传 .diff 文件（.diff / .patch）</span>
+                <input id="diff-file" type="file" accept=".diff,.patch,text/plain">
+                <span id="diff-file-meta" class="field-help">可选；选择后会读取文本并填入下方输入框。</span>
+              </label>
+              <label class="field">
+                <span class="field-label">unified diff 文本</span>
+                <textarea id="diff-text" rows="10" spellcheck="false" placeholder="读取 .diff 文件，或在此粘贴 unified diff 文本（仅新增/修改行会参与规则审查）。"></textarea>
+                <span class="field-help">diff 原文不会写入报告或数据库，只保存 SHA-256 摘要。</span>
+              </label>
+            </div>
+
+            <div id="git-fields" class="field-group is-hidden">
+              <div class="field-row two-col">
+                <label class="field">
+                  <span class="field-label">本地仓库路径</span>
+                  <input id="git-repo-path" type="text" maxlength="4096" autocomplete="off" placeholder="例如 D:\projects\my-service 或 /home/me/my-service">
+                  <span class="field-help">必须为本机存在的 git 仓库目录；请确保你信任该路径。</span>
+                </label>
+                <label class="field">
+                  <span class="field-label">报告中的仓库标识（可选）</span>
+                  <input id="git-repo-label" type="text" maxlength="256" autocomplete="off" placeholder="留空则使用目录名">
+                </label>
+              </div>
+              <div class="field-row two-col">
+                <label class="field">
+                  <span class="field-label">base 引用</span>
+                  <input id="git-base" type="text" value="main" maxlength="256" autocomplete="off">
+                </label>
+                <label class="field">
+                  <span class="field-label">head 引用</span>
+                  <input id="git-head" type="text" value="HEAD" maxlength="256" autocomplete="off">
+                </label>
+              </div>
+              <div class="field-row">
+                <label class="field">
+                  <span class="field-label">最大发现数</span>
+                  <span class="field-inline">
+                    <input id="max-findings-git" class="input-number" type="number" value="10" min="1" max="100" step="1">
+                    <span class="field-help">范围 1-100。</span>
+                  </span>
+                </label>
+              </div>
+              <p class="notice">git 审查通过只读命令生成 base..head 差异，不执行仓库构建或测试，也不会修改工作区文件。</p>
+            </div>
+
+            <div class="panel-section">
+              <div class="section-head compact">
+                <div>
+                  <h3>规则范围</h3>
+                  <p class="panel-sub">默认启用全部 12 条规则；可按需勾选。</p>
+                </div>
+                <div class="inline-actions">
+                  <button type="button" id="rules-select-all" class="btn btn-ghost btn-small">全选</button>
+                  <button type="button" id="rules-select-none" class="btn btn-ghost btn-small">清空</button>
+                </div>
+              </div>
+              <div id="rules-list" class="rules-grid" role="group" aria-label="审查规则">
+                <span class="muted">正在加载规则目录...</span>
+              </div>
+            </div>
+
+            <div class="panel-section">
+              <label class="checkbox-row">
+                <input id="use-llm" type="checkbox">
+                <span>
+                  <strong>使用真实 LLM 后端</strong>
+                  <span id="llm-hint" class="field-help">未开启时使用本地离线确定性 stub，不发起外部模型请求。</span>
+                </span>
+              </label>
+              <div id="scan-error" class="alert alert-error is-hidden" role="alert"></div>
+              <div class="form-actions">
+                <button type="submit" id="scan-submit" class="btn btn-primary">
+                  <span id="scan-submit-text">开始审查</span>
+                </button>
+                <span id="scan-progress" class="muted" aria-live="polite"></span>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <section id="view-history" class="view is-hidden" aria-label="历史记录">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">SQLite / 内存存储</div>
+              <h2>历史审查记录</h2>
+              <p>列出已保存的审查报告摘要，点击条目查看完整发现与导出内容。</p>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="filter-bar">
+              <label class="field field-inline-label">
+                <span class="field-label">仓库过滤</span>
+                <input id="history-repo-filter" type="text" maxlength="256" placeholder="输入仓库名片段">
+              </label>
+              <label class="field field-inline-label">
+                <span class="field-label">状态</span>
+                <select id="history-status-filter">
+                  <option value="">全部状态</option>
+                  <option value="completed">completed</option>
+                  <option value="degraded">degraded</option>
+                  <option value="failed">failed</option>
+                </select>
+              </label>
+              <button type="button" id="history-refresh-btn" class="btn">查询</button>
+            </div>
+            <div id="history-error" class="alert alert-error is-hidden" role="alert"></div>
+            <div id="history-list" class="history-list" aria-live="polite"></div>
+            <div class="pagination">
+              <span id="history-summary" class="muted"></span>
+              <div class="inline-actions">
+                <button type="button" id="history-prev" class="btn btn-small">上一页</button>
+                <span id="history-page-info" class="muted"></span>
+                <button type="button" id="history-next" class="btn btn-small">下一页</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-report" class="view is-hidden" aria-label="审查报告详情">
+          <div class="section-head">
+            <div>
+              <button type="button" id="report-back-btn" class="btn btn-ghost btn-small">返回</button>
+              <h2 id="report-title">审查报告</h2>
+              <p id="report-subtitle" class="panel-sub"></p>
+            </div>
+            <div class="inline-actions">
+              <button type="button" id="export-json-btn" class="btn btn-small">导出 JSON</button>
+              <button type="button" id="export-md-btn" class="btn btn-small">导出 Markdown</button>
+            </div>
+          </div>
+          <div id="report-error" class="alert alert-error is-hidden" role="alert"></div>
+          <div id="report-meta" class="card-grid"></div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>摘要</h3>
+                <p class="panel-sub">按严重级别统计与重点发现</p>
+              </div>
+            </div>
+            <div id="report-summary"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>发现列表</h3>
+                <p class="panel-sub">仅展示本次 diff 新增/修改行上的规则发现与证据</p>
+              </div>
+            </div>
+            <div id="report-finding-filters" class="severity-filter" role="group" aria-label="按严重级别筛选"></div>
+            <div id="report-findings" class="findings-list"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="toast" class="toast is-hidden" role="status" aria-live="polite"></div>
+  <noscript>
+    <div class="noscript">RepoGuard 本地工作台需要启用 JavaScript。</div>
+  </noscript>
+  <script type="module" src="/ui/assets/app.js"></script>
+</body>
+</html>

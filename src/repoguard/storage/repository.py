@@ -266,6 +266,112 @@ class ReviewRepository:
         data.pop("report_json", None)
         return data
 
+    def list_reports(
+        self,
+        *,
+        limit: int = 20,
+        offset: int = 0,
+        repo: str | None = None,
+        status: str | None = None,
+    ) -> tuple[list[dict[str, Any]], int]:
+        """分页列出报告摘要（不读取 report_json，不含源码/diff 原文）。"""
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise StorageError("limit must be a positive integer")
+        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+            raise StorageError("offset must be a non-negative integer")
+        repo_filter = repo.strip() if isinstance(repo, str) and repo.strip() else None
+        status_filter = (
+            status.strip().lower() if isinstance(status, str) and status.strip() else None
+        )
+        clauses: list[str] = []
+        params: list[Any] = []
+        if repo_filter is not None:
+            clauses.append("INSTR(LOWER(r.repo), LOWER(?)) > 0")
+            params.append(repo_filter)
+        if status_filter is not None:
+            clauses.append("r.status = ?")
+            params.append(status_filter)
+        where_sql = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        columns = (
+            "r.id AS id, r.repo AS repo, r.pr_number AS pr_number, "
+            "r.base_sha AS base_sha, r.head_sha AS head_sha, r.status AS status, "
+            "r.degraded AS degraded, r.degrade_reason AS degrade_reason, "
+            "r.model_provider AS model_provider, r.model_name AS model_name, "
+            "r.latency_ms AS latency_ms, r.token_in AS token_in, "
+            "r.token_out AS token_out, r.cost_cny AS cost_cny, "
+            "r.summary_json AS summary_json, r.created_at AS created_at, "
+            "m.candidates AS candidates, "
+            "m.dropped_by_verifier AS dropped_by_verifier, "
+            "m.llm_calls AS llm_calls, m.schema_failures AS schema_failures"
+        )
+        try:
+            with self.database.connection() as connection:
+                count_row = connection.execute(
+                    f"SELECT COUNT(*) AS n FROM review_runs AS r{where_sql}",
+                    params,
+                ).fetchone()
+                rows = connection.execute(
+                    f"""
+                    SELECT {columns}
+                    FROM review_runs AS r
+                    LEFT JOIN metrics AS m ON m.run_id = r.id
+                    {where_sql}
+                    ORDER BY r.created_at DESC, r.rowid DESC
+                    LIMIT ? OFFSET ?
+                    """,
+                    [*params, limit, offset],
+                ).fetchall()
+        except sqlite3.Error as exc:
+            raise StorageError(f"读取历史报告列表失败: {exc}") from exc
+
+        items: list[dict[str, Any]] = []
+        for row in rows:
+            try:
+                raw_summary = json.loads(row["summary_json"] or "{}")
+            except (TypeError, ValueError):
+                raw_summary = {}
+            summary = raw_summary if isinstance(raw_summary, dict) else {}
+            counts = summary.get("counts_by_severity")
+            top_findings = summary.get("top_findings")
+            items.append(
+                {
+                    "run_id": row["id"],
+                    "repo": row["repo"],
+                    "pr_number": row["pr_number"],
+                    "base_sha": row["base_sha"],
+                    "head_sha": row["head_sha"],
+                    "status": row["status"],
+                    "degraded": bool(row["degraded"]),
+                    "degrade_reason": row["degrade_reason"],
+                    "model": {
+                        "provider": row["model_provider"],
+                        "name": row["model_name"],
+                    },
+                    "summary": {
+                        "headline": summary.get("headline"),
+                        "counts_by_severity": (
+                            dict(counts) if isinstance(counts, dict) else {}
+                        ),
+                        "top_findings": (
+                            list(top_findings) if isinstance(top_findings, list) else []
+                        ),
+                    },
+                    "metrics": {
+                        "latency_ms": row["latency_ms"],
+                        "candidates": row["candidates"],
+                        "dropped_by_verifier": row["dropped_by_verifier"],
+                        "llm_calls": row["llm_calls"],
+                        "token_in": row["token_in"],
+                        "token_out": row["token_out"],
+                        "cost_cny": row["cost_cny"],
+                        "schema_failures": row["schema_failures"],
+                    },
+                    "created_at": row["created_at"],
+                }
+            )
+        total = int(count_row["n"]) if count_row is not None else 0
+        return items, total
+
     def list_findings(self, run_id: str) -> list[dict[str, Any]]:
         try:
             with self.database.connection() as connection:

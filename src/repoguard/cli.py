@@ -431,6 +431,48 @@ def serve_command(
         _fail(f"服务启动失败: {exc}", 1)
 
 
+@app.command("ui")
+def ui_command(
+    host: str = typer.Option(
+        "127.0.0.1",
+        "--host",
+        help="本地工作台监听地址（仅支持回环地址：127.0.0.1 / localhost / ::1）。",
+    ),
+    port: int = typer.Option(
+        8000,
+        "--port",
+        help="首选端口（被占用时自动尝试后续端口，1-65535）。",
+    ),
+    log_level: str = typer.Option(
+        "info",
+        "--log-level",
+        help="uvicorn 日志级别：critical/error/warning/info/debug/trace。",
+    ),
+    no_browser: bool = typer.Option(
+        False,
+        "--no-browser",
+        help="不自动打开默认浏览器（适合脚本/远程终端）。",
+    ),
+) -> None:
+    """启动一键本地图形工作台（首次运行自动生成本地 .env，不覆盖已有配置）。"""
+    from .ui.env import UIEnvError
+    from .ui.launcher import UILauncherError, run_ui
+
+    try:
+        run_ui(
+            host=host,
+            port=port,
+            log_level=log_level,
+            open_browser=not no_browser,
+        )
+    except (UILauncherError, UIEnvError) as exc:
+        _fail(str(exc), 2)
+    except KeyboardInterrupt:
+        return
+    except Exception as exc:  # noqa: BLE001 - 启动失败转为 CLI 错误码
+        _fail(f"本地工作台启动失败: {exc}", 1)
+
+
 @app.command("worker")
 def worker_command(
     once: bool = typer.Option(

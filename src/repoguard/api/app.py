@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import secrets
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from typing import Any, Callable, Mapping
@@ -288,6 +289,7 @@ def create_app(
     store: InMemoryReviewStore | SqliteReviewStore | Any | None = None,
     webhook_receipt_store: Any | None = None,
     job_queue: Any | None = None,
+    enable_ui: bool = False,
 ) -> FastAPI:
     resolved_settings = settings if settings is not None else load_api_settings()
     resolved_store = store if store is not None else SqliteReviewStore(resolved_settings.db_path)
@@ -337,7 +339,10 @@ def create_app(
 
     @api.middleware("http")
     async def _limit_review_body(request: Request, call_next):
-        if request.method == "POST" and request.url.path == "/review":
+        if request.method == "POST" and request.url.path in (
+            "/review",
+            "/ui/api/reviews/diff",
+        ):
             content_length = request.headers.get("content-length")
             if content_length is not None:
                 try:
@@ -486,6 +491,15 @@ def create_app(
         return JSONResponse(status_code=200, content=repository.feedback_report())
 
     register_github_webhook_route(api)
+    if enable_ui:
+        from ..ui.router import register_ui
+
+        api.state.ui_enabled = True
+        api.state.ui_session_token = secrets.token_urlsafe(32)
+        register_ui(api)
+    else:
+        api.state.ui_enabled = False
+        api.state.ui_session_token = None
     return api
 
 
