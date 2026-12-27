@@ -1,4 +1,4 @@
-# 测试与覆盖率报告（T4-5 / T5-1 ～ T5-8 / P0 / P1）
+# 测试与覆盖率报告（T4-5 / T5-1 ～ T5-8 / P0 / P1 / P2）
 
 - 统计日期：2026-12-27
 - 环境：Windows 10/11，Python 3.13.0，项目虚拟环境 `.venv`
@@ -12,21 +12,23 @@ PYTHONUTF8=1 PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe \
 ## 总体结果
 
 ```text
-635 passed, 2 skipped in 50.08s
-TOTAL  Stmts 16517  Miss 2064  Cover 88%
+686 passed, 2 skipped in 118.39s (0:01:58)
+TOTAL  Stmts 19242  Miss 2583  Cover 87%
 ```
 
-- 所有单元/集成测试均为离线执行：LLM 使用本地 `OfflineStubBackend` 或脚本化桩，GitHub API/JWT 使用本地 mock RSA 密钥与 `httpx.MockTransport`，不调用真实网络与真实模型；SQLite 队列/发布状态/扫描元数据使用临时文件库或内存库。
+- 所有单元/集成测试均为离线执行：LLM 使用本地 `OfflineStubBackend` 或脚本化桩，GitHub API/JWT 使用本地 mock RSA 密钥与 `httpx.MockTransport`，不调用真实网络与真实模型；SQLite 队列/发布状态/扫描元数据使用临时文件库或内存库；P2 的 IntelliJ 协议使用 mock、Worker/eval/index/MCP 使用受控 mock/子进程桩，LLM 连接测试使用 mock HTTP。
 - P1 新增 `tests/unit/test_scan_models.py`、`test_scan_events.py`、`test_scan_rules.py`、`test_scan_local.py`、`test_scan_github_repo.py`、`test_ui_scan_api.py`、`test_ui_github_scan_api.py`、`test_ide_bridge.py`、`test_ui_p1_static.py`；覆盖统一快照/事件脱敏、规则快扫与逐行状态、本地跳过原因与上限、GitHub SHA 固定/归档安全/错误映射、扫描 API/SSE/取消/超时/过期/恢复/反馈、IDE Bridge 握手/token/未保存/选区/过期/跳转与前端静态约束。
-- 测试过程无失败且已清理测试侧 SQLite 连接，无 `ResourceWarning`；真实 VS Code 宿主、真实 GitHub 网络/限流、live LLM 与真实浏览器 DOM 交互不在离线测试覆盖范围，需按 [`p1-scan-and-ide.md`](p1-scan-and-ide.md) 手工验收。
+- P2 新增 `tests/unit/test_intellij_bridge.py`、`test_github_private.py`、`test_worker_service.py`、`test_tasks_eval_index.py`、`test_mcp_page.py`、`test_settings_llm.py`、`test_ui_p2_static.py`；覆盖 IntelliJ 协议（中文路径/未保存内容/选区/`jump_to`/失败 ack/回环与 `protocol_version`）、GitHub 私有 `public/app/pat` 认证/allowlist/脱敏/错误映射/清理、Worker 白名单启停/日志/队列/进程树 mock、eval/index 任务参数/进度/取消/结果下载/`test` split 警告、MCP 配置一致性/只读自检/路径不泄漏、设置来源/掩码/留空保持/原子 `.env` 写入/LLM 分类错误、P2 前端静态约束与安全文案。
+- 测试过程无失败且已清理测试侧 SQLite 连接，无 `ResourceWarning`；真实 VS Code/IntelliJ 宿主、真实 GitHub 公开/私有网络与限流、真实 Worker 进程树、live LLM 与真实浏览器 DOM 交互不在离线测试覆盖范围，需按 [`p1-scan-and-ide.md`](p1-scan-and-ide.md) 与 [`p2-intellij-private-services.md`](p2-intellij-private-services.md) 手工验收。
 - 全部核心业务模块覆盖率均不低于 70%；仅 `src/repoguard/__main__.py`（3 行入口转发）未纳入统计覆盖。
 - `pytest-cov` 的 `skip-covered` 省略了 23 个 100% 覆盖文件。
-- 本统计不包含本地 `uvicorn` + `curl` 冒烟脚本；该冒烟另验证了 Webhook 合法（202）、重放（200 duplicate）、篡改/缺签名头（401）、超大（413）、不支持事件（204）及日志不含 secret/签名/请求体正文；另做过 `repoguard ui` 启动/鉴权与 P1 API/IDE Bridge 隔离冒烟。
+- 本统计不包含本地 `uvicorn` + `curl` 冒烟脚本；该冒烟另验证了 Webhook 合法（202）、重放（200 duplicate）、篡改/缺签名头（401）、超大（413）、不支持事件（204）及日志不含 secret/签名/请求体正文；另做过 `repoguard ui` 启动/鉴权与 P1 API/IDE Bridge 隔离冒烟；P2 管理页面与 IntelliJ 宿主交互见手工验收清单。
 
 ## 核心模块覆盖率
 
 | 模块 | Stmts | Miss | Cover |
 | --- | ---: | ---: | ---: |
+| `agents/hello_adapter.py` | 61 | 9 | 85% |
 | `agents/llm.py` | 476 | 59 | 88% |
 | `agents/offline.py` | 134 | 28 | 79% |
 | `agents/orchestrator.py` | 219 | 31 | 86% |
@@ -35,8 +37,8 @@ TOTAL  Stmts 16517  Miss 2064  Cover 88%
 | `agents/reporter.py` | 239 | 20 | 92% |
 | `agents/reviewer.py` | 428 | 30 | 93% |
 | `agents/verifier.py` | 640 | 99 | 85% |
-| `api/app.py` | 236 | 15 | 94% |
-| `api/config.py` | 210 | 11 | 95% |
+| `api/app.py` | 262 | 18 | 93% |
+| `api/config.py` | 316 | 23 | 93% |
 | `api/schemas.py` | 65 | 4 | 94% |
 | `api/store.py` | 91 | 4 | 96% |
 | `cli.py` | 463 | 102 | 78% |
@@ -68,29 +70,38 @@ TOTAL  Stmts 16517  Miss 2064  Cover 88%
 | `rules/transaction.py` | 154 | 20 | 87% |
 | `storage/db.py` | 80 | 10 | 88% |
 | `storage/repository.py` | 487 | 127 | 74% |
-| `integrations/github_repo.py` | 488 | 69 | 86% |
+| `integrations/github_auth.py` | 163 | 12 | 93% |
+| `integrations/github_repo.py` | 558 | 76 | 86% |
 | `scan/events.py` | 118 | 2 | 98% |
-| `scan/manager.py` | 787 | 121 | 85% |
+| `scan/manager.py` | 820 | 123 | 85% |
 | `scan/scanner.py` | 430 | 54 | 87% |
 | `scan/sources/common.py` | 74 | 11 | 85% |
 | `scan/sources/local.py` | 209 | 52 | 75% |
-| `ui/ide_bridge.py` | 523 | 109 | 79% |
-| `ui/launcher.py` | 218 | 62 | 72% |
-| `ui/router.py` | 144 | 13 | 91% |
-| `ui/scan_routes.py` | 254 | 65 | 74% |
-| `ui/schemas.py` | 414 | 64 | 85% |
+| `ui/env.py` | 86 | 14 | 84% |
+| `ui/ide_bridge.py` | 523 | 105 | 80% |
+| `ui/launcher.py` | 219 | 62 | 72% |
+| `ui/logging.py` | 46 | 6 | 87% |
+| `ui/mcp_page.py` | 212 | 19 | 91% |
+| `ui/router.py` | 204 | 24 | 88% |
+| `ui/scan_routes.py` | 276 | 74 | 73% |
+| `ui/schemas.py` | 450 | 67 | 85% |
+| `ui/security.py` | 108 | 12 | 89% |
+| `ui/services.py` | 555 | 160 | 71% |
+| `ui/settings.py` | 471 | 54 | 89% |
+| `ui/settings_routes.py` | 38 | 7 | 82% |
+| `ui/tasks.py` | 890 | 218 | 76% |
 | `tools/audit.py` | 74 | 7 | 91% |
 | `tools/mcp_server.py` | 51 | 0 | 100% |
 | `tools/repo_tools.py` | 678 | 94 | 86% |
 | `webhook/github.py` | 231 | 28 | 88% |
 | `webhook/github_api.py` | 299 | 20 | 93% |
-| `webhook/jobs.py` | 372 | 55 | 85% |
-| `webhook/processor.py` | 134 | 8 | 94% |
+| `webhook/jobs.py` | 372 | 52 | 86% |
+| `webhook/processor.py` | 169 | 14 | 92% |
 | `webhook/publication.py` | 157 | 5 | 97% |
 | `webhook/publisher.py` | 286 | 19 | 93% |
 | `webhook/receipts.py` | 95 | 23 | 76% |
 | `webhook/security.py` | 209 | 20 | 90% |
-| `webhook/worker.py` | 126 | 12 | 90% |
+| `webhook/worker.py` | 126 | 15 | 88% |
 
 ## 安全用例覆盖矩阵
 
@@ -122,8 +133,15 @@ TOTAL  Stmts 16517  Miss 2064  Cover 88%
 
 | 部署与 CI 静态校验（T5-7） | `tests/unit/test_deploy_t5.py`（Compose/Workflow/文档 3 项 + 预算上限 9 项） | Compose 回环端口、只读根文件系统、`cap_drop: ALL`、命名卷、`github` profile Worker 与只读私钥挂载；CI 在 PR 上运行 ruff/compileall/离线测试覆盖率与 rules eval dev+val 且不引用 Secrets；live eval 仅 `workflow_dispatch`/`schedule`、repo guard、`environment: live-eval`、`--max-cost-cny`、不内联 key；部署文档覆盖 Compose/tunnel/VPS/备份；预算上限在 case 间跳过并如实标记失败、异常成本值归零 |
 | V1 端到端与发布收尾（T5-8） | `tests/unit/test_v1_e2e.py`、`tests/unit/test_release_t5.py` | 签名 Webhook 入队与重放去重 → SQLite 队列 → Worker 审查并发布摘要/行内评论 → 再次轮询不重复评论 → 评论指令反馈与重放幂等 → 鉴权 `/feedback/stats` 计数且声明不自动改规则；版本 `0.2.0` 在包/Compose/部署文档/README 一致，Gate G5 核对表如实区分离线通过项与待真实验证项 |
+| IntelliJ 协议与静态约束（P2） | `tests/unit/test_intellij_bridge.py`（5 项） | 回环握手/token/`protocol_version=1`/`client_type=intellij` 来源标签；中文路径、未保存 `Document.getText()`、当前文件与选区扫描；`jump_to` 成功/失败 `jump_ack` 与磁盘降级文案；插件 `plugin.xml`/Action/描述文件/Gradle 静态结构与安全不变量；不提交 jar/zip 产物 |
+| GitHub 私有仓库认证（P2） | `tests/unit/test_github_private.py`（12 项） | `public/app/pat` 模式与标签归一化；私有 allowlist fail-closed；PAT 缺失/文件校验不泄漏；App token 缓存与错误映射；私有 inspect 元数据/分支/树不返回源码；扫描记录 commit SHA 与 auth_label；错误与状态/日志/API/SQLite 不含 token/私钥/PAT；临时目录清理 |
+| Worker 服务管理与队列（P2） | `tests/unit/test_worker_service.py`（10 项） | 固定命令/当前 Python/环境与状态机；重启与异常退出 `error`；启动前配置检查；spawn 失败脱敏；优雅停止超时后进程树终止 mock；运行/日志读取脱敏；路由鉴权与仅白名单 `worker`；缺失配置 409 不启动；队列分页/筛选/别名/错误脱敏；接口不接受任意命令 |
+| eval/index 任务页（P2） | `tests/unit/test_tasks_eval_index.py`（10 项） | eval 默认数据集/split/`test` 警告确认/live 预检；成功摘要/日志/下载与失败路径；live 结果标记；取消超时终止进程树 mock；index 默认缓存/缓存目录限制/固定参数；index 成功统计/JSON+MD/失败路径；任务 ID 校验/重启恢复/列表；路由鉴权/别名/下载/不泄漏密钥；真实 index CLI 任务完成且不暴露源码 |
+| MCP 配置助手（P2） | `tests/unit/test_mcp_page.py`（5 项） | 配置与 `tools/mcp_server.py` 单一工具定义一致且使用当前 Python 固定 stdio 命令；仓库根校验不泄漏路径；自检成功/不匹配/失败/超时且不返回工具内容；路由鉴权/配置/工具列表/错误；真实 stdio 自检只返回摘要 |
+| 设置与 LLM 测试（P2） | `tests/unit/test_settings_llm.py`（7 项） | 配置来源优先级、密钥掩码与就绪缺失项；保存保留注释/未改条目且留空保持密钥；校验错误不泄漏密钥；路由鉴权/掩码/不落盘；LLM 测试成功与错误分类；缺失/不支持/覆盖时保持已存密钥；`live_llm_configured` 要求 provider+model+凭据/Base URL |
+| P2 前端静态约束（P2） | `tests/unit/test_ui_p2_static.py`（3 项） | P2 视图/导航/关键控件 ID 存在且无内联事件/eval；仅本地端点与 `X-RepoGuard-UI`、无 `EventSource`/外链；页面明确磁盘降级、GitHub 脱敏/allowlist、Worker 可选/白名单、eval `test` 警告、MCP 仅本地 stdio、设置掩码/留空保持/非 SQLite 等安全文案 |
 
 ## 说明
 
-- 本报告中的覆盖率数字来自上述一次完整 `pytest --cov` 运行；仅为 Python 语句覆盖率，不包含 Java 侧 `fixtures/` 或评测语料。
-- 本地无 Docker daemon，Docker 相关测试仅做静态校验（见 `tests/unit/test_docker_t4.py`），未在本机执行真实容器构建/运行。
+- 本报告中的覆盖率数字来自上述一次完整 `pytest --cov` 运行；仅为 Python 语句覆盖率，不包含 Java 侧 `fixtures/`、IntelliJ 插件源码或评测语料。
+- 本地无 Docker daemon，Docker 相关测试仅做静态校验（见 `tests/unit/test_docker_t4.py`），未在本机执行真实容器构建/运行；真实 IntelliJ/VS Code 宿主、真实 GitHub 私有网络、真实 Worker 进程树、真实浏览器 DOM 与真实 LLM live 需按 P1/P2 文档手工验收。
