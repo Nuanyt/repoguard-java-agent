@@ -243,3 +243,6 @@ ide/intellij/.idea/
 *.private-key
 *.key
 .secrets/
+
+# WorkBuddy local workspace memory and session data (never committed)
+.workbuddy/
