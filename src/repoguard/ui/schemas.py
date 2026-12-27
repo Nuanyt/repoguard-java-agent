@@ -84,6 +84,23 @@ _SCAN_SOURCES = frozenset(
 _SCAN_MODES = frozenset({"rules_fast", "agent_review"})
 _AGENT_BACKENDS = frozenset({"offline", "live"})
 _FEEDBACK_ACTIONS = frozenset({"accepted", "false_positive", "ignored"})
+_REPO_AUTH_MODES = {
+    "public": "public",
+    "app": "app",
+    "github_app": "app",
+    "github-app": "app",
+    "pat": "pat",
+}
+
+
+def _normalize_auth_mode_value(value: Any) -> str:
+    if not isinstance(value, str):
+        raise ValueError("auth_mode must be public, app or pat")
+    normalized = _REPO_AUTH_MODES.get(value.strip().lower())
+    if normalized is None:
+        raise ValueError("auth_mode must be public, app or pat")
+    return normalized
+
 
 
 def _clean_optional(
@@ -141,6 +158,15 @@ class UIScanCreateRequest(BaseModel):
     max_cost_cny: float | None = None
     max_llm_calls: int | None = None
     timeout_s: float | None = None
+    auth_mode: str = "public"
+    github_auth_mode: str | None = None
+
+    @field_validator("auth_mode", "github_auth_mode")
+    @classmethod
+    def _validate_auth_mode(cls, value: str | None, info: Any) -> str | None:
+        if value is None:
+            return None
+        return _normalize_auth_mode_value(value)
 
     @field_validator("source")
     @classmethod
@@ -274,6 +300,15 @@ class UIScanCreateRequest(BaseModel):
         if self.line_start is not None and self.line_end is not None:
             if self.line_start < 1 or self.line_end < self.line_start:
                 raise ValueError("line range is invalid")
+        auth_values = [
+            getattr(self, name)
+            for name in ("auth_mode", "github_auth_mode")
+            if name in self.model_fields_set and getattr(self, name) is not None
+        ]
+        if len(set(auth_values)) > 1:
+            raise ValueError("auth_mode aliases conflict")
+        if self.source != "github_repo" and self.resolved_auth_mode() != "public":
+            raise ValueError("auth_mode is only supported for github_repo scans")
         if self.source.startswith("ide_"):
             if self.project_root is None or self.file_path is None:
                 raise ValueError("IDE scan requires project_root and file_path")
@@ -308,6 +343,9 @@ class UIScanCreateRequest(BaseModel):
 
     def resolved_ref(self) -> str | None:
         return self.ref or self.github_ref or self.branch
+
+    def resolved_auth_mode(self) -> str:
+        return self.github_auth_mode or self.auth_mode or "public"
 
     def resolved_directory(self) -> str | None:
         if self.directory is not None:
@@ -471,6 +509,15 @@ class UIGitHubInspectRequest(BaseModel):
     branch: str | None = Field(default=None, max_length=MAX_REF_CHARS)
     directory: str | None = Field(default=None, max_length=MAX_PATH_CHARS)
     github_path: str | None = Field(default=None, max_length=MAX_PATH_CHARS)
+    auth_mode: str = "public"
+    github_auth_mode: str | None = None
+
+    @field_validator("auth_mode", "github_auth_mode")
+    @classmethod
+    def _validate_auth_mode(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _normalize_auth_mode_value(value)
 
     @field_validator("repo", "github_repo", "repo_url")
     @classmethod
@@ -500,6 +547,13 @@ class UIGitHubInspectRequest(BaseModel):
         dirs = [item for item in (self.directory, self.github_path) if item is not None]
         if len(set(dirs)) > 1:
             raise ValueError("directory aliases conflict")
+        auths = [
+            getattr(self, name)
+            for name in ("auth_mode", "github_auth_mode")
+            if name in self.model_fields_set and getattr(self, name) is not None
+        ]
+        if len(set(auths)) > 1:
+            raise ValueError("auth_mode aliases conflict")
         return self
 
     def resolved_repo(self) -> str:
@@ -510,6 +564,9 @@ class UIGitHubInspectRequest(BaseModel):
 
     def resolved_directory(self) -> str | None:
         return self.directory if self.directory is not None else self.github_path
+
+    def resolved_auth_mode(self) -> str:
+        return self.github_auth_mode or self.auth_mode or "public"
 
 
 __all__ = [

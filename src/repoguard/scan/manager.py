@@ -183,6 +183,9 @@ class _ScanRecord:
     github_repo: str | None = None
     github_ref: str | None = None
     github_path: str | None = None
+    github_auth_mode: str = "public"
+    github_auth_label: str = "公开访问"
+    github_private: bool = False
 
 
 class ScanManager:
@@ -441,6 +444,9 @@ class ScanManager:
             "expires_at": record.expires_at,
             "source_available": bool(record.source_available),
             "source_cleaned": bool(record.source_cleaned),
+            "auth_mode": record.github_auth_mode if record.source == "github_repo" else None,
+            "auth_label": record.github_auth_label if record.source == "github_repo" else None,
+            "private": bool(record.github_private) if record.source == "github_repo" else None,
             "cancelled": bool(record.cancelled),
             "error": (
                 {"code": record.error_code, "message": record.error_message}
@@ -802,8 +808,11 @@ class ScanManager:
         api_base_url: str | None = None,
         http_timeout_s: float | None = None,
         transport: Any | None = None,
+        auth_mode: str = "public",
+        auth_provider: Any | None = None,
     ) -> dict[str, Any]:
-        """校验公开 GitHub 仓库输入并创建异步扫描任务（获取/解压在 worker preparing 阶段）。"""
+        """校验 GitHub 仓库输入与认证配置并创建异步扫描任务（获取/解压在 worker preparing 阶段）。"""
+        from ..integrations.github_auth import auth_mode_label, normalize_repo_auth_mode
         from ..integrations.github_repo import (
             DEFAULT_GITHUB_API_BASE_URL,
             parse_github_repo_input,
@@ -814,6 +823,21 @@ class ScanManager:
         owner, repo = parse_github_repo_input(repo_input)
         resolved_ref = validate_github_ref(ref) if ref is not None and str(ref).strip() else None
         resolved_path = validate_repo_subpath(directory)
+        resolved_auth_mode = normalize_repo_auth_mode(auth_mode)
+        if auth_provider is not None:
+            resolved_auth_mode = normalize_repo_auth_mode(getattr(auth_provider, "mode", resolved_auth_mode))
+            full_name_for_auth = f"{owner}/{repo}"
+            auth_provider.validate_repo(full_name_for_auth)
+            missing_auth = auth_provider.missing_config()
+            if missing_auth:
+                from ..scan.models import SourceFetchError
+
+                raise SourceFetchError(
+                    "GITHUB_AUTH_CONFIG_MISSING",
+                    "GitHub 仓库访问认证配置不完整，请先在设置中补齐：" + "、".join(missing_auth),
+                    status_code=403,
+                    details={"missing": missing_auth},
+                )
         resolved_mode = _validate_mode(mode)
         resolved_rules = _validate_rules(rules)
         resolved_max_findings = _validate_max_findings(max_findings)
@@ -836,6 +860,8 @@ class ScanManager:
             "content_hash": "",
             "manifest_hash": "",
             "is_dirty": False,
+            "auth_mode": resolved_auth_mode,
+            "auth_label": auth_mode_label(resolved_auth_mode),
         }
         record = _ScanRecord(
             scan_id=scan_id,
@@ -857,6 +883,8 @@ class ScanManager:
             github_repo=full_name,
             github_ref=resolved_ref,
             github_path=resolved_path,
+            github_auth_mode=resolved_auth_mode,
+            github_auth_label=auth_mode_label(resolved_auth_mode),
             model=(
                 {"provider": "rules", "name": "deterministic-rules-engine", "temperature": 0.0}
                 if resolved_mode == "rules_fast"
@@ -865,13 +893,20 @@ class ScanManager:
             backend_kind="rules" if resolved_mode == "rules_fast" else "offline_stub",
         )
         # 允许单任务级覆盖（仅内部测试/受信调用使用，不来自用户请求体）。
-        if api_base_url is not None or http_timeout_s is not None or transport is not None:
+        if (
+            api_base_url is not None
+            or http_timeout_s is not None
+            or transport is not None
+            or auth_provider is not None
+        ):
             record_override = {
                 "api_base_url": api_base_url or self.github_api_base_url or DEFAULT_GITHUB_API_BASE_URL,
                 "http_timeout_s": float(http_timeout_s) if http_timeout_s is not None else self.github_http_timeout_s,
                 "transport": transport if transport is not None else self.github_transport,
             }
             setattr(record, "_github_override", record_override)
+        if auth_provider is not None:
+            setattr(record, "_github_auth_provider", auth_provider)
         with self._lock:
             self._prune_records_locked()
             self._records[scan_id] = record
@@ -949,21 +984,35 @@ class ScanManager:
 
     def _fetch_github_snapshot(self, record: _ScanRecord, deadline: float | None = None) -> ScanSnapshot:
         """在 worker preparing 阶段拉取并安全解压公开仓库归档到内存快照。"""
+        from ..integrations.github_auth import auth_mode_label
         from ..integrations.github_repo import DEFAULT_GITHUB_API_BASE_URL, load_github_source
 
         override = getattr(record, "_github_override", None) or {}
         api_base = override.get("api_base_url") or self.github_api_base_url or DEFAULT_GITHUB_API_BASE_URL
         timeout_s = override.get("http_timeout_s") if override.get("http_timeout_s") is not None else self.github_http_timeout_s
         transport = override.get("transport") if "transport" in override else self.github_transport
-        source = load_github_source(
-            record.github_repo or "",
-            ref=record.github_ref,
-            directory=record.github_path,
-            limits=self.limits,
-            api_base_url=api_base,
-            timeout_s=timeout_s,
-            transport=transport,
-        )
+        auth_provider = getattr(record, "_github_auth_provider", None)
+        try:
+            source = load_github_source(
+                record.github_repo or "",
+                ref=record.github_ref,
+                directory=record.github_path,
+                limits=self.limits,
+                api_base_url=api_base,
+                timeout_s=timeout_s,
+                transport=transport,
+                auth_provider=auth_provider,
+                auth_mode=record.github_auth_mode,
+            )
+        finally:
+            if auth_provider is not None:
+                close_provider = getattr(auth_provider, "close", None)
+                if callable(close_provider):
+                    try:
+                        close_provider()
+                    except Exception:  # noqa: BLE001
+                        pass
+                setattr(record, "_github_auth_provider", None)
         self._check_cancelled(record, deadline)
         snapshot = ScanSnapshot(
             scan_id=record.scan_id,
@@ -981,11 +1030,18 @@ class ScanManager:
             limits=self.limits,
             warnings=source.warnings,
         )
+        metadata = snapshot.to_metadata()
+        metadata["auth_mode"] = source.auth_mode
+        metadata["private"] = bool(source.private)
+        metadata["auth_label"] = auth_mode_label(source.auth_mode)
         with self._lock:
             record.scope = source.scope
             record.revision = source.revision
+            record.github_auth_mode = source.auth_mode
+            record.github_auth_label = auth_mode_label(source.auth_mode)
+            record.github_private = bool(source.private)
             record.snapshot = snapshot
-            record.snapshot_meta = snapshot.to_metadata()
+            record.snapshot_meta = metadata
             record.progress = self._init_progress(snapshot)
             record.stats = compute_stats(record.progress.values()).to_dict()
             record.warnings = list(source.warnings)
@@ -1262,6 +1318,17 @@ class ScanManager:
             "repo": meta.get("repo", ""),
             "project_root": meta.get("project_root", ""),
             "revision": meta.get("revision", record.revision),
+            "auth_mode": (
+                record.github_auth_mode
+                if record.source == "github_repo"
+                else None
+            ),
+            "auth_label": (
+                record.github_auth_label
+                if record.source == "github_repo"
+                else None
+            ),
+            "private": bool(record.github_private) if record.source == "github_repo" else None,
             "primary_file": meta.get("primary_file", ""),
             "content_hash": meta.get("content_hash", ""),
             "manifest_hash": meta.get("manifest_hash", ""),

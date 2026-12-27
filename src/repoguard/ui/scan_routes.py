@@ -16,6 +16,7 @@ from fastapi import Body, FastAPI, Path as PathParam, Query, Request, WebSocket
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from ..api.app import ApiError
+from ..integrations.github_auth import build_repo_auth_provider, normalize_repo_auth_mode
 from ..integrations.github_repo import inspect_github_repo
 from ..scan.events import EventBuffer
 from ..scan.models import TERMINAL_STATUSES, ScanError
@@ -268,18 +269,36 @@ def register_scan_routes(api: FastAPI) -> None:
                         scope=str(result.get("scope") or "file"),
                     )
             elif payload.source == "github_repo":
-                result = manager.create_github_scan(
-                    payload.resolved_repo(),
-                    ref=payload.resolved_ref(),
-                    directory=payload.resolved_directory(),
-                    rules=payload.rules,
-                    mode=payload.mode,
-                    max_findings=payload.max_findings,
-                    agent_backend=payload.agent_backend,
-                    max_cost_cny=payload.max_cost_cny,
-                    max_llm_calls=payload.max_llm_calls,
-                    timeout_s=payload.timeout_s,
-                )
+                auth_mode = payload.resolved_auth_mode()
+                auth_provider = None
+                if auth_mode != "public":
+                    auth_provider = build_repo_auth_provider(
+                        request.app.state.settings,
+                        auth_mode,
+                        transport=getattr(manager, "github_transport", None),
+                    )
+                try:
+                    result = manager.create_github_scan(
+                        payload.resolved_repo(),
+                        ref=payload.resolved_ref(),
+                        directory=payload.resolved_directory(),
+                        rules=payload.rules,
+                        mode=payload.mode,
+                        max_findings=payload.max_findings,
+                        agent_backend=payload.agent_backend,
+                        max_cost_cny=payload.max_cost_cny,
+                        max_llm_calls=payload.max_llm_calls,
+                        timeout_s=payload.timeout_s,
+                        auth_mode=auth_mode,
+                        auth_provider=auth_provider,
+                    )
+                except Exception:
+                    if auth_provider is not None:
+                        try:
+                            auth_provider.close()
+                        except Exception:  # noqa: BLE001
+                            pass
+                    raise
             else:
                 result = manager.create_local_scan(
                     payload.resolved_local_path(),
@@ -452,7 +471,15 @@ def register_scan_routes(api: FastAPI) -> None:
             or current_settings.github_http_timeout_s
         )
         transport = getattr(manager, "github_transport", None)
+        auth_mode = normalize_repo_auth_mode(payload.resolved_auth_mode())
+        auth_provider = None
         try:
+            if auth_mode != "public":
+                auth_provider = build_repo_auth_provider(
+                    current_settings,
+                    auth_mode,
+                    transport=transport,
+                )
             result = inspect_github_repo(
                 payload.resolved_repo(),
                 ref=payload.resolved_ref(),
@@ -461,9 +488,17 @@ def register_scan_routes(api: FastAPI) -> None:
                 api_base_url=api_base,
                 timeout_s=timeout_s,
                 transport=transport,
+                auth_mode=auth_mode,
+                auth_provider=auth_provider,
             )
         except ScanError as exc:
             _raise_api_from_scan(exc)
+        finally:
+            if auth_provider is not None:
+                try:
+                    auth_provider.close()
+                except Exception:  # noqa: BLE001
+                    pass
         return JSONResponse(status_code=200, content=result, headers={"Cache-Control": "no-store"})
 
     @api.get("/ui/api/ide/status", response_model=None)
@@ -483,6 +518,8 @@ def register_scan_routes(api: FastAPI) -> None:
                     "last_scan": None,
                     "stale": False,
                     "stale_reason": None,
+                    "disk_only": True,
+                    "fallback_notice": "未连接 IntelliJ 插件，仅扫描磁盘文件，无法读取未保存内容（VS Code 插件未连接时同理）",
                 },
                 headers={"Cache-Control": "no-store"},
             )
@@ -503,7 +540,7 @@ def register_scan_routes(api: FastAPI) -> None:
             raise ApiError(
                 409,
                 "IDE_NOT_CONNECTED",
-                "IDE 扩展未连接，请复制文件路径:行号",
+                "未连接 IntelliJ 插件，仅扫描磁盘文件；请复制文件路径:行号并在 IDE 中打开",
                 details=fallback,
             )
         try:

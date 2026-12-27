@@ -39,6 +39,11 @@ from ..scan.sources.common import (
     decode_utf8,
     skipped_file,
 )
+from .github_auth import (
+    GitHubRepoAuthProvider,
+    auth_mode_label,
+    normalize_repo_auth_mode,
+)
 
 DEFAULT_GITHUB_API_BASE_URL = "https://api.github.com"
 _OWNER_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
@@ -179,7 +184,7 @@ class GitHubRepoTarget:
 
 
 class GitHubRepoClient:
-    """基于 GitHub REST API 的公开仓库客户端；支持注入 httpx transport 用于测试。"""
+    """基于 GitHub REST API 的仓库客户端（公开/App/PAT）；支持注入 httpx transport 用于测试。"""
 
     def __init__(
         self,
@@ -188,11 +193,18 @@ class GitHubRepoClient:
         timeout_s: float = 10.0,
         transport: httpx.BaseTransport | None = None,
         token_provider: Callable[[], str | None] | None = None,
+        auth_mode: str = "public",
     ) -> None:
         self.api_base_url = _validate_api_base(api_base_url)
         self.timeout_s = max(0.1, float(timeout_s))
         self._transport = transport
         self._token_provider = token_provider
+        resolved_mode = normalize_repo_auth_mode(auth_mode)
+        if resolved_mode == "public" and token_provider is not None:
+            self._auth_mode = "authenticated"
+        else:
+            self._auth_mode = resolved_mode
+        self._allows_private = self._auth_mode != "public"
         self._base_host = (urlsplit(self.api_base_url).hostname or "").lower()
         self._client = httpx.Client(
             timeout=httpx.Timeout(self.timeout_s),
@@ -215,9 +227,22 @@ class GitHubRepoClient:
         if self._token_provider is not None:
             try:
                 token = self._token_provider()
-            except Exception:  # noqa: BLE001
-                token = None
-            if isinstance(token, str) and token.strip():
+            except SourceFetchError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - 不泄漏底层认证细节
+                raise SourceFetchError(
+                    "GITHUB_AUTH_FAILED",
+                    "GitHub 仓库访问认证失败，请重新配置认证方式后重试",
+                    status_code=403,
+                ) from exc
+            if not isinstance(token, str) or not token.strip():
+                if self._auth_mode != "public":
+                    raise SourceFetchError(
+                        "GITHUB_AUTH_FAILED",
+                        "GitHub 仓库访问凭据不可用，请重新配置认证方式后重试",
+                        status_code=403,
+                    )
+            else:
                 headers["Authorization"] = f"Bearer {token.strip()}"
         return headers
 
@@ -239,28 +264,39 @@ class GitHubRepoClient:
 
     def _map_response_error(self, response: httpx.Response, *, context: str) -> SourceFetchError:
         status = response.status_code
+        authenticated = self._allows_private
         if status == 429 or (status == 403 and self._rate_limited(response)):
             return SourceFetchError(
                 "GITHUB_RATE_LIMITED",
-                "GitHub API 触发限流，请稍后重试；P1 公开仓库扫描暂不要求配置 Token",
+                "GitHub API 触发限流，请稍后重试；如频繁触发请检查认证模式或降低请求频率",
                 status_code=429,
             )
         if status == 404:
-            return SourceFetchError(
-                "GITHUB_REPO_NOT_FOUND",
-                "GitHub 仓库、分支或 commit 不存在（私有/无权限仓库在 P1 不支持）",
-                status_code=404,
-            )
+            if authenticated:
+                message = (
+                    "GitHub 仓库、分支或 commit 不存在，或当前凭据无权访问；"
+                    "请检查 allowlist、installation_id 与 App/PAT 对目标仓库的访问权限"
+                )
+            else:
+                message = "GitHub 仓库、分支或 commit 不存在；私有仓库请切换 GitHub App 或本地 PAT 认证"
+            return SourceFetchError("GITHUB_REPO_NOT_FOUND", message, status_code=404)
         if status == 403:
-            return SourceFetchError(
-                "GITHUB_FORBIDDEN",
-                "无权访问该 GitHub 仓库；P1 仅支持公开仓库",
-                status_code=403,
-            )
+            if authenticated:
+                message = (
+                    "无权访问该 GitHub 仓库：请确认 GitHub App 已安装且具备 contents: read 权限，"
+                    "或本地 PAT 具备目标仓库 contents: read/repo 权限"
+                )
+            else:
+                message = "无权访问该 GitHub 仓库；私有仓库请切换 GitHub App 或本地 PAT 认证"
+            return SourceFetchError("GITHUB_FORBIDDEN", message, status_code=403)
         if status in (401, 451):
+            if authenticated:
+                message = "GitHub 认证凭据无效、已过期或已被撤销，请重新配置 App 私钥/installation 或本地 PAT"
+            else:
+                message = "访问该 GitHub 仓库需要认证；请切换 GitHub App 或本地 PAT 认证"
             return SourceFetchError(
                 "GITHUB_AUTH_REQUIRED",
-                "访问该 GitHub 仓库需要认证；P1 仅支持公开仓库",
+                message,
                 status_code=status if status == 451 else 403,
             )
         if status == 413:
@@ -338,12 +374,20 @@ class GitHubRepoClient:
             f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}",
             context="repository",
         )
-        if metadata.get("private") is True:
+        if metadata.get("private") is True and not self._allows_private:
             raise SourceFetchError(
                 "GITHUB_PRIVATE_REPO_UNSUPPORTED",
-                "P1 仅支持公开 GitHub 仓库；私有仓库将在 P2 提供",
+                "公开访问不支持私有 GitHub 仓库；请在界面切换 GitHub App 或本地 PAT 认证",
                 status_code=403,
             )
+        if self._allows_private:
+            permissions = metadata.get("permissions")
+            if isinstance(permissions, Mapping) and permissions.get("pull") is False:
+                raise SourceFetchError(
+                    "GITHUB_PERMISSION_DENIED",
+                    "当前凭据对目标仓库缺少 contents: read 读取权限，请检查 GitHub App/PAT 权限配置",
+                    status_code=403,
+                )
         full_name = metadata.get("full_name")
         if not isinstance(full_name, str) or not full_name.strip():
             metadata["full_name"] = f"{owner}/{repo}"
@@ -381,6 +425,41 @@ class GitHubRepoClient:
             ),
             metadata,
         )
+
+    def list_branches(self, owner: str, repo: str, *, limit: int = 50) -> list[dict[str, str]]:
+        """获取分支名称与 commit SHA 预览（最多 limit 条，不含源码）。"""
+        path = f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}/branches?per_page=100"
+        url = f"{self.api_base_url}{path}"
+        response = self._get_with_redirects(url)
+        try:
+            if response.status_code != 200:
+                raise self._map_response_error(response, context="branches")
+            raw = response.content
+            if len(raw) > _MAX_JSON_BYTES:
+                raise SourceFetchError("GITHUB_INVALID_RESPONSE", "GitHub 响应体过大", status_code=502)
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError) as exc:
+                raise SourceFetchError("GITHUB_INVALID_RESPONSE", "GitHub 返回了无法解析的响应", status_code=502) from exc
+            if not isinstance(payload, list):
+                raise SourceFetchError("GITHUB_INVALID_RESPONSE", "GitHub 返回了无效的分支列表", status_code=502)
+            branches: list[dict[str, str]] = []
+            for item in payload[: max(1, min(int(limit), 100))]:
+                if not isinstance(item, Mapping):
+                    continue
+                name = item.get("name")
+                commit = item.get("commit")
+                sha = commit.get("sha") if isinstance(commit, Mapping) else None
+                if isinstance(name, str) and name and len(name) <= 256:
+                    branches.append(
+                        {
+                            "name": name,
+                            "commit_sha": sha.lower() if isinstance(sha, str) and _SHA_RE.fullmatch(sha) else "",
+                        }
+                    )
+            return branches
+        finally:
+            response.close()
 
     def get_tree(self, owner: str, repo: str, commit_sha: str) -> dict[str, Any]:
         return self._get_json(
@@ -451,6 +530,8 @@ class GitHubRepoSource:
     warnings: tuple[str, ...] = ()
     repo_size_kb: int = 0
     directory: str | None = None
+    auth_mode: str = "public"
+    private: bool = False
 
 
 def _safe_rel_from_archive(name: str) -> str | None:
@@ -613,15 +694,24 @@ def load_github_source(
     timeout_s: float = 10.0,
     transport: httpx.BaseTransport | None = None,
     token_provider: Callable[[], str | None] | None = None,
+    auth_provider: GitHubRepoAuthProvider | None = None,
+    auth_mode: str = "public",
 ) -> GitHubRepoSource:
-    """下载公开 GitHub 仓库到隔离临时目录、安全解压并构建内存快照，随后清理临时目录。"""
+    """下载 GitHub 仓库到隔离临时目录、安全解压并构建内存快照，随后清理临时目录。"""
     resolved_limits = limits or ScanLimits()
     target_dir = validate_repo_subpath(directory)
+    resolved_auth_mode = normalize_repo_auth_mode(auth_mode)
+    resolved_token_provider = token_provider
+    if auth_provider is not None:
+        owner, repo = parse_github_repo_input(repo_input)
+        resolved_auth_mode = auth_provider.mode
+        resolved_token_provider = auth_provider.token_provider(f"{owner}/{repo}")
     client = GitHubRepoClient(
         api_base_url=api_base_url,
         timeout_s=timeout_s,
         transport=transport,
-        token_provider=token_provider,
+        token_provider=resolved_token_provider,
+        auth_mode=resolved_auth_mode,
     )
     temp_dir_path: Path | None = None
     try:
@@ -684,6 +774,8 @@ def load_github_source(
         warnings=result.warnings,
         repo_size_kb=size_kb,
         directory=target_dir,
+        auth_mode=resolved_auth_mode,
+        private=bool(metadata.get("private")) if isinstance(metadata, dict) else False,
     )
 
 
@@ -696,14 +788,33 @@ def inspect_github_repo(
     api_base_url: str = DEFAULT_GITHUB_API_BASE_URL,
     timeout_s: float = 10.0,
     transport: httpx.BaseTransport | None = None,
+    auth_provider: GitHubRepoAuthProvider | None = None,
+    auth_mode: str = "public",
 ) -> dict[str, Any]:
-    """公开仓库信息/文件树预览：不下载源码正文，只返回元数据与分类统计。"""
+    """仓库信息/文件树/分支预览：不下载源码正文，只返回元数据与分类统计。"""
     resolved_limits = limits or ScanLimits()
     target_dir = validate_repo_subpath(directory)
-    client = GitHubRepoClient(api_base_url=api_base_url, timeout_s=timeout_s, transport=transport)
+    resolved_auth_mode = normalize_repo_auth_mode(auth_mode)
+    resolved_token_provider: Callable[[], str | None] | None = None
+    if auth_provider is not None:
+        owner, repo = parse_github_repo_input(repo_input)
+        resolved_auth_mode = auth_provider.mode
+        resolved_token_provider = auth_provider.token_provider(f"{owner}/{repo}")
+    client = GitHubRepoClient(
+        api_base_url=api_base_url,
+        timeout_s=timeout_s,
+        transport=transport,
+        token_provider=resolved_token_provider,
+        auth_mode=resolved_auth_mode,
+    )
+    branches: list[dict[str, str]] = []
     try:
         target, metadata = client.resolve_target(repo_input, ref=ref)
         tree_payload = client.get_tree(target.owner, target.repo, target.commit_sha)
+        try:
+            branches = client.list_branches(target.owner, target.repo)
+        except SourceFetchError:
+            branches = []
     finally:
         client.close()
     raw_tree = tree_payload.get("tree")
@@ -813,10 +924,13 @@ def inspect_github_repo(
         "default_branch": target.default_branch,
         "ref": target.ref,
         "commit_sha": target.commit_sha,
-        "private": False,
+        "private": bool(metadata.get("private")) if isinstance(metadata, dict) else False,
         "size_kb": size_kb,
         "directory": target_dir,
-        "public_only": True,
+        "public_only": resolved_auth_mode == "public",
+        "auth_mode": resolved_auth_mode,
+        "auth_label": auth_mode_label(resolved_auth_mode),
+        "branches": branches,
         "tree": {
             "truncated": bool(tree_payload.get("truncated", False)),
             "total_files": total_entries,
