@@ -302,6 +302,10 @@ def run_ui(
         raise UILauncherError("项目目录不存在")
 
     target_env: MutableMapping[str, str] = os.environ if environ is None else environ
+    # 记录加载 .env 前的原始进程环境，避免设置页把 .env 项误判为进程环境变量。
+    process_env_snapshot: dict[str, str] = {
+        str(key): str(value) for key, value in dict(target_env).items()
+    }
     try:
         env_result = load_ui_environment(root, environ=target_env)
     except UIEnvError as exc:
@@ -325,7 +329,12 @@ def run_ui(
     from ..api.app import SERVICE_VERSION, create_app
 
     try:
-        api = create_app(settings, enable_ui=True)
+        api = create_app(
+            settings,
+            enable_ui=True,
+            project_root=root,
+            environ=process_env_snapshot,
+        )
     except StorageError as exc:
         raise UILauncherError("无法初始化 SQLite 存储") from exc
 

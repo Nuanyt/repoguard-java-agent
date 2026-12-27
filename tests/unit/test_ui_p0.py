@@ -264,8 +264,9 @@ def test_ui_status_exposes_capabilities_without_secrets(tmp_path):
         "missing": [],
     }
     assert body["worker"]["configured"] is True
-    assert body["worker"]["managed_by_ui"] is False
+    assert body["worker"]["managed_by_ui"] is True
     assert body["worker"]["queue"]["available"] is False
+    assert body["worker"]["state"] == "stopped"
     assert body["features"] == {
         "ui": True,
         "diff_review": True,
@@ -273,8 +274,12 @@ def test_ui_status_exposes_capabilities_without_secrets(tmp_path):
         "folder_scan": True,
         "ide_bridge": True,
         "github_repo_scan": True,
-        "worker_control": False,
-        "settings_edit": False,
+        "github_private_repo": True,
+        "worker_control": True,
+        "settings_edit": True,
+        "eval_tasks": True,
+        "index_tasks": True,
+        "mcp_config": True,
     }
     assert [rule["id"] for rule in body["rules"]] == [
         "TX-001",

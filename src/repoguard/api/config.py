@@ -50,6 +50,20 @@ GITHUB_WORKER_POLL_INTERVAL_ENV = "REPOGUARD_GITHUB_WORKER_POLL_INTERVAL_S"
 GITHUB_JOB_LEASE_ENV = "REPOGUARD_GITHUB_JOB_LEASE_S"
 GITHUB_JOB_MAX_ATTEMPTS_ENV = "REPOGUARD_GITHUB_JOB_MAX_ATTEMPTS"
 GITHUB_JOB_RETRY_BASE_ENV = "REPOGUARD_GITHUB_JOB_RETRY_BASE_S"
+GITHUB_INSTALLATION_ID_ENV = "REPOGUARD_GITHUB_INSTALLATION_ID"
+GITHUB_PAT_ENV = "REPOGUARD_GITHUB_PAT"
+GITHUB_PAT_FILE_ENV = "REPOGUARD_GITHUB_PAT_FILE"
+
+LLM_PROVIDER_ENV = "REPOGUARD_LLM_PROVIDER"
+LLM_MODEL_ENV = "REPOGUARD_LLM_MODEL"
+LLM_API_KEY_ENV = "REPOGUARD_LLM_API_KEY"
+LLM_BASE_URL_ENV = "REPOGUARD_LLM_BASE_URL"
+LLM_TIMEOUT_ENV = "REPOGUARD_LLM_TIMEOUT"
+LLM_TEMPERATURE_ENV = "REPOGUARD_LLM_TEMPERATURE"
+LLM_INPUT_PRICE_ENV = "REPOGUARD_LLM_INPUT_CNY_PER_1K"
+LLM_OUTPUT_PRICE_ENV = "REPOGUARD_LLM_OUTPUT_CNY_PER_1K"
+UI_PORT_ENV = "REPOGUARD_UI_PORT"
+LIVE_BUDGET_DEFAULT_ENV = "REPOGUARD_LIVE_BUDGET_DEFAULT_CNY"
 
 DEFAULT_GITHUB_WEBHOOK_MAX_BYTES = 5 * 1024 * 1024
 DEFAULT_GITHUB_PIPELINE_CONFIG_HASH = "mvp-v1"
@@ -57,6 +71,12 @@ DEFAULT_GITHUB_WORKER_POLL_INTERVAL_S = 5.0
 DEFAULT_GITHUB_JOB_LEASE_S = 300.0
 DEFAULT_GITHUB_JOB_MAX_ATTEMPTS = 3
 DEFAULT_GITHUB_JOB_RETRY_BASE_S = 5.0
+DEFAULT_LLM_TIMEOUT_S = 30.0
+DEFAULT_LLM_TEMPERATURE = 0.0
+DEFAULT_UI_PORT = 8000
+DEFAULT_LIVE_BUDGET_CNY = 1.0
+OPENAI_COMPATIBLE_PROVIDERS = frozenset({"openai-compatible", "openai_compatible", "openai"})
+HELLOAGENTS_PROVIDERS = frozenset({"helloagents", "hello-agents"})
 
 _LOOPBACK_NAMES = frozenset({"localhost", "::1", "0:0:0:0:0:0:0:1"})
 
@@ -101,6 +121,19 @@ def _env_positive_float(env: Mapping[str, str], key: str, default: float) -> flo
         raise ApiSettingsError(f"环境变量 {key} 必须为正数") from exc
     if not math.isfinite(value) or value <= 0:
         raise ApiSettingsError(f"环境变量 {key} 必须为有限正数")
+    return value
+
+
+def _env_nonnegative_float(env: Mapping[str, str], key: str, default: float) -> float:
+    raw = env.get(key)
+    if raw is None or not str(raw).strip():
+        return default
+    try:
+        value = float(str(raw).strip())
+    except ValueError as exc:
+        raise ApiSettingsError(f"环境变量 {key} 必须为非负数") from exc
+    if not math.isfinite(value) or value < 0:
+        raise ApiSettingsError(f"环境变量 {key} 必须为有限非负数")
     return value
 
 
@@ -149,6 +182,18 @@ class ApiSettings:
     github_job_lease_s: float = DEFAULT_GITHUB_JOB_LEASE_S
     github_job_max_attempts: int = DEFAULT_GITHUB_JOB_MAX_ATTEMPTS
     github_job_retry_base_s: float = DEFAULT_GITHUB_JOB_RETRY_BASE_S
+    github_installation_id: str | None = None
+    github_pat: str | None = field(default=None, repr=False)
+    github_pat_file: str | None = None
+    llm_api_key: str | None = field(default=None, repr=False)
+    llm_base_url: str | None = None
+    llm_timeout_s: float = DEFAULT_LLM_TIMEOUT_S
+    llm_temperature: float = DEFAULT_LLM_TEMPERATURE
+    llm_input_cny_per_1k: float = 0.0
+    llm_output_cny_per_1k: float = 0.0
+    llm_missing_fields: tuple[str, ...] = ()
+    ui_port: int = DEFAULT_UI_PORT
+    live_budget_default_cny: float = DEFAULT_LIVE_BUDGET_CNY
 
     def __post_init__(self) -> None:
         if not isinstance(self.host, str) or not self.host.strip():
@@ -265,6 +310,87 @@ class ApiSettings:
         object.__setattr__(
             self, "github_pipeline_config_hash", self.github_pipeline_config_hash.strip()
         )
+        if self.github_installation_id is not None:
+            if (
+                not isinstance(self.github_installation_id, str)
+                or not self.github_installation_id.strip().isdigit()
+                or int(self.github_installation_id.strip()) < 1
+            ):
+                raise ValueError("github_installation_id must be a positive integer string or None")
+            object.__setattr__(
+                self, "github_installation_id", self.github_installation_id.strip()
+            )
+        for name in ("github_pat", "llm_api_key"):
+            value = getattr(self, name)
+            if value is not None:
+                if (
+                    not isinstance(value, str)
+                    or not value.strip()
+                    or any(ord(ch) < 32 or ord(ch) == 127 for ch in value)
+                ):
+                    raise ValueError(f"{name} must be a non-empty printable string or None")
+        for name in ("github_pat_file", "llm_base_url"):
+            value = getattr(self, name)
+            if value is not None:
+                if (
+                    not isinstance(value, str)
+                    or not value.strip()
+                    or "\x00" in value
+                    or any(ord(ch) < 32 or ord(ch) == 127 for ch in value)
+                ):
+                    raise ValueError(f"{name} must be a non-empty string or None")
+                object.__setattr__(self, name, value.strip())
+        if self.llm_base_url is not None:
+            parsed_llm = urlparse(self.llm_base_url)
+            if (
+                parsed_llm.scheme not in ("http", "https")
+                or not parsed_llm.netloc
+                or parsed_llm.username is not None
+                or parsed_llm.password is not None
+                or parsed_llm.query
+                or parsed_llm.fragment
+            ):
+                raise ValueError("llm_base_url must be a valid HTTP(S) base URL")
+            if parsed_llm.scheme == "http" and parsed_llm.hostname not in (
+                "127.0.0.1",
+                "localhost",
+                "::1",
+            ):
+                raise ValueError("llm_base_url must use https outside localhost")
+            object.__setattr__(
+                self, "llm_base_url", self.llm_base_url.rstrip("/")
+            )
+        for name in (
+            "llm_temperature",
+            "llm_input_cny_per_1k",
+            "llm_output_cny_per_1k",
+            "live_budget_default_cny",
+        ):
+            value = getattr(self, name)
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(float(value))
+                or float(value) < 0
+            ):
+                raise ValueError(f"{name} must be a finite non-negative number")
+        if float(self.llm_temperature) > 2.0:
+            raise ValueError("llm_temperature must be between 0 and 2")
+        if (
+            isinstance(self.ui_port, bool)
+            or not isinstance(self.ui_port, int)
+            or not 1 <= self.ui_port <= 65535
+        ):
+            raise ValueError("ui_port must be an integer between 1 and 65535")
+        if isinstance(self.llm_missing_fields, str) or not isinstance(
+            self.llm_missing_fields, (tuple, list, set, frozenset)
+        ):
+            raise ValueError("llm_missing_fields must be an iterable of strings")
+        object.__setattr__(
+            self,
+            "llm_missing_fields",
+            tuple(str(item) for item in self.llm_missing_fields if isinstance(item, str) and item),
+        )
 
     @property
     def requires_auth(self) -> bool:
@@ -291,6 +417,40 @@ class ApiSettings:
 
     def github_repository_allowlist(self) -> RepositoryAllowlist:
         return RepositoryAllowlist(self.github_allowed_repos)
+
+    @property
+    def github_pat_configured(self) -> bool:
+        """仅表示已配置 PAT 来源（环境变量或本地文件），不读取/暴露凭据。"""
+        return bool(self.github_pat or self.github_pat_file)
+
+    def llm_missing_config(self) -> list[str]:
+        """返回 LLM 运行所缺的配置项（环境变量名），不包含任何密钥值。"""
+        missing: list[str] = []
+        provider = (self.llm_provider or "").strip().lower()
+        model = (self.llm_model_name or "").strip()
+        if not provider:
+            missing.append(LLM_PROVIDER_ENV)
+        if not model:
+            missing.append(LLM_MODEL_ENV)
+        if provider in OPENAI_COMPATIBLE_PROVIDERS:
+            if not self.llm_api_key:
+                missing.append(LLM_API_KEY_ENV)
+            if not self.llm_base_url:
+                missing.append(LLM_BASE_URL_ENV)
+        elif provider in HELLOAGENTS_PROVIDERS:
+            # HelloAgents 可通过本地模型/环境配置运行，不强制要求 API Key。
+            pass
+        elif provider:
+            missing.append(LLM_PROVIDER_ENV)
+        return missing
+
+    def llm_ready(self) -> bool:
+        return not self.llm_missing_config()
+
+    def llm_missing(self) -> list[str]:
+        if self.llm_missing_fields:
+            return list(self.llm_missing_fields)
+        return self.llm_missing_config()
 
     def ensure_serve_safe(self) -> None:
         """非 localhost 绑定前必须显式提供 API Key，避免裸奔。"""
@@ -323,6 +483,8 @@ def load_api_settings(
 
     provider = (source.get("REPOGUARD_LLM_PROVIDER") or source.get("LLM_PROVIDER") or "").strip()
     model_name = (source.get("REPOGUARD_LLM_MODEL") or source.get("LLM_MODEL_ID") or "").strip()
+    llm_api_key = _optional_env_str(source, LLM_API_KEY_ENV) or _optional_env_str(source, "LLM_API_KEY")
+    llm_base_url = _optional_env_str(source, LLM_BASE_URL_ENV) or _optional_env_str(source, "LLM_BASE_URL")
 
     raw_allowed = source.get(GITHUB_ALLOWED_REPOS_ENV) or ""
     try:
@@ -338,7 +500,7 @@ def load_api_settings(
         or DEFAULT_GITHUB_PIPELINE_CONFIG_HASH
     )
     try:
-        return ApiSettings(
+        base_settings = ApiSettings(
             host=resolved_host,
             api_key=api_key,
             max_diff_bytes=_env_positive_int(source, MAX_DIFF_BYTES_ENV, DEFAULT_MAX_DIFF_BYTES),
@@ -348,7 +510,14 @@ def load_api_settings(
             db_path=db_path,
             llm_provider=provider or None,
             llm_model_name=model_name or None,
-            live_llm_configured=bool(model_name),
+            llm_api_key=llm_api_key,
+            llm_base_url=llm_base_url,
+            llm_timeout_s=_env_positive_float(source, LLM_TIMEOUT_ENV, DEFAULT_LLM_TIMEOUT_S),
+            llm_temperature=_env_nonnegative_float(
+                source, LLM_TEMPERATURE_ENV, DEFAULT_LLM_TEMPERATURE
+            ),
+            llm_input_cny_per_1k=_env_nonnegative_float(source, LLM_INPUT_PRICE_ENV, 0.0),
+            llm_output_cny_per_1k=_env_nonnegative_float(source, LLM_OUTPUT_PRICE_ENV, 0.0),
             github_app_id=_optional_env_str(source, GITHUB_APP_ID_ENV),
             github_private_key_path=_optional_env_str(source, GITHUB_PRIVATE_KEY_PATH_ENV),
             github_api_base_url=github_api_base_url,
@@ -372,6 +541,21 @@ def load_api_settings(
             github_job_retry_base_s=_env_positive_float(
                 source, GITHUB_JOB_RETRY_BASE_ENV, DEFAULT_GITHUB_JOB_RETRY_BASE_S
             ),
+            github_installation_id=_optional_env_str(source, GITHUB_INSTALLATION_ID_ENV),
+            github_pat=_optional_env_str(source, GITHUB_PAT_ENV),
+            github_pat_file=_optional_env_str(source, GITHUB_PAT_FILE_ENV),
+            ui_port=_env_positive_int(source, UI_PORT_ENV, DEFAULT_UI_PORT),
+            live_budget_default_cny=_env_nonnegative_float(
+                source, LIVE_BUDGET_DEFAULT_ENV, DEFAULT_LIVE_BUDGET_CNY
+            ),
+        )
+        missing_llm = tuple(base_settings.llm_missing_config())
+        return ApiSettings(
+            **{
+                **base_settings.__dict__,
+                "live_llm_configured": not missing_llm,
+                "llm_missing_fields": missing_llm,
+            }
         )
     except ValueError as exc:
         raise ApiSettingsError(str(exc)) from exc
@@ -387,10 +571,17 @@ __all__ = [
     "DEFAULT_GITHUB_PIPELINE_CONFIG_HASH",
     "DEFAULT_GITHUB_WORKER_POLL_INTERVAL_S",
     "DEFAULT_GITHUB_WEBHOOK_MAX_BYTES",
+    "DEFAULT_LIVE_BUDGET_CNY",
+    "DEFAULT_LLM_TEMPERATURE",
+    "DEFAULT_LLM_TIMEOUT_S",
+    "DEFAULT_UI_PORT",
     "GITHUB_ALLOWED_REPOS_ENV",
     "GITHUB_API_BASE_URL_ENV",
     "GITHUB_APP_ID_ENV",
     "GITHUB_HTTP_TIMEOUT_ENV",
+    "GITHUB_INSTALLATION_ID_ENV",
+    "GITHUB_PAT_ENV",
+    "GITHUB_PAT_FILE_ENV",
     "GITHUB_JOB_LEASE_ENV",
     "GITHUB_JOB_MAX_ATTEMPTS_ENV",
     "GITHUB_JOB_RETRY_BASE_ENV",
@@ -400,6 +591,18 @@ __all__ = [
     "GITHUB_WEBHOOK_MAX_BYTES_ENV",
     "GITHUB_WEBHOOK_SECRET_ENV",
     "GITHUB_WORKER_POLL_INTERVAL_ENV",
+    "HELLOAGENTS_PROVIDERS",
+    "LIVE_BUDGET_DEFAULT_ENV",
+    "LLM_API_KEY_ENV",
+    "LLM_BASE_URL_ENV",
+    "LLM_INPUT_PRICE_ENV",
+    "LLM_MODEL_ENV",
+    "LLM_OUTPUT_PRICE_ENV",
+    "LLM_PROVIDER_ENV",
+    "LLM_TEMPERATURE_ENV",
+    "LLM_TIMEOUT_ENV",
+    "OPENAI_COMPATIBLE_PROVIDERS",
+    "UI_PORT_ENV",
     "ApiSettings",
     "ApiSettingsError",
     "is_loopback_host",

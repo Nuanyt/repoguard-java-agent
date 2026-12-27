@@ -24,6 +24,7 @@ from concurrent.futures import TimeoutError as FutureTimeoutError
 from typing import Any, Callable, Mapping
 
 from fastapi import FastAPI, Path, Request
+from pathlib import Path as FileSystemPath
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -291,6 +292,8 @@ def create_app(
     webhook_receipt_store: Any | None = None,
     job_queue: Any | None = None,
     enable_ui: bool = False,
+    project_root: str | FileSystemPath | None = None,
+    environ: Mapping[str, str] | None = None,
 ) -> FastAPI:
     resolved_settings = settings if settings is not None else load_api_settings()
     resolved_store = store if store is not None else SqliteReviewStore(resolved_settings.db_path)
@@ -337,6 +340,8 @@ def create_app(
     api.state.job_queue = resolved_job_queue
     api.state.github_repository_allowlist = allowlist
     api.state.webhook_processor = webhook_processor
+    api.state.project_root = FileSystemPath(project_root) if project_root is not None else FileSystemPath.cwd()
+    api.state.environ = environ
 
     @api.middleware("http")
     async def _limit_review_body(request: Request, call_next):
@@ -423,6 +428,7 @@ def create_app(
                 "provider": current_settings.llm_provider or "offline-stub",
                 "name": current_settings.llm_model_name or "deterministic-offline-stub",
                 "live_configured": bool(current_settings.live_llm_configured),
+                "missing": list(current_settings.llm_missing()),
             },
             "database": {"backend": store_backend, "available": store_available},
             "github": {
@@ -509,7 +515,11 @@ def create_app(
     if enable_ui:
         from ..scan.manager import ScanManager
         from ..ui.ide_bridge import IDEBridge
+        from ..ui.mcp_page import MCPConfigAssistant
         from ..ui.router import register_ui
+        from ..ui.services import WorkerServiceManager
+        from ..ui.settings import SettingsManager
+        from ..ui.tasks import TaskManager
 
         api.state.ui_enabled = True
         api.state.ui_session_token = secrets.token_urlsafe(32)
@@ -522,12 +532,50 @@ def create_app(
         )
         api.state.scan_manager = scan_manager
         api.state.ide_bridge = IDEBridge(scan_manager=scan_manager)
+        settings_manager = SettingsManager(
+            api.state.project_root,
+            environ=environ,
+            app_settings=resolved_settings,
+        )
+        api.state.settings_manager = settings_manager
+
+        def _effective_settings() -> ApiSettings:
+            try:
+                return settings_manager.effective_settings()
+            except Exception:  # noqa: BLE001
+                return resolved_settings
+
+        def _effective_env() -> dict[str, str]:
+            try:
+                return dict(settings_manager.effective_env())
+            except Exception:  # noqa: BLE001
+                return {}
+
+        api.state.worker_manager = WorkerServiceManager(
+            resolved_settings,
+            api.state.project_root,
+            settings_provider=_effective_settings,
+            environ_provider=_effective_env,
+            environ=environ,
+        )
+        api.state.task_manager = TaskManager(
+            resolved_settings,
+            api.state.project_root,
+            settings_provider=_effective_settings,
+            environ_provider=_effective_env,
+            environ=environ,
+        )
+        api.state.mcp_assistant = MCPConfigAssistant(api.state.project_root)
         register_ui(api)
     else:
         api.state.ui_enabled = False
         api.state.ui_session_token = None
         api.state.scan_manager = None
         api.state.ide_bridge = None
+        api.state.settings_manager = None
+        api.state.worker_manager = None
+        api.state.task_manager = None
+        api.state.mcp_assistant = None
     return api
 
 

@@ -151,6 +151,105 @@ def register_ui(api: FastAPI) -> None:
             review_count = len(store)
         except (StorageError, sqlite3.Error, TypeError):
             review_count = None
+        settings_manager = getattr(request.app.state, "settings_manager", None)
+        worker_manager = getattr(request.app.state, "worker_manager", None)
+        task_manager = getattr(request.app.state, "task_manager", None)
+        worker_status: dict[str, Any] | None = None
+        if worker_manager is not None:
+            try:
+                worker_status = worker_manager.status()
+            except Exception:  # noqa: BLE001
+                worker_status = None
+        github_auth: dict[str, Any] = {}
+        llm_snapshot: dict[str, Any] = {}
+        restart_required = False
+        if settings_manager is not None:
+            try:
+                settings_snapshot = settings_manager.snapshot()
+                github_auth = settings_snapshot.get("readiness", {}).get("github", {}) or {}
+                llm_snapshot = settings_snapshot.get("readiness", {}).get("llm", {}) or {}
+                restart_required = bool(settings_snapshot.get("restart_required"))
+            except Exception:  # noqa: BLE001
+                settings_snapshot = None
+        llm_missing = (
+            list(getattr(current_settings, "llm_missing_fields", []) or [])
+            if hasattr(current_settings, "llm_missing_fields")
+            else []
+        )
+        if not llm_missing and hasattr(current_settings, "llm_missing_config"):
+            try:
+                llm_missing = list(current_settings.llm_missing_config())
+            except Exception:  # noqa: BLE001
+                llm_missing = []
+        queue_payload = _queue_status(store)
+        queue_counts = queue_payload.get("counts", {}) if isinstance(queue_payload, dict) else {}
+        if queue_payload.get("available"):
+            if queue_counts.get("running"):
+                queue_payload["state"] = "running"
+            elif queue_counts.get("queued"):
+                queue_payload["state"] = "queued"
+            elif queue_counts.get("failed"):
+                queue_payload["state"] = "failed"
+            else:
+                queue_payload["state"] = "idle"
+        else:
+            queue_payload["state"] = "unavailable"
+        webhook_processor = getattr(request.app.state, "webhook_processor", None)
+        webhook_summary = (
+            webhook_processor.stats()
+            if webhook_processor is not None and hasattr(webhook_processor, "stats")
+            else {
+                "received": 0,
+                "accepted": 0,
+                "duplicate": 0,
+                "ignored": 0,
+                "rejected": 0,
+                "last_received_at": None,
+                "configured": bool(current_settings.webhook_configured),
+            }
+        )
+        tasks_summary: dict[str, Any] = {"available": task_manager is not None, "running": 0, "total": 0}
+        if task_manager is not None:
+            try:
+                listed = task_manager.list_tasks()
+                items = listed.get("items", []) if isinstance(listed, dict) else []
+                tasks_summary = {
+                    "available": True,
+                    "total": len(items),
+                    "running": sum(1 for item in items if item.get("status") in ("queued", "running")),
+                    "succeeded": sum(1 for item in items if item.get("status") == "succeeded"),
+                    "failed": sum(1 for item in items if item.get("status") == "failed"),
+                }
+            except Exception:  # noqa: BLE001
+                tasks_summary = {"available": True, "total": 0, "running": 0, "succeeded": 0, "failed": 0}
+        worker_payload: dict[str, Any] = {
+            "configured": not missing_github,
+            "managed_by_ui": worker_manager is not None,
+            "queue": queue_payload,
+        }
+        if worker_status is not None:
+            for key in (
+                "service",
+                "allowed_services",
+                "state",
+                "running",
+                "pid",
+                "started_at",
+                "stopped_at",
+                "updated_at",
+                "exit_code",
+                "last_error",
+                "error_summary",
+                "ready",
+                "missing_config",
+                "poll_interval_s",
+                "log_path",
+                "runtime_path",
+                "config",
+                "state_history",
+            ):
+                if key in worker_status:
+                    worker_payload[key] = worker_status[key]
         payload = {
             "status": "ok",
             "version": SERVICE_VERSION,
@@ -176,10 +275,37 @@ def register_ui(api: FastAPI) -> None:
                 "configured": not missing_github,
                 "missing": missing_github,
             },
-            "worker": {
-                "configured": not missing_github,
-                "managed_by_ui": False,
-                "queue": _queue_status(store),
+            "worker": worker_payload,
+            "queue": queue_payload,
+            "webhook": webhook_summary,
+            "llm": {
+                "ready": bool(current_settings.live_llm_configured),
+                "live_configured": bool(current_settings.live_llm_configured),
+                "missing": llm_missing,
+                "provider": current_settings.llm_provider or "offline-stub",
+                "model": current_settings.llm_model_name or "deterministic-offline-stub",
+                "api_key_configured": bool(getattr(current_settings, "llm_api_key", None) or llm_snapshot.get("api_key_configured")),
+                "base_url_configured": bool(getattr(current_settings, "llm_base_url", None) or llm_snapshot.get("base_url")),
+            },
+            "github_auth": {
+                "modes": github_auth.get("auth_modes", []),
+                "app_configured": bool(github_auth.get("app_configured", current_settings.github_app_configured)),
+                "pat_configured": bool(github_auth.get("pat_configured", False)),
+                "private_key_readable": bool((github_auth.get("private_key_path") or {}).get("readable", False)),
+                "pat_file_readable": bool((github_auth.get("pat_file") or {}).get("readable", False)),
+                "allowlist_size": int(github_auth.get("allowlist_size", len(current_settings.github_allowed_repos)) or 0),
+            },
+            "settings": {
+                "editable": settings_manager is not None,
+                "restart_required": restart_required,
+                "env_file": ".env",
+            },
+            "tasks": tasks_summary,
+            "mcp": {
+                "available": getattr(request.app.state, "mcp_assistant", None) is not None,
+                "transport": "stdio",
+                "tool_count": 5,
+                "server_name": "repoguard",
             },
             "limits": {
                 "max_diff_bytes": int(current_settings.max_diff_bytes),
@@ -194,8 +320,12 @@ def register_ui(api: FastAPI) -> None:
                 "folder_scan": True,
                 "ide_bridge": True,
                 "github_repo_scan": True,
-                "worker_control": False,
-                "settings_edit": False,
+                "worker_control": worker_manager is not None,
+                "settings_edit": settings_manager is not None,
+                "github_private_repo": True,
+                "eval_tasks": task_manager is not None,
+                "index_tasks": task_manager is not None,
+                "mcp_config": getattr(request.app.state, "mcp_assistant", None) is not None,
             },
             "rules": [
                 {
@@ -234,6 +364,8 @@ def register_ui(api: FastAPI) -> None:
                     "last_scan": None,
                     "stale": False,
                     "stale_reason": None,
+                    "disk_only": True,
+                    "fallback_notice": "未连接 IntelliJ 插件，仅扫描磁盘文件，无法读取未保存内容（VS Code 插件未连接时同理）",
                 }
             ),
         }
@@ -358,9 +490,17 @@ def register_ui(api: FastAPI) -> None:
             headers={"Cache-Control": "no-store"},
         )
 
+    from .mcp_page import register_mcp_routes
     from .scan_routes import register_scan_routes
+    from .services import register_service_routes
+    from .settings_routes import register_settings_routes
+    from .tasks import register_task_routes
 
     register_scan_routes(api)
+    register_settings_routes(api)
+    register_service_routes(api)
+    register_task_routes(api)
+    register_mcp_routes(api)
 
 
 __all__ = ["register_ui"]

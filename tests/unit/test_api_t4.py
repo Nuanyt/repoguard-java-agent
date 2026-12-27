@@ -69,6 +69,8 @@ def test_health_is_public_and_reports_model_database_without_secrets():
         api_key="top-secret-value",
         llm_provider="openai-compatible",
         llm_model_name="demo-model",
+        llm_api_key="test-key-not-real",
+        llm_base_url="https://llm.example.invalid/v1",
         live_llm_configured=True,
     )
     client = _client(settings)
@@ -81,15 +83,18 @@ def test_health_is_public_and_reports_model_database_without_secrets():
         "provider": "openai-compatible",
         "name": "demo-model",
         "live_configured": True,
+        "missing": [],
     }
     assert body["database"] == {"backend": "memory", "available": True}
     assert "top-secret-value" not in response.text
+    assert "test-key-not-real" not in response.text
 
     default_health = _client(ApiSettings()).get("/health").json()
     assert default_health["model"] == {
         "provider": "offline-stub",
         "name": "deterministic-offline-stub",
         "live_configured": False,
+        "missing": ["REPOGUARD_LLM_PROVIDER", "REPOGUARD_LLM_MODEL"],
     }
 
 
@@ -354,7 +359,19 @@ def test_api_settings_loopback_rules_env_parsing_and_bind_safety():
     assert configured.max_stored_reviews == 3
     assert configured.llm_provider == "openai-compatible"
     assert configured.llm_model_name == "demo-model"
-    assert configured.live_llm_configured is True
+    # P2: live 模式要求 provider + model + openai-compatible 的 API Key 与 Base URL。
+    assert configured.live_llm_configured is False
+    assert "REPOGUARD_LLM_API_KEY" in configured.llm_missing_fields
+    assert "REPOGUARD_LLM_BASE_URL" in configured.llm_missing_fields
+    configured_with_credentials = load_api_settings(
+        env={
+            "REPOGUARD_LLM_PROVIDER": "openai-compatible",
+            "REPOGUARD_LLM_MODEL": "demo-model",
+            "REPOGUARD_LLM_API_KEY": "test-key-not-real",
+            "REPOGUARD_LLM_BASE_URL": "https://llm.example.invalid/v1",
+        }
+    )
+    assert configured_with_credentials.live_llm_configured is True
 
     for bad_env in (
         {"REPOGUARD_MAX_DIFF_BYTES": "0"},

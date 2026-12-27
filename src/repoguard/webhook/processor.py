@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Mapping
@@ -86,6 +87,52 @@ class GitHubWebhookProcessor:
         self._pipeline_config_hash = pipeline_config_hash.strip()
         self._feedback_store = feedback_store
         self._logger = log or logger
+        self._stats_lock = threading.Lock()
+        self._stats: dict[str, Any] = {
+            "received": 0,
+            "accepted": 0,
+            "duplicate": 0,
+            "ignored": 0,
+            "rejected": 0,
+            "last_received_at": None,
+        }
+
+    def _increment(self, key: str, amount: int = 1) -> None:
+        with self._stats_lock:
+            self._stats[key] = int(self._stats.get(key) or 0) + amount
+
+    def stats(self) -> dict[str, Any]:
+        """返回 webhook 接收/接收成功/重复/忽略/拒绝计数摘要（不含 payload 内容）。"""
+        with self._stats_lock:
+            snapshot = dict(self._stats)
+        snapshot["configured"] = bool(self._secret)
+        return snapshot
+
+    def process(self, *, raw_body: bytes, headers: Mapping[str, str]) -> WebhookResult:
+        with self._stats_lock:
+            self._stats["received"] = int(self._stats.get("received") or 0) + 1
+            self._stats["last_received_at"] = _utc_now()
+        try:
+            result = self._process_impl(raw_body=raw_body, headers=headers)
+        except WebhookError:
+            self._increment("rejected")
+            raise
+        except Exception:
+            self._increment("rejected")
+            raise
+        if result.status_code == 202:
+            self._increment("accepted")
+        elif result.status_code == 204:
+            self._increment("ignored")
+        elif result.status_code == 200:
+            body = result.body if isinstance(result.body, dict) else {}
+            if body.get("status") == "duplicate":
+                self._increment("duplicate")
+            else:
+                self._increment("accepted")
+        elif 400 <= int(result.status_code) < 600:
+            self._increment("rejected")
+        return result
 
     def _log_ignored(self, reason: str, *, delivery_id: str | None, event: str | None, **extra: object) -> None:
         parts = [f"reason={reason}"]
@@ -97,7 +144,7 @@ class GitHubWebhookProcessor:
             parts.append(f"{key}={_safe_log(value)}")
         self._logger.info("github webhook ignored: %s", " ".join(parts))
 
-    def process(self, *, raw_body: bytes, headers: Mapping[str, str]) -> WebhookResult:
+    def _process_impl(self, *, raw_body: bytes, headers: Mapping[str, str]) -> WebhookResult:
         if not self._secret:
             raise WebhookError(
                 503,
