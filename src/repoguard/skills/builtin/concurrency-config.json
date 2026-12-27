@@ -1,0 +1,12 @@
+{
+  "schema_version": "1",
+  "id": "concurrency-config",
+  "name": "并发与配置",
+  "description": "覆盖线程池/并发风险与配置序列化相关规则（CC-001/CC-002/SE-001）。",
+  "category": "rule-pack",
+  "rules": ["CC-001", "CC-002", "SE-001"],
+  "tools": [],
+  "prompts": [],
+  "enabled_by_default": true,
+  "experimental": false
+}

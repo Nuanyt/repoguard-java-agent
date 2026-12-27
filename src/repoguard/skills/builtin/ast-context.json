@@ -1,0 +1,12 @@
+{
+  "schema_version": "1",
+  "id": "ast-context",
+  "name": "AST 与上下文检索",
+  "description": "只读 AST/XML 索引、BM25 检索与文件读取能力的描述性包装（不含新规则）。",
+  "category": "capability",
+  "rules": [],
+  "tools": ["query_ast", "read_file", "search_code"],
+  "prompts": [],
+  "enabled_by_default": true,
+  "experimental": false
+}

@@ -1,0 +1,12 @@
+{
+  "schema_version": "1",
+  "id": "mybatis-sql",
+  "name": "MyBatis SQL",
+  "description": "覆盖 MyBatis Mapper 注入与 N+1 查询相关规则（MB-001/MB-002）。",
+  "category": "rule-pack",
+  "rules": ["MB-001", "MB-002"],
+  "tools": [],
+  "prompts": [],
+  "enabled_by_default": true,
+  "experimental": false
+}

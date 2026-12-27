@@ -250,6 +250,25 @@ def register_ui(api: FastAPI) -> None:
             ):
                 if key in worker_status:
                     worker_payload[key] = worker_status[key]
+        skills_registry = getattr(request.app.state, "skills_registry", None)
+        skills_summary: dict[str, Any] = {
+            "available": False,
+            "total": 0,
+            "enabled": 0,
+            "rule_packs": 0,
+            "capabilities": 0,
+            "rejected_count": 0,
+        }
+        if skills_registry is not None:
+            try:
+                skills_summary = {**skills_summary, **skills_registry.summary(), "available": True}
+            except Exception:  # noqa: BLE001
+                skills_summary["available"] = False
+        from ..scan.deep_scan import deep_scan_limits_payload
+
+        deep_scan_info = deep_scan_limits_payload()
+        deep_scan_info["enabled"] = bool(getattr(current_settings, "enable_deep_scan", False))
+        deep_scan_info["live_configured"] = bool(current_settings.live_llm_configured)
         payload = {
             "status": "ok",
             "version": SERVICE_VERSION,
@@ -301,6 +320,8 @@ def register_ui(api: FastAPI) -> None:
                 "env_file": ".env",
             },
             "tasks": tasks_summary,
+            "skills": skills_summary,
+            "experimental": {"deep_scan": deep_scan_info},
             "mcp": {
                 "available": getattr(request.app.state, "mcp_assistant", None) is not None,
                 "transport": "stdio",
@@ -326,6 +347,10 @@ def register_ui(api: FastAPI) -> None:
                 "eval_tasks": task_manager is not None,
                 "index_tasks": task_manager is not None,
                 "mcp_config": getattr(request.app.state, "mcp_assistant", None) is not None,
+                "skills": skills_registry is not None,
+                "deep_scan": bool(deep_scan_info.get("enabled")),
+                "docker_page": True,
+                "quality_dashboard": True,
             },
             "rules": [
                 {
@@ -490,10 +515,13 @@ def register_ui(api: FastAPI) -> None:
             headers={"Cache-Control": "no-store"},
         )
 
+    from .dashboard import register_dashboard_routes
+    from .docker_page import register_docker_routes
     from .mcp_page import register_mcp_routes
     from .scan_routes import register_scan_routes
     from .services import register_service_routes
     from .settings_routes import register_settings_routes
+    from .skills_routes import register_skill_routes
     from .tasks import register_task_routes
 
     register_scan_routes(api)
@@ -501,6 +529,9 @@ def register_ui(api: FastAPI) -> None:
     register_service_routes(api)
     register_task_routes(api)
     register_mcp_routes(api)
+    register_skill_routes(api)
+    register_docker_routes(api)
+    register_dashboard_routes(api)
 
 
 __all__ = ["register_ui"]

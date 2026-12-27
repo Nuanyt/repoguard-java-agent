@@ -1,0 +1,12 @@
+{
+  "schema_version": "1",
+  "id": "cache-consistency",
+  "name": "缓存一致性",
+  "description": "覆盖 Spring Cache 注解与缓存一致性相关规则（CA-001/CA-002/CA-003）。",
+  "category": "rule-pack",
+  "rules": ["CA-001", "CA-002", "CA-003"],
+  "tools": [],
+  "prompts": [],
+  "enabled_by_default": true,
+  "experimental": false
+}

@@ -27,7 +27,7 @@ TARGET_SCOPES: tuple[str, ...] = (
     "folder",
     "repository",
 )
-SCAN_MODES: tuple[str, ...] = ("rules_fast", "agent_review")
+SCAN_MODES: tuple[str, ...] = ("rules_fast", "agent_review", "deep_scan")
 SCAN_STATUSES: tuple[str, ...] = (
     "queued",
     "preparing",
@@ -80,6 +80,11 @@ SKIP_REASON_LABELS: dict[str, str] = {
     "read_error": "文件读取失败",
     "unreadable": "文件无法解码为文本",
     "parse_error": "Java 语法解析失败，当前规则无法检查该文件",
+    "deep_scan_line_limit": "超过全行 LLM 深审目标行数上限，未检查（实验模式预算限制）",
+    "deep_scan_block_limit": "超过全行 LLM 深审最大批次数，未检查（实验模式预算限制）",
+    "deep_scan_budget_exhausted": "达到全行 LLM 深审成本/调用预算上限，已停止后续检查",
+    "deep_scan_degraded": "全行 LLM 深审降级或失败后停止后续检查",
+    "deep_scan_failed": "全行 LLM 深审当前批次超时/失败/输出无效，已停止后续检查",
 }
 
 

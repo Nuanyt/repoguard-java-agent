@@ -64,6 +64,7 @@ LLM_INPUT_PRICE_ENV = "REPOGUARD_LLM_INPUT_CNY_PER_1K"
 LLM_OUTPUT_PRICE_ENV = "REPOGUARD_LLM_OUTPUT_CNY_PER_1K"
 UI_PORT_ENV = "REPOGUARD_UI_PORT"
 LIVE_BUDGET_DEFAULT_ENV = "REPOGUARD_LIVE_BUDGET_DEFAULT_CNY"
+ENABLE_DEEP_SCAN_ENV = "REPOGUARD_ENABLE_DEEP_SCAN"
 
 DEFAULT_GITHUB_WEBHOOK_MAX_BYTES = 5 * 1024 * 1024
 DEFAULT_GITHUB_PIPELINE_CONFIG_HASH = "mvp-v1"
@@ -194,6 +195,7 @@ class ApiSettings:
     llm_missing_fields: tuple[str, ...] = ()
     ui_port: int = DEFAULT_UI_PORT
     live_budget_default_cny: float = DEFAULT_LIVE_BUDGET_CNY
+    enable_deep_scan: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.host, str) or not self.host.strip():
@@ -376,6 +378,8 @@ class ApiSettings:
                 raise ValueError(f"{name} must be a finite non-negative number")
         if float(self.llm_temperature) > 2.0:
             raise ValueError("llm_temperature must be between 0 and 2")
+        if not isinstance(self.enable_deep_scan, bool):
+            raise ValueError("enable_deep_scan must be a boolean")
         if (
             isinstance(self.ui_port, bool)
             or not isinstance(self.ui_port, int)
@@ -548,6 +552,7 @@ def load_api_settings(
             live_budget_default_cny=_env_nonnegative_float(
                 source, LIVE_BUDGET_DEFAULT_ENV, DEFAULT_LIVE_BUDGET_CNY
             ),
+            enable_deep_scan=_env_bool(source, ENABLE_DEEP_SCAN_ENV, False),
         )
         missing_llm = tuple(base_settings.llm_missing_config())
         return ApiSettings(
@@ -575,6 +580,7 @@ __all__ = [
     "DEFAULT_LLM_TEMPERATURE",
     "DEFAULT_LLM_TIMEOUT_S",
     "DEFAULT_UI_PORT",
+    "ENABLE_DEEP_SCAN_ENV",
     "GITHUB_ALLOWED_REPOS_ENV",
     "GITHUB_API_BASE_URL_ENV",
     "GITHUB_APP_ID_ENV",

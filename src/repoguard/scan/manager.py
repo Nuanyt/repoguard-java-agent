@@ -23,6 +23,7 @@ from ..agents.llm import LLMConfigError
 from ..ingest.guards import canonical_repo_path
 from ..models import RULE_CATALOG, RULE_ORDER
 from ..storage import StorageError
+from .deep_scan import DEEP_SCAN_MAX_BLOCKS, DEEP_SCAN_MAX_COST_CNY
 from .events import EventBuffer
 from .models import (
     SCAN_MODES,
@@ -204,6 +205,7 @@ class ScanManager:
         github_api_base_url: str | None = None,
         github_http_timeout_s: float = 10.0,
         github_transport: Any | None = None,
+        enable_deep_scan: bool = False,
     ) -> None:
         if (
             isinstance(max_concurrent, bool)
@@ -228,7 +230,16 @@ class ScanManager:
         self.github_api_base_url = github_api_base_url
         self.github_http_timeout_s = float(github_http_timeout_s)
         self.github_transport = github_transport
+        self.enable_deep_scan = bool(enable_deep_scan)
         self.recover_interrupted()
+
+    def _ensure_mode_allowed(self, mode: str) -> None:
+        if mode == "deep_scan" and not self.enable_deep_scan:
+            raise ScanError(
+                "DEEP_SCAN_DISABLED",
+                "全行 LLM 深审为实验功能，默认关闭；请设置 REPOGUARD_ENABLE_DEEP_SCAN=true 并重启本地工作台后重试",
+                status_code=403,
+            )
 
     # ------------------------------------------------------------------ 基础
     @staticmethod
@@ -437,6 +448,7 @@ class ScanManager:
             "allowed_rules": list(record.allowed_rules) if record.allowed_rules is not None else None,
             "max_findings": record.max_findings,
             "mode": record.mode,
+            "experimental": record.mode == "deep_scan",
             "agent_backend": record.agent_backend,
             "warnings": list(record.warnings),
             "reporter_audit": copy.deepcopy(record.reporter_audit),
@@ -656,10 +668,17 @@ class ScanManager:
             except ValueError as exc:
                 raise ScanError("INVALID_LINE_RANGE", "选区行号非法") from exc
         resolved_mode = _validate_mode(mode)
+        self._ensure_mode_allowed(resolved_mode)
         resolved_rules = _validate_rules(rules)
         resolved_max_findings = _validate_max_findings(max_findings)
         resolved_backend = _validate_agent_backend(agent_backend)
         resolved_cost, resolved_calls = _validate_budget(max_cost_cny, max_llm_calls)
+        if resolved_mode == "deep_scan":
+            resolved_cost = DEEP_SCAN_MAX_COST_CNY if resolved_cost is None else resolved_cost
+            resolved_calls = min(
+                DEEP_SCAN_MAX_BLOCKS if resolved_calls is None else resolved_calls,
+                DEEP_SCAN_MAX_BLOCKS,
+            )
         resolved_timeout = _validate_timeout(timeout_s, self.default_timeout_s)
         source = load_local_source(
             raw_path,
@@ -727,10 +746,17 @@ class ScanManager:
         if not isinstance(text, str):
             raise ScanError("INVALID_DOCUMENT_TEXT", "文档内容必须为文本")
         resolved_mode = _validate_mode(mode)
+        self._ensure_mode_allowed(resolved_mode)
         resolved_rules = _validate_rules(rules)
         resolved_max_findings = _validate_max_findings(max_findings)
         resolved_backend = _validate_agent_backend(agent_backend)
         resolved_cost, resolved_calls = _validate_budget(max_cost_cny, max_llm_calls)
+        if resolved_mode == "deep_scan":
+            resolved_cost = DEEP_SCAN_MAX_COST_CNY if resolved_cost is None else resolved_cost
+            resolved_calls = min(
+                DEEP_SCAN_MAX_BLOCKS if resolved_calls is None else resolved_calls,
+                DEEP_SCAN_MAX_BLOCKS,
+            )
         resolved_timeout = _validate_timeout(timeout_s, self.default_timeout_s)
         root_path = self._validate_project_root(project_root)
         canonical = self._canonical_ide_path(file_path)
@@ -839,10 +865,17 @@ class ScanManager:
                     details={"missing": missing_auth},
                 )
         resolved_mode = _validate_mode(mode)
+        self._ensure_mode_allowed(resolved_mode)
         resolved_rules = _validate_rules(rules)
         resolved_max_findings = _validate_max_findings(max_findings)
         resolved_backend = _validate_agent_backend(agent_backend)
         resolved_cost, resolved_calls = _validate_budget(max_cost_cny, max_llm_calls)
+        if resolved_mode == "deep_scan":
+            resolved_cost = DEEP_SCAN_MAX_COST_CNY if resolved_cost is None else resolved_cost
+            resolved_calls = min(
+                DEEP_SCAN_MAX_BLOCKS if resolved_calls is None else resolved_calls,
+                DEEP_SCAN_MAX_BLOCKS,
+            )
         resolved_timeout = _validate_timeout(timeout_s, self.default_timeout_s)
         scan_id = self._new_scan_id()
         full_name = f"{owner}/{repo}"
@@ -1069,7 +1102,7 @@ class ScanManager:
                 self._check_cancelled(record, deadline)
                 self._set_status_locked(record, "indexing")
                 self._set_status_locked(record, "scanning")
-            if record.mode == "agent_review":
+            if record.mode in ("agent_review", "deep_scan"):
                 try:
                     backend = self.backend_factory(record.agent_backend == "live")
                 except LLMConfigError as exc:
@@ -1311,6 +1344,7 @@ class ScanManager:
             "scope": record.scope,
             "target_scope": meta.get("target_scope", record.scope),
             "mode": record.mode,
+            "experimental": record.mode == "deep_scan",
             "status": record.status,
             "created_at": record.created_at,
             "finished_at": record.finished_at,
@@ -1405,6 +1439,7 @@ class ScanManager:
             "scope": row.get("scope"),
             "target_scope": meta.get("target_scope", row.get("scope")),
             "mode": row.get("mode"),
+            "experimental": row.get("mode") == "deep_scan",
             "status": row.get("status"),
             "created_at": row.get("created_at"),
             "finished_at": row.get("finished_at"),

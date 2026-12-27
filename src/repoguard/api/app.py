@@ -529,6 +529,7 @@ def create_app(
             default_timeout_s=120.0,
             github_api_base_url=resolved_settings.github_api_base_url,
             github_http_timeout_s=float(resolved_settings.github_http_timeout_s),
+            enable_deep_scan=bool(getattr(resolved_settings, "enable_deep_scan", False)),
         )
         api.state.scan_manager = scan_manager
         api.state.ide_bridge = IDEBridge(scan_manager=scan_manager)
@@ -566,6 +567,9 @@ def create_app(
             environ=environ,
         )
         api.state.mcp_assistant = MCPConfigAssistant(api.state.project_root)
+        from ..skills.loader import SkillRegistry
+
+        api.state.skills_registry = SkillRegistry(api.state.project_root)
         register_ui(api)
     else:
         api.state.ui_enabled = False
@@ -576,6 +580,7 @@ def create_app(
         api.state.worker_manager = None
         api.state.task_manager = None
         api.state.mcp_assistant = None
+        api.state.skills_registry = None
     return api
 
 

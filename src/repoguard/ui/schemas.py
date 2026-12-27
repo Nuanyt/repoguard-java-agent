@@ -81,7 +81,8 @@ MAX_COMMENT_CHARS = 1000
 _SCAN_SOURCES = frozenset(
     {"local_folder", "local_file", "local", "ide_vscode", "ide_intellij", "github_repo"}
 )
-_SCAN_MODES = frozenset({"rules_fast", "agent_review"})
+_SCAN_MODES = frozenset({"rules_fast", "agent_review", "deep_scan"})
+_IDE_SCAN_MODES = frozenset({"rules_fast", "agent_review"})
 _AGENT_BACKENDS = frozenset({"offline", "live"})
 _FEEDBACK_ACTIONS = frozenset({"accepted", "false_positive", "ignored"})
 _REPO_AUTH_MODES = {
@@ -160,6 +161,18 @@ class UIScanCreateRequest(BaseModel):
     timeout_s: float | None = None
     auth_mode: str = "public"
     github_auth_mode: str | None = None
+    skill: str | None = Field(default=None, max_length=64)
+    confirm_deep_scan: bool = False
+
+    @field_validator("skill")
+    @classmethod
+    def _validate_skill(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = _clean_text(value, "skill", max_length=64)
+        if not all(ch.islower() or ch.isdigit() or ch == "-" for ch in cleaned):
+            raise ValueError("skill must match ^[a-z0-9][a-z0-9-]{0,63}$")
+        return cleaned
 
     @field_validator("auth_mode", "github_auth_mode")
     @classmethod
@@ -180,7 +193,7 @@ class UIScanCreateRequest(BaseModel):
     @classmethod
     def _validate_scan_mode(cls, value: str) -> str:
         if not isinstance(value, str) or value not in _SCAN_MODES:
-            raise ValueError("mode must be rules_fast or agent_review")
+            raise ValueError("mode must be rules_fast, agent_review or deep_scan")
         return value
 
     @field_validator("agent_backend")
@@ -380,7 +393,7 @@ class UIScanOptions(BaseModel):
     @field_validator("mode")
     @classmethod
     def _validate_mode(cls, value: str) -> str:
-        if not isinstance(value, str) or value not in _SCAN_MODES:
+        if not isinstance(value, str) or value not in _IDE_SCAN_MODES:
             raise ValueError("mode must be rules_fast or agent_review")
         return value
 

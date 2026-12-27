@@ -1,0 +1,12 @@
+{
+  "schema_version": "1",
+  "id": "lock-mq",
+  "name": "锁与消息队列",
+  "description": "覆盖分布式锁释放与消息消费幂等相关规则（LK-001/MQ-001）。",
+  "category": "rule-pack",
+  "rules": ["LK-001", "MQ-001"],
+  "tools": [],
+  "prompts": [],
+  "enabled_by_default": true,
+  "experimental": false
+}

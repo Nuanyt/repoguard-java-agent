@@ -280,6 +280,10 @@ def test_ui_status_exposes_capabilities_without_secrets(tmp_path):
         "eval_tasks": True,
         "index_tasks": True,
         "mcp_config": True,
+        "skills": True,
+        "deep_scan": False,
+        "docker_page": True,
+        "quality_dashboard": True,
     }
     assert [rule["id"] for rule in body["rules"]] == [
         "TX-001",

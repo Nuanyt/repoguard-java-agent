@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://repoguard.dev/schemas/skill.schema.json",
+  "title": "RepoGuard Built-in Skill Manifest",
+  "description": "内置能力描述清单（P3）：只引用已注册的规则 ID、只读工具名与既有 Prompt 文件；不包含可执行脚本或命令字段。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "description",
+    "category",
+    "rules",
+    "tools",
+    "prompts"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+    },
+    "category": {
+      "type": "string",
+      "enum": ["rule-pack", "capability"]
+    },
+    "rules": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z]{2}-[0-9]{3}$"
+      }
+    },
+    "tools": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      }
+    },
+    "prompts": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9_]+_v[0-9]+\\.md$"
+      }
+    },
+    "enabled_by_default": {
+      "type": "boolean"
+    },
+    "experimental": {
+      "type": "boolean"
+    }
+  }
+}

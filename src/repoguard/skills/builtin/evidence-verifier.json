@@ -1,0 +1,12 @@
+{
+  "schema_version": "1",
+  "id": "evidence-verifier",
+  "name": "证据校验",
+  "description": "对 finding 路径、行号、引文与 Schema 的确定性复核能力描述。",
+  "category": "capability",
+  "rules": [],
+  "tools": [],
+  "prompts": ["reviewer_v1.md"],
+  "enabled_by_default": true,
+  "experimental": false
+}

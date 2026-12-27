@@ -20,6 +20,7 @@ from ..integrations.github_auth import build_repo_auth_provider, normalize_repo_
 from ..integrations.github_repo import inspect_github_repo
 from ..scan.events import EventBuffer
 from ..scan.models import TERMINAL_STATUSES, ScanError
+from ..skills.loader import SkillError
 from ..storage import StorageError
 from .schemas import (
     UIIDEJumpRequest,
@@ -238,6 +239,21 @@ def register_scan_routes(api: FastAPI) -> None:
     @api.post("/ui/api/scans", response_model=None)
     def ui_create_scan(payload: UIScanCreateRequest, request: Request) -> JSONResponse:
         manager = _scan_manager(request)
+        if payload.mode == "deep_scan" and not payload.confirm_deep_scan:
+            raise ApiError(
+                422,
+                "DEEP_SCAN_CONFIRM_REQUIRED",
+                "全行 LLM 深审为实验功能，请显式确认实验警告、费用/时间与预算上限后再启动",
+            )
+        effective_rules = payload.rules
+        if payload.skill is not None:
+            registry = getattr(request.app.state, "skills_registry", None)
+            if registry is None:
+                raise ApiError(503, "SKILLS_UNAVAILABLE", "能力中心未启用")
+            try:
+                effective_rules = list(registry.resolve_scan_rules(payload.skill, payload.rules))
+            except SkillError as exc:
+                raise ApiError(exc.status_code, exc.code, exc.message) from exc
         try:
             if payload.source.startswith("ide_"):
                 result = manager.create_ide_scan(
@@ -248,7 +264,7 @@ def register_scan_routes(api: FastAPI) -> None:
                     document_version=payload.document_version,
                     is_dirty=payload.is_dirty,
                     selection=payload.resolved_selection(),
-                    rules=payload.rules,
+                    rules=effective_rules,
                     mode=payload.mode,
                     max_findings=payload.max_findings,
                     agent_backend=payload.agent_backend,
@@ -282,7 +298,7 @@ def register_scan_routes(api: FastAPI) -> None:
                         payload.resolved_repo(),
                         ref=payload.resolved_ref(),
                         directory=payload.resolved_directory(),
-                        rules=payload.rules,
+                        rules=effective_rules,
                         mode=payload.mode,
                         max_findings=payload.max_findings,
                         agent_backend=payload.agent_backend,
@@ -304,7 +320,7 @@ def register_scan_routes(api: FastAPI) -> None:
                     payload.resolved_local_path(),
                     repo_label=payload.repo_label,
                     selection=payload.resolved_selection(),
-                    rules=payload.rules,
+                    rules=effective_rules,
                     mode=payload.mode,
                     max_findings=payload.max_findings,
                     agent_backend=payload.agent_backend,

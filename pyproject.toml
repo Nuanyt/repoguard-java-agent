@@ -64,7 +64,7 @@ repoguard = "repoguard.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-repoguard = ["storage/*.sql", "ui/static/*"]
+repoguard = ["storage/*.sql", "ui/static/*", "skills/builtin/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

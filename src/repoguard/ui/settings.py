@@ -34,6 +34,7 @@ from ..api.config import (
     DEFAULT_LLM_TEMPERATURE,
     DEFAULT_LLM_TIMEOUT_S,
     DEFAULT_UI_PORT,
+    ENABLE_DEEP_SCAN_ENV,
     GITHUB_ALLOWED_REPOS_ENV,
     GITHUB_API_BASE_URL_ENV,
     GITHUB_APP_ID_ENV,
@@ -127,6 +128,7 @@ SETTING_FIELDS: tuple[SettingField, ...] = (
     SettingField(REVIEW_TIMEOUT_ENV, "review_timeout_s", "service", "Review 超时（秒）", "float", "60"),
     SettingField(MAX_STORED_REVIEWS_ENV, "max_stored_reviews", "service", "最大存储 Review 数", "int", "1000"),
     SettingField(LIVE_BUDGET_DEFAULT_ENV, "live_budget_default_cny", "service", "Live 默认预算（元）", "float", str(DEFAULT_LIVE_BUDGET_CNY)),
+    SettingField(ENABLE_DEEP_SCAN_ENV, "enable_deep_scan", "service", "启用全行 LLM 深审（实验，默认关闭）", "bool", "false", help="仅在显式开启后允许实验模式 deep_scan；需要重启工作台，仍受预算/超时/取消限制"),
 )
 
 _FIELD_BY_ENV: dict[str, SettingField] = {item.env_key: item for item in SETTING_FIELDS}
@@ -160,6 +162,7 @@ _ALIASES.update(
         "port": UI_PORT_ENV,
         "max_cost_cny": LIVE_BUDGET_DEFAULT_ENV,
         "live_budget_cny": LIVE_BUDGET_DEFAULT_ENV,
+        "deep_scan": ENABLE_DEEP_SCAN_ENV,
     }
 )
 
@@ -197,6 +200,7 @@ _SECTION_PREFIX = {
         "review_timeout_s": REVIEW_TIMEOUT_ENV,
         "live_budget_default_cny": LIVE_BUDGET_DEFAULT_ENV,
         "live_budget_cny": LIVE_BUDGET_DEFAULT_ENV,
+        "enable_deep_scan": ENABLE_DEEP_SCAN_ENV,
         "worker_poll_interval_s": GITHUB_WORKER_POLL_INTERVAL_ENV,
         "job_lease_s": GITHUB_JOB_LEASE_ENV,
         "job_max_attempts": GITHUB_JOB_MAX_ATTEMPTS_ENV,

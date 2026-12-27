@@ -1,0 +1,12 @@
+{
+  "schema_version": "1",
+  "id": "github-repo-source",
+  "name": "GitHub 仓库来源",
+  "description": "固定 commit SHA 的 GitHub 仓库只读获取与 diff 工具能力描述。",
+  "category": "capability",
+  "rules": [],
+  "tools": ["git_diff"],
+  "prompts": ["planner_v1.md"],
+  "enabled_by_default": true,
+  "experimental": false
+}

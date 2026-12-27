@@ -11,9 +11,10 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
+from ..agents.llm import LLMError, LLMSchemaError, LLMTimeoutError
 from ..agents.orchestrator import composite_prompt_hash
 from ..agents.planner import Planner, PlannerResult
-from ..agents.prompts import load_prompt_template
+from ..agents.prompts import load_prompt_template, load_schema
 from ..agents.reporter import Reporter
 from ..agents.reviewer import Reviewer, ReviewerBatchResult
 from ..agents.verifier import (
@@ -22,6 +23,7 @@ from ..agents.verifier import (
     FileSnapshot,
     ReviewPipeline,
     ReviewRunResult,
+    ValidationIssue,
     build_rule_fallback_findings,
 )
 from ..index.java_ast import parse_java
@@ -29,6 +31,15 @@ from ..ingest.guards import canonical_repo_path
 from ..models import RULE_CATALOG
 from ..rules.base import Candidate, FileContext, RuleContext
 from ..rules.engine import run_rules_on_context
+from .deep_scan import (
+    DEEP_SCAN_PROMPT_NAME,
+    DEEP_SCAN_SCHEMA_NAME,
+    DeepScanBlock,
+    build_deep_scan_messages,
+    normalize_deep_scan_options,
+    parse_deep_scan_findings,
+    plan_deep_scan_blocks,
+)
 from .models import (
     SCAN_MODES,
     FileProgress,
@@ -422,6 +433,443 @@ def _rules_fast_result(
     return accepted, dropped, run_result
 
 
+def _add_usage(total: dict[str, Any], delta: Mapping[str, Any]) -> None:
+    total["llm_calls"] = int(total.get("llm_calls", 0)) + int(delta.get("llm_calls", 0))
+    total["token_in"] = int(total.get("token_in", 0)) + int(delta.get("token_in", 0))
+    total["token_out"] = int(total.get("token_out", 0)) + int(delta.get("token_out", 0))
+    total["cost_cny"] = round(float(total.get("cost_cny", 0.0)) + float(delta.get("cost_cny", 0.0)), 8)
+    total["schema_failures"] = int(total.get("schema_failures", 0)) + int(delta.get("schema_failures", 0))
+
+
+def _mark_target_lines(
+    progress: FileProgress | None,
+    lines: Sequence[int],
+    state: str,
+    reason: str = "",
+) -> None:
+    if progress is None or not progress.supported:
+        return
+    for line_no in lines:
+        if 1 <= int(line_no) <= progress.total_lines:
+            progress.line_states[int(line_no)] = LineState(state=state, reason=reason)
+
+
+def _skip_remaining_deep_blocks(
+    blocks: Sequence[DeepScanBlock],
+    start_index: int,
+    progress_map: Mapping[str, FileProgress],
+    reason: str,
+) -> None:
+    for block in blocks[start_index:]:
+        _mark_target_lines(progress_map.get(block.file_path), block.target_lines, "skipped", reason)
+
+
+def _deep_scan_result(
+    *,
+    snapshot: ScanSnapshot,
+    kept_candidates: Sequence[Candidate],
+    candidate_limit_omitted: int,
+    files: FileSnapshot,
+    progress_map: Mapping[str, FileProgress],
+    verifier: EvidenceVerifier,
+    backend: Any | None,
+    allowed_rules: Sequence[str] | None,
+    emit: Callable[[str, Mapping[str, Any]], None] | None,
+    cancel_check: Callable[[], None] | None,
+    timeline: list[dict[str, Any]],
+    warnings: list[str],
+    max_findings: int,
+    max_llm_calls: int | None,
+    max_cost_cny: float | None,
+    deep_scan_options: Mapping[str, Any] | None,
+    started: float,
+) -> tuple[
+    list[dict[str, Any]],
+    list[DroppedFinding],
+    ReviewRunResult,
+    dict[str, Any],
+    dict[str, Any],
+    str,
+    dict[str, Any],
+    str,
+    bool,
+]:
+    """P3 实验性全行 LLM 深审：规则基线 + 限块/限预算/限时行的严格校验复核。"""
+    if backend is None:
+        raise ScanError("LLM_NOT_CONFIGURED", "全行 LLM 深审需要可用的 LLM 后端或离线 stub", status_code=503)
+    try:
+        options = normalize_deep_scan_options(deep_scan_options)
+    except ValueError as exc:
+        raise ScanError("INVALID_DEEP_SCAN_OPTIONS", str(exc), status_code=422) from exc
+    effective_cost_limit = float(options["max_cost_cny"])
+    if max_cost_cny is not None:
+        effective_cost_limit = min(effective_cost_limit, max(0.0, float(max_cost_cny)))
+    effective_block_limit = int(options["max_blocks"])
+    if max_llm_calls is not None:
+        effective_block_limit = min(effective_block_limit, max(1, int(max_llm_calls)))
+    prompt = load_prompt_template(DEEP_SCAN_PROMPT_NAME)
+    schema = load_schema(DEEP_SCAN_SCHEMA_NAME)
+    plan = plan_deep_scan_blocks(
+        snapshot,
+        block_lines=int(options["block_lines"]),
+        max_target_lines=int(options["max_target_lines"]),
+        max_blocks=effective_block_limit,
+    )
+    reasons: list[str] = list(plan.reasons)
+    if candidate_limit_omitted:
+        reasons.append(
+            f"scan_candidate_limit: max_candidates exceeded, {candidate_limit_omitted} candidate(s) omitted"
+        )
+    skipped_reason = "deep_scan_block_limit" if any(
+        reason.startswith("deep_scan_block_limit") for reason in plan.reasons
+    ) else ("deep_scan_line_limit" if plan.reasons else "deep_scan_degraded")
+    for file_path, skipped_lines in plan.skipped_lines.items():
+        _mark_target_lines(progress_map.get(file_path), skipped_lines, "skipped", skipped_reason)
+
+    rule_accepted, rule_dropped, rule_run = _rules_fast_result(
+        kept_candidates,
+        files=files,
+        verifier=verifier,
+        emit=emit,
+        timeline=timeline,
+        latency_ms=int((time.perf_counter() - started) * 1000.0),
+        max_candidates_omitted=candidate_limit_omitted,
+    )
+    llm_accepted: list[dict[str, Any]] = []
+    llm_dropped: list[DroppedFinding] = []
+    total_usage: dict[str, Any] = {
+        "llm_calls": 0,
+        "token_in": 0,
+        "token_out": 0,
+        "cost_cny": 0.0,
+        "schema_failures": 0,
+    }
+    degraded = bool(plan.reasons)
+    if plan.reasons:
+        warnings.extend(plan.reasons)
+    snapshot_files = snapshot.file_map()
+    blocks_run = 0
+    if not plan.blocks:
+        _timeline_append(
+            timeline,
+            emit,
+            {
+                "step": "deep_scan_block",
+                "status": "skipped",
+                "message": "没有可检查的目标行块（实验模式未调用 LLM）",
+                "block_count": 0,
+            },
+        )
+    for block_index, block in enumerate(plan.blocks, start=1):
+        if cancel_check is not None:
+            cancel_check()
+        remaining_before = effective_block_limit - blocks_run
+        if remaining_before <= 0:
+            degraded = True
+            reasons.append(
+                f"deep_scan_block_limit: max_blocks={effective_block_limit} reached before block {block_index}"
+            )
+            _skip_remaining_deep_blocks(plan.blocks, block_index - 1, progress_map, "deep_scan_block_limit")
+            break
+        if total_usage["cost_cny"] >= effective_cost_limit:
+            degraded = True
+            reasons.append(
+                f"budget_exhausted: max_cost_cny={effective_cost_limit:g} reached before block {block_index}"
+            )
+            _skip_remaining_deep_blocks(
+                plan.blocks, block_index - 1, progress_map, "deep_scan_budget_exhausted"
+            )
+            break
+        item = snapshot_files.get(block.file_path)
+        if item is None:
+            continue
+        messages = build_deep_scan_messages(
+            block,
+            lines=item.lines,
+            allowed_rules=allowed_rules,
+            prompt=prompt,
+        )
+        progress = progress_map.get(block.file_path)
+        _mark_target_lines(progress, block.target_lines, "scanning")
+        before_usage = _usage_snapshot(backend)
+        response = None
+        failure_reason: str | None = None
+        try:
+            response = backend.structured(
+                messages,
+                schema,
+                prompt_hash=prompt.hash,
+                timeout=float(options["per_call_timeout_s"]),
+                max_tokens=1500,
+                schema_retries=0,
+            )
+        except LLMTimeoutError:
+            failure_reason = "timeout"
+        except LLMSchemaError:
+            failure_reason = "schema_invalid"
+        except LLMError:
+            failure_reason = "llm_error"
+        except Exception:  # noqa: BLE001 - 不向事件泄漏底层异常细节/源码
+            failure_reason = "failed"
+        delta = _usage_delta(before_usage, _usage_snapshot(backend))
+        if failure_reason is None and response is not None and not delta["llm_calls"]:
+            delta = {
+                "llm_calls": 1,
+                "token_in": int(getattr(response, "token_in", 0)),
+                "token_out": int(getattr(response, "token_out", 0)),
+                "cost_cny": float(getattr(response, "cost_cny", 0.0)),
+                "schema_failures": 0,
+            }
+        if failure_reason == "schema_invalid":
+            delta["schema_failures"] = max(1, int(delta.get("schema_failures", 0)))
+        _add_usage(total_usage, delta)
+        blocks_run += 1
+        if failure_reason is not None:
+            degraded = True
+            reasons.append(f"deep_scan_failed: block {block_index} {failure_reason}")
+            _mark_target_lines(progress, block.target_lines, "skipped", "deep_scan_failed")
+            _timeline_append(
+                timeline,
+                emit,
+                {
+                    "step": "deep_scan_block",
+                    "status": "degraded",
+                    "block_index": block_index,
+                    "total_blocks": len(plan.blocks),
+                    "file_path": block.file_path,
+                    "line_start": block.start_line,
+                    "line_end": block.end_line,
+                    "reason": failure_reason,
+                    "llm_calls": int(delta["llm_calls"]),
+                    "token_in": int(delta["token_in"]),
+                    "token_out": int(delta["token_out"]),
+                    "cost_cny": round(float(delta["cost_cny"]), 8),
+                },
+            )
+            _skip_remaining_deep_blocks(
+                plan.blocks, block_index, progress_map, "deep_scan_degraded"
+            )
+            if progress is not None:
+                _safe_event(emit, "file_progress", _file_progress_payload(progress))
+            break
+        raw_findings = parse_deep_scan_findings(getattr(response, "parsed", None))
+        block_accepted = 0
+        block_dropped = 0
+        for raw_index, raw in enumerate(raw_findings):
+            if isinstance(raw, Mapping):
+                candidate_raw: Any = dict(raw)
+                candidate_raw["source"] = "llm"
+            else:
+                candidate_raw = raw
+            rule_id = candidate_raw.get("rule_id") if isinstance(candidate_raw, Mapping) else None
+            if allowed_rules is not None and isinstance(rule_id, str) and rule_id not in allowed_rules:
+                issue = ValidationIssue(
+                    "rule_not_allowed",
+                    "rule_id is not allowed by current rules/skill selection",
+                    "rule_id",
+                )
+                raw_location = candidate_raw if isinstance(candidate_raw, Mapping) else {}
+                item_dropped = DroppedFinding(
+                    index=raw_index,
+                    raw=candidate_raw,
+                    rule_id=str(rule_id),
+                    file_path=str(raw_location.get("file_path") or ""),
+                    line_start=int(raw_location.get("line_start") or 0)
+                    if isinstance(raw_location.get("line_start"), int)
+                    and not isinstance(raw_location.get("line_start"), bool)
+                    else 0,
+                    line_end=int(raw_location.get("line_end") or 0)
+                    if isinstance(raw_location.get("line_end"), int)
+                    and not isinstance(raw_location.get("line_end"), bool)
+                    else 0,
+                    reasons=(issue,),
+                    attempt=1,
+                )
+                llm_dropped.append(item_dropped)
+                block_dropped += 1
+                _safe_event(
+                    emit,
+                    "finding_rejected",
+                    {
+                        "rule_id": item_dropped.rule_id,
+                        "file_path": item_dropped.file_path,
+                        "line_start": item_dropped.line_start,
+                        "line_end": item_dropped.line_end,
+                        "reason_codes": ["rule_not_allowed"],
+                    },
+                )
+                continue
+            verdict = verifier.verify_finding(
+                candidate_raw,
+                files=files,
+                candidates=None,
+                index=raw_index,
+                attempt=1,
+            )
+            if verdict.valid and verdict.finding is not None:
+                llm_accepted.append(verdict.finding)
+                block_accepted += 1
+                _safe_event(
+                    emit,
+                    "finding_verified",
+                    {
+                        "rule_id": verdict.finding["rule_id"],
+                        "file_path": verdict.finding["file_path"],
+                        "line_start": verdict.finding["line_start"],
+                        "line_end": verdict.finding["line_end"],
+                        "severity": verdict.finding["severity"],
+                        "title": verdict.finding["title"],
+                        "confidence": verdict.finding["confidence"],
+                        "source": verdict.finding["source"],
+                    },
+                )
+            else:
+                dropped_item = verdict.to_dropped(candidate_raw, attempt=1)
+                llm_dropped.append(dropped_item)
+                block_dropped += 1
+                _safe_event(
+                    emit,
+                    "finding_rejected",
+                    {
+                        "rule_id": dropped_item.rule_id,
+                        "file_path": dropped_item.file_path,
+                        "line_start": dropped_item.line_start,
+                        "line_end": dropped_item.line_end,
+                        "reason_codes": list(dropped_item.reason_codes),
+                    },
+                )
+        _mark_target_lines(progress, block.target_lines, "clean")
+        _timeline_append(
+            timeline,
+            emit,
+            {
+                "step": "deep_scan_block",
+                "status": "completed",
+                "block_index": block_index,
+                "total_blocks": len(plan.blocks),
+                "file_path": block.file_path,
+                "line_start": block.start_line,
+                "line_end": block.end_line,
+                "target_line_count": len(block.target_lines),
+                "raw_findings": len(raw_findings),
+                "accepted_count": block_accepted,
+                "dropped_count": block_dropped,
+                "llm_calls": int(delta["llm_calls"]),
+                "token_in": int(delta["token_in"]),
+                "token_out": int(delta["token_out"]),
+                "cost_cny": round(float(delta["cost_cny"]), 8),
+                "experimental": True,
+            },
+        )
+        if progress is not None:
+            _safe_event(emit, "file_progress", _file_progress_payload(progress))
+        if total_usage["cost_cny"] > effective_cost_limit + 1e-12:
+            degraded = True
+            reasons.append(
+                f"budget_exhausted: cost {total_usage['cost_cny']:.6f} exceeded "
+                f"max_cost_cny={effective_cost_limit:g}"
+            )
+            _skip_remaining_deep_blocks(
+                plan.blocks, block_index, progress_map, "deep_scan_budget_exhausted"
+            )
+            break
+    combined_findings = [*rule_accepted, *llm_accepted]
+    combined_dropped = [*rule_dropped, *llm_dropped]
+    effective_degraded = bool(degraded or rule_run.degraded or candidate_limit_omitted)
+    if rule_run.degraded and rule_run.degrade_reason:
+        reasons.append(rule_run.degrade_reason)
+    metrics = _base_metrics(len(kept_candidates), len(combined_dropped), int((time.perf_counter() - started) * 1000.0))
+    metrics.update(
+        {
+            "llm_calls": int(total_usage["llm_calls"]),
+            "token_in": int(total_usage["token_in"]),
+            "token_out": int(total_usage["token_out"]),
+            "cost_cny": round(float(total_usage["cost_cny"]), 8),
+            "schema_failures": int(total_usage["schema_failures"]),
+        }
+    )
+    model = _backend_model(backend)
+    unique_reasons = list(dict.fromkeys(reason for reason in reasons if reason))
+    run_result = ReviewRunResult(
+        status="degraded" if effective_degraded else "completed",
+        degraded=effective_degraded,
+        degrade_reason="; ".join(unique_reasons)[:1200] if effective_degraded else None,
+        findings=tuple(combined_findings),
+        dropped=tuple(combined_dropped),
+        batches=(),
+        candidate_count=len(kept_candidates),
+        planned_candidate_count=len(kept_candidates),
+        reviewed_candidate_count=len(kept_candidates),
+        unreviewed_candidate_count=0,
+        used_fallback=False,
+        prompt_hash=prompt.hash,
+        model=model,
+        metrics=metrics,
+    )
+    _timeline_append(
+        timeline,
+        emit,
+        {
+            "step": "deep_scan",
+            "status": "degraded" if effective_degraded else "completed",
+            "experimental": True,
+            "blocks_planned": len(plan.blocks),
+            "blocks_run": blocks_run,
+            "candidate_count": len(kept_candidates),
+            "llm_calls": int(total_usage["llm_calls"]),
+            "token_in": int(total_usage["token_in"]),
+            "token_out": int(total_usage["token_out"]),
+            "cost_cny": round(float(total_usage["cost_cny"]), 8),
+            "max_cost_cny": effective_cost_limit,
+            "degrade_reason": run_result.degrade_reason,
+        },
+    )
+    _timeline_append(
+        timeline,
+        emit,
+        {
+            "step": "verifier",
+            "status": "completed",
+            "accepted_count": len(combined_findings),
+            "dropped_count": len(combined_dropped),
+            "reason_codes": sorted({code for item in combined_dropped for code in item.reason_codes}),
+        },
+    )
+    reporter = Reporter(max_findings=max_findings)
+    report = reporter.build_report(
+        run_result,
+        repo=snapshot.repo,
+        base_sha=snapshot.revision or "working-tree",
+        head_sha=snapshot.manifest_hash() or snapshot.content_hash or "working-tree",
+        created_at=snapshot.created_at or None,
+    )
+    reporter_audit = reporter.last_audit
+    _timeline_append(
+        timeline,
+        emit,
+        {
+            "step": "reporter",
+            "status": "degraded" if report["degraded"] else "completed",
+            "input_finding_count": int(reporter_audit.get("input_finding_count", 0)),
+            "dedup_dropped_count": int(reporter_audit.get("dedup_dropped_count", 0)),
+            "omitted_by_max_findings": int(reporter_audit.get("omitted_by_max_findings", 0)),
+            "truncated": bool(reporter_audit.get("truncated", False)),
+            "final_finding_count": len(report["findings"]),
+        },
+    )
+    return (
+        combined_findings,
+        combined_dropped,
+        run_result,
+        report,
+        reporter_audit,
+        _backend_kind(backend),
+        model,
+        prompt.hash,
+        int(total_usage["llm_calls"]) > 0,
+    )
+
+
 def scan_snapshot(
     snapshot: ScanSnapshot,
     *,
@@ -433,8 +881,9 @@ def scan_snapshot(
     cancel_check: Callable[[], None] | None = None,
     max_llm_calls: int | None = None,
     max_cost_cny: float | None = None,
+    deep_scan_options: Mapping[str, Any] | None = None,
 ) -> ScanRunResult:
-    """扫描只读快照：规则快扫或 Agent 复核，返回安全报告与逐行进度。"""
+    """扫描只读快照：规则快扫、Agent 复核或实验性全行 LLM 深审，返回安全报告与逐行进度。"""
     if mode not in SCAN_MODES:
         raise ScanError("INVALID_SCAN_MODE", "不支持的扫描模式")
     if isinstance(max_findings, bool) or not isinstance(max_findings, int) or max_findings < 1:
@@ -638,6 +1087,36 @@ def scan_snapshot(
                 "truncated": bool(reporter_audit.get("truncated", False)),
                 "final_finding_count": len(report["findings"]),
             },
+        )
+    elif mode == "deep_scan":
+        (
+            accepted,
+            dropped_list,
+            run_result,
+            report,
+            reporter_audit,
+            backend_kind,
+            model,
+            prompt_hash,
+            llm_called,
+        ) = _deep_scan_result(
+            snapshot=snapshot,
+            kept_candidates=kept_candidates,
+            candidate_limit_omitted=candidate_limit_omitted,
+            files=file_snapshot,
+            progress_map=progress_map,
+            verifier=verifier,
+            backend=backend,
+            allowed_rules=allowed_rules,
+            emit=emit,
+            cancel_check=cancel_check,
+            timeline=timeline,
+            warnings=warnings,
+            max_findings=max_findings,
+            max_llm_calls=max_llm_calls,
+            max_cost_cny=max_cost_cny,
+            deep_scan_options=deep_scan_options,
+            started=started,
         )
     else:
         backend_kind = _backend_kind(backend)
@@ -972,6 +1451,9 @@ def scan_snapshot(
     # 逐行终态回填：确认/拒绝/干净（仅目标行），并统计每文件候选结果。
     accepted_keys_by_file: dict[str, set[tuple[str, str, int, int]]] = {}
     dropped_keys_by_file: dict[str, set[tuple[str, str, int, int]]] = {}
+    extra_confirmed_by_file: dict[str, int] = {}
+    extra_rejected_by_file: dict[str, int] = {}
+    all_candidate_key_set = {_candidate_key(candidate) for candidate in kept_candidates}
     for finding in accepted:
         file_path = str(finding["file_path"])
         keys = candidate_keys_by_file.get(file_path, [])
@@ -984,6 +1466,15 @@ def scan_snapshot(
         )
         if matched:
             accepted_keys_by_file.setdefault(file_path, set()).update(matched)
+        else:
+            finding_key = (
+                str(finding["rule_id"]),
+                file_path,
+                int(finding["line_start"]),
+                int(finding["line_end"]),
+            )
+            if finding_key not in all_candidate_key_set:
+                extra_confirmed_by_file[file_path] = extra_confirmed_by_file.get(file_path, 0) + 1
         progress = progress_map.get(file_path)
         if progress is not None and progress.supported:
             _mark_range(
@@ -1005,6 +1496,8 @@ def scan_snapshot(
         )
         if matched:
             dropped_keys_by_file.setdefault(file_path, set()).update(matched)
+        elif (item.rule_id, file_path, int(item.line_start), int(item.line_end)) not in all_candidate_key_set:
+            extra_rejected_by_file[file_path] = extra_rejected_by_file.get(file_path, 0) + 1
         progress = progress_map.get(file_path)
         if progress is not None and progress.supported:
             _mark_range(
@@ -1038,18 +1531,26 @@ def scan_snapshot(
                     "rejected",
                     "not_confirmed",
                 )
-        progress.confirmed_count = len(confirmed_keys)
-        progress.rejected_count = len(dropped_keys) + len(unresolved_keys)
+        progress.confirmed_count = len(confirmed_keys) + extra_confirmed_by_file.get(file_path, 0)
+        progress.rejected_count = (
+            len(dropped_keys)
+            + len(unresolved_keys)
+            + extra_rejected_by_file.get(file_path, 0)
+        )
         progress.candidate_count = len(all_keys)
         target_set = set(item.target_lines)
+        skipped_count = 0
         for line_no in sorted(target_set):
             state = progress.line_states.get(line_no)
+            if state is not None and state.state == "skipped":
+                skipped_count += 1
+                continue
             if state is None or state.state in ("pending", "scanning"):
                 progress.line_states[line_no] = LineState(state="clean")
             elif state.state == "candidate":
                 progress.line_states[line_no] = LineState(state="rejected", reason="not_confirmed")
-        progress.checked_lines = len(target_set)
-        progress.skipped_lines = 0
+        progress.checked_lines = len(target_set) - skipped_count
+        progress.skipped_lines = skipped_count
         progress.status = "completed"
         _safe_event(emit, "file_progress", _file_progress_payload(progress))
         _safe_event(emit, "file_completed", _file_progress_payload(progress))
