@@ -1,21 +1,22 @@
 # RepoGuard Roadmap
 
-当前版本：**v0.2.0（V1 + P0/P1/P2 本地工作台）**，发布说明与 Gate G5 核对见 [`docs/release-v0.2.0.md`](release-v0.2.0.md)，P1/P2 说明见 [`docs/p1-scan-and-ide.md`](p1-scan-and-ide.md) 与 [`docs/p2-intellij-private-services.md`](p2-intellij-private-services.md)。
+当前版本：**v0.2.0（V1 + P0/P1/P2/P3 本地工作台）**，发布说明与 Gate G5 核对见 [`docs/release-v0.2.0.md`](release-v0.2.0.md)，P1/P2/P3 说明见 [`docs/p1-scan-and-ide.md`](p1-scan-and-ide.md)、[`docs/p2-intellij-private-services.md`](p2-intellij-private-services.md) 与 [`docs/p3-enhancements.md`](p3-enhancements.md)。
 
-## 已完成（v0.1 / v0.2 / P0 / P1 / P2）
+## 已完成（v0.1 / v0.2 / P0 / P1 / P2 / P3）
 
 - **MVP（v0.1）**：diff 解析与只读 workspace、tree-sitter Java AST 索引与轻量关系、BM25 检索与上下文打包、MCP 只读工具服务、12 条确定性规则、离线评测底座与 v0/v1 基准、LLM 适配层（OpenAI-compatible + HelloAgents 隔离适配）、Planner/Reviewer/Verifier/Reporter 与降级、CLI/FastAPI/SQLite、Dockerfile 与安全用例。
 - **V1（v0.2.0）**：GitHub App 最小权限与 token 缓存、Webhook 验签/去重/过滤/allowlist、SQLite 持久化任务队列与 Worker、PR 摘要与行内评论发布器（HEAD 保护 / 幂等 / 422 降级 / 重试）、评论指令与鉴权 API 反馈入口（只统计不改规则）、120 条 v1 基准集与规则/离线 Agent 评测报告、Docker Compose、PR CI 与带预算上限的手动/定时 live eval workflow、部署与发布文档。
 - **P0 本地可视化基础**：`repoguard ui` / `start.bat` / `start.sh` 一键启动（首次自动生成本地 `.env`、回环端口回退、`/health` 就绪后再开浏览器）、本地启动中心（服务/模型/存储/GitHub/Worker 状态与脱敏日志）、diff 与本地 git 范围审查界面、历史摘要筛选/分页、报告详情（按严重级别筛选 finding）与 JSON/Markdown 导出；FastAPI 默认不启用 UI，本地会话 Cookie + `Host`/`Origin`/自定义头校验；详见 [`adr/0004-local-ui-architecture.md`](adr/0004-local-ui-architecture.md)。
 - **P1 统一扫描与逐行可视化**：统一扫描任务/事件流/取消/过期与内存源码 TTL、本地文件/文件夹扫描、VS Code 扩展 Bridge（显式触发、未保存内容、跳转降级）、公开 GitHub 仓库 inspect/固定 SHA/安全解压、只读分块代码查看器、逐行状态、Agent 时间线与只反馈统计；详见 [`adr/0005-p1-scan-and-ide-bridge.md`](adr/0005-p1-scan-and-ide-bridge.md)。
 - **P2 IntelliJ、私有仓库与可选服务管理**：IntelliJ 插件（回环描述文件/token、显式扫描含未保存内容、选区、`jump_to` 失败降级）、GitHub 私有仓库 `public/app/pat` 认证与 allowlist/凭据脱敏、白名单 Worker 启停/日志/队列/Webhook 配置说明、白名单 eval/index 任务页（`test` split 警告确认与 live 预检）、MCP 配置助手与只读自检、设置页（来源/掩码/留空保持/原子保存 `.env`）与 LLM 分类测试；详见 [`adr/0006-p2-intellij-private-services.md`](adr/0006-p2-intellij-private-services.md)。
+- **P3 增强与实验**：内部 skills 适配层（内置清单引用校验、拒绝原因、能力中心与启用开关、扫描按技能选择规则组）、全行 LLM 深审实验（默认关闭、显式确认、行块/预算/超时/取消/降级、Schema+Verifier 校验，真实 live 待实测）、只读 Docker 管理页（固定只读命令、脱敏日志、不可用提示指向部署文档）、质量看板（历史扫描/反馈/离线与 live 评测分组、限制说明、不自动改规则）、桌面壳方案评估（仅评估未交付）；详见 [`adr/0007-p3-enhancements-experiments.md`](adr/0007-p3-enhancements-experiments.md) 与 [`p3-enhancements.md`](p3-enhancements.md)。
 
-### 计划中（P3 增强能力）
+### 后续候选（P3 之后，不在本轮交付范围）
 
-- 桌面壳/安装包与更完整的一键交付体验。
-- 内部 skills 注册机制。
-- 实验性整文件无候选 LLM 深度审查（需单独预算/开关与评测）。
-- 自动修复或执行仓库代码不在当前安全边界内，需单独评审；Docker 管理面板与质量趋势仪表盘等可选增强。
+- 真实 LLM live 全行深审评测留档与正式化评估（需质量/成本/稳定性证据）。
+- 桌面壳/安装包若未来立项：仅封装启动/托盘/窗口/更新，并完成干净机器安装/启动/卸载/升级/证书检查后再发布。
+- 扩展现有 12 条规则之外的新语言/规则能力（需单独契约、Schema 与评测）。
+- 自动修复或执行仓库代码不在当前安全边界内，需单独评审。
 
 ## 待真实环境验证（不伪造完成）
 
