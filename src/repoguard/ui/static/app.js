@@ -94,6 +94,14 @@ const state = {
   skillsBusy: false,
   qualityData: null,
   dockerStatus: null,
+  pathPicker: {
+    token: 0,
+    current: null,
+    targetId: "git-repo-path",
+    allowFiles: false,
+    requireGit: true,
+    toastText: "已选择路径",
+  },
   wbCode: {
     scanId: "",
     filePath: "",
@@ -631,6 +639,275 @@ function readMaxFindings(mode) {
     throw new Error("最大发现数必须是 1-100 的整数。");
   }
   return value;
+}
+
+function closePathPicker() {
+  const dialog = $("path-picker");
+  if (!dialog) return;
+  state.pathPicker.token += 1;
+  state.pathPicker.current = null;
+  show(dialog, false);
+}
+
+function renderPathPickerShortcuts(data) {
+  const box = $("path-picker-shortcuts");
+  box.replaceChildren();
+  const addShortcut = (label, path) => {
+    if (!path) return;
+    const button = el("button", "path-chip", label);
+    button.type = "button";
+    button.dataset.path = path;
+    button.title = path;
+    button.addEventListener("click", () => loadPathPicker(path, { fallbackToHome: false }));
+    box.append(button);
+  };
+  if (data.home) addShortcut("主目录", data.home);
+  for (const root of Array.isArray(data.roots) ? data.roots : []) {
+    addShortcut(root.name || root.path, root.path);
+  }
+}
+
+function isAbsoluteLocalPath(value) {
+  const text = String(value || "").trim();
+  return /^(?:[A-Za-z]:[\\/]|\\\\|\/)/.test(text);
+}
+
+function renderPathPicker(data) {
+  state.pathPicker.current = data;
+  $("path-picker-path-input").value = data.path || "";
+  const upButton = $("path-picker-up-btn");
+  upButton.disabled = !data.parent;
+  upButton.dataset.path = data.parent || "";
+  renderPathPickerShortcuts(data);
+
+  const list = $("path-picker-list");
+  list.replaceChildren();
+  const entries = Array.isArray(data.entries) ? data.entries : [];
+  if (!entries.length) {
+    const emptyText = state.pathPicker.allowFiles
+      ? "此文件夹下没有可显示的文件或子文件夹，可以直接选择当前文件夹，或在上方输入其他路径。"
+      : "此文件夹下没有可进入的子文件夹，可以直接选择当前文件夹，或在上方输入其他路径。";
+    list.append(el("div", "muted path-picker-empty", emptyText));
+  } else {
+    for (const entry of entries) {
+      const isDir = entry.is_dir !== false;
+      const item = el("button", `path-picker-item${isDir ? "" : " is-file"}`);
+      item.type = "button";
+      item.dataset.path = entry.path || "";
+      item.title = entry.path || "";
+      item.append(el("span", "path-picker-item-name", entry.name || ""));
+      if (!isDir) item.append(makeBadge("文件", "badge-low"));
+      if (entry.is_git) item.append(makeBadge("Git 仓库", "badge-ok"));
+      item.addEventListener("click", () => {
+        if (isDir) {
+          loadPathPicker(entry.path, { fallbackToHome: false });
+        } else {
+          applyPathPickerSelection(entry.path);
+        }
+      });
+      list.append(item);
+    }
+  }
+
+  const selectButton = $("path-picker-select-btn");
+  const requireGit = Boolean(state.pathPicker.requireGit);
+  selectButton.disabled = requireGit && !data.is_git;
+  const hint = $("path-picker-hint");
+  let message;
+  if (requireGit) {
+    message = data.is_git
+      ? "当前文件夹是 Git 仓库根目录，点击“选择当前文件夹”填入路径。"
+      : "当前文件夹不是 Git 仓库根目录（未发现 .git）；请进入包含 .git 的文件夹后再选择，或直接在上方输入路径。";
+  } else if (state.pathPicker.allowFiles) {
+    message = "点击文件夹进入下一级；点击文件或“选择当前文件夹”即可填入路径。";
+  } else {
+    message = "点击文件夹进入下一级，或点击“选择当前文件夹”使用当前目录。";
+  }
+  if (data.truncated) message += " 条目过多，仅显示前一部分，可直接输入更具体的路径。";
+  hint.textContent = message;
+}
+
+async function loadPathPicker(path, options = {}) {
+  const dialog = $("path-picker");
+  if (!dialog || dialog.classList.contains("is-hidden")) return;
+  const token = ++state.pathPicker.token;
+  const errorNode = $("path-picker-error");
+  const listNode = $("path-picker-list");
+  setError(errorNode, "");
+  listNode.replaceChildren(el("div", "muted path-picker-empty", "正在读取文件夹..."));
+  $("path-picker-select-btn").disabled = true;
+  $("path-picker-hint").textContent = "";
+  const params = new URLSearchParams();
+  if (path) params.set("path", path);
+  if (state.pathPicker.allowFiles) params.set("include_files", "1");
+  try {
+    const query = params.toString();
+    const data = await apiFetch(`/ui/api/fs/dirs${query ? `?${query}` : ""}`);
+    if (token !== state.pathPicker.token) return;
+    renderPathPicker(data);
+  } catch (error) {
+    if (token !== state.pathPicker.token) return;
+    const message = error.message || "读取文件夹失败";
+    if (path && options.fallbackToHome !== false) {
+      await loadPathPicker(null, { fallbackToHome: false });
+      if (!dialog.classList.contains("is-hidden")) {
+        setError($("path-picker-error"), `${message}，已切换到主目录，可重新输入或选择。`);
+      }
+      return;
+    }
+    $("path-picker-path-input").value = path || "";
+    $("path-picker-up-btn").disabled = true;
+    $("path-picker-shortcuts").replaceChildren();
+    listNode.replaceChildren(el("div", "muted path-picker-empty", "无法打开该文件夹，请检查路径后重试或点击“上一级”。"));
+    setError(errorNode, message);
+  }
+}
+
+async function openPathPicker(options = {}) {
+  const dialog = $("path-picker");
+  if (!dialog) return;
+  const config = {
+    targetId: options.targetId || "git-repo-path",
+    allowFiles: Boolean(options.allowFiles),
+    requireGit: Boolean(options.requireGit),
+    title: options.title || "选择路径",
+    subtitle: options.subtitle || "只读浏览本机目录（不读取文件内容），选择后自动填入路径输入框。",
+    startInputId: options.startInputId || options.targetId || "git-repo-path",
+    toastText: options.toastText || "已选择路径",
+  };
+  state.pathPicker.targetId = config.targetId;
+  state.pathPicker.allowFiles = config.allowFiles;
+  state.pathPicker.requireGit = config.requireGit;
+  state.pathPicker.toastText = config.toastText;
+  $("path-picker-title").textContent = config.title;
+  $("path-picker-subtitle").textContent = config.subtitle;
+  show(dialog, true);
+  $("path-picker-error").textContent = "";
+  $("path-picker-error").classList.add("is-hidden");
+  $("path-picker-path-input").value = "";
+  const targetInput = $(config.targetId);
+  const startInput = $(config.startInputId);
+  let typed = targetInput ? targetInput.value.trim() : "";
+  if (!isAbsoluteLocalPath(typed) && startInput) typed = startInput.value.trim();
+  if (!isAbsoluteLocalPath(typed)) typed = "";
+  await loadPathPicker(typed || null, { fallbackToHome: true });
+  if (!dialog.classList.contains("is-hidden")) $("path-picker-path-input").focus();
+}
+
+function goPathPicker() {
+  const value = $("path-picker-path-input").value.trim();
+  loadPathPicker(value || null, { fallbackToHome: false });
+}
+
+function applyPathPickerSelection(selectedPath) {
+  const fromFile = typeof selectedPath === "string" && selectedPath.length > 0;
+  const data = state.pathPicker.current;
+  const chosen = fromFile ? selectedPath : data ? data.path : "";
+  if (!chosen) return;
+  if (!fromFile && (!data || (state.pathPicker.requireGit && !data.is_git))) return;
+  const input = $(state.pathPicker.targetId);
+  if (!input) return;
+  input.value = chosen;
+  if (state.pathPicker.targetId === "git-repo-path") hideScanError();
+  const toastText = state.pathPicker.toastText || "已选择路径";
+  closePathPicker();
+  toast(toastText);
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  input.focus();
+}
+
+const PATH_PICKER_BINDINGS = [
+  [
+    "git-repo-pick-btn",
+    {
+      targetId: "git-repo-path",
+      requireGit: true,
+      allowFiles: false,
+      title: "选择本地仓库路径",
+      subtitle: "只读浏览本机文件夹；选中包含 .git 的仓库根目录后填入“本地仓库路径”。",
+      toastText: "已选择本地仓库路径",
+    },
+  ],
+  [
+    "wb-local-pick-btn",
+    {
+      targetId: "wb-local-path",
+      requireGit: false,
+      allowFiles: true,
+      title: "选择本地文件或文件夹",
+      subtitle: "只读浏览本机目录；点击文件夹进入下一级，点击文件或“选择当前文件夹”填入“本地文件或文件夹路径”。",
+      toastText: "已选择本地路径",
+    },
+  ],
+  [
+    "index-repo-pick-btn",
+    {
+      targetId: "index-repo-root",
+      requireGit: false,
+      allowFiles: false,
+      title: "选择仓库根目录",
+      subtitle: "选择需要建立只读索引的仓库根目录，将填入“仓库根目录”。",
+      toastText: "已选择仓库根目录",
+    },
+  ],
+  [
+    "index-cache-pick-btn",
+    {
+      targetId: "index-cache-dir",
+      requireGit: false,
+      allowFiles: false,
+      startInputId: "index-repo-root",
+      title: "选择缓存目录",
+      subtitle: "缓存目录需位于仓库根目录内；可进入子文件夹或点击“选择当前文件夹”填入“缓存目录”。",
+      toastText: "已选择缓存目录",
+    },
+  ],
+  [
+    "mcp-repo-pick-btn",
+    {
+      targetId: "mcp-repo-root",
+      requireGit: false,
+      allowFiles: false,
+      title: "选择仓库根目录",
+      subtitle: "选择 MCP 只读服务使用的仓库根目录，将填入“仓库根目录”。",
+      toastText: "已选择仓库根目录",
+    },
+  ],
+];
+
+function bindPathPickerEvents() {
+  for (const [buttonId, options] of PATH_PICKER_BINDINGS) {
+    const button = $(buttonId);
+    if (button) button.addEventListener("click", () => openPathPicker(options));
+  }
+  if ($("path-picker-close-btn")) $("path-picker-close-btn").addEventListener("click", closePathPicker);
+  if ($("path-picker-cancel-btn")) $("path-picker-cancel-btn").addEventListener("click", closePathPicker);
+  if ($("path-picker-select-btn")) $("path-picker-select-btn").addEventListener("click", () => applyPathPickerSelection());
+  if ($("path-picker-up-btn")) {
+    $("path-picker-up-btn").addEventListener("click", () => {
+      const parent = $("path-picker-up-btn").dataset.path;
+      if (parent) loadPathPicker(parent, { fallbackToHome: false });
+    });
+  }
+  if ($("path-picker-go-btn")) $("path-picker-go-btn").addEventListener("click", goPathPicker);
+  if ($("path-picker-path-input")) {
+    $("path-picker-path-input").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        goPathPicker();
+      }
+    });
+  }
+  if ($("path-picker")) {
+    $("path-picker").addEventListener("click", (event) => {
+      if (event.target === $("path-picker")) closePathPicker();
+    });
+  }
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && $("path-picker") && !$("path-picker").classList.contains("is-hidden")) {
+      closePathPicker();
+    }
+  });
 }
 
 async function onSubmitScan(event) {
@@ -1351,7 +1628,7 @@ function pendingIdeStatus() {
     stale: false,
     stale_reason: null,
     disk_only: true,
-    fallback_notice: "未连接 IntelliJ 插件，仅扫描磁盘文件，无法读取未保存内容（VS Code 插件未连接时同理）",
+    fallback_notice: "未连接 IDE 扩展/插件；可改用免插件方式（python -m repoguard ide setup 生成 VS Code 任务 / IDEA 外部工具）；未连接时仅扫描磁盘文件，无法读取未保存内容",
   };
 }
 
@@ -1373,14 +1650,14 @@ function renderIdeStatus(ide) {
   badge.className = `badge ${connected ? "badge-ok" : "badge-grey"}`;
   summary.textContent = connected
     ? `${data.client_type || "IDE"} · 项目根：${data.project_root || "-"}`
-    : "IDE 扩展/插件未连接（本地文件/文件夹与 GitHub 公开/私有仓库扫描仍可用）";
+    : "IDE 扩展/插件未连接（推荐使用免插件任务/外部工具，仍可扫描本地文件/文件夹与 GitHub 仓库）";
   contextNode.replaceChildren();
   if (!connected) {
     contextNode.append(
       el(
         "div",
         "muted",
-        "尚未连接。请先启动本地工作台，再在 IntelliJ IDEA 中安装/启用 RepoGuard 插件（见 ide/intellij/README.md）或 VS Code 扩展（见 ide/vscode/README.md）。扩展/插件仅在你显式点击扫描时发送当前缓冲区。未连接时仅扫描磁盘文件，无法读取未保存内容（IntelliJ / VS Code 同理），请复制文件路径:行号到 IDE 打开。",
+        "尚未连接 IDE 扩展/插件。推荐免插件方式：在项目根目录运行 python -m repoguard ide setup 生成 VS Code 任务与 IDEA 外部工具，之后在 IDE 中触发“RepoGuard: 扫描当前文件/选区”，结果会自动在工作台打开。未连接时仅扫描磁盘文件，无法读取未保存内容（IntelliJ / VS Code 同理），也可复制文件路径:行号到 IDE 打开。",
       ),
     );
     if (data.last_scan_id) {
@@ -1491,7 +1768,7 @@ async function requestIdeScan(target, explicitOptions = null) {
   try {
     const ideBefore = await refreshIdeStatus({ silent: true, autoOpen: false });
     if (!ideBefore || !ideBefore.connected) {
-      showWbError("IDE 扩展/插件未连接。请按 ide/intellij/README.md 或 ide/vscode/README.md 安装/启用并打开项目；未连接时仅扫描磁盘文件，无法读取未保存内容，可改用本地文件或 GitHub 扫描。");
+      showWbError("IDE 扩展/插件未连接。推荐在项目根目录运行 python -m repoguard ide setup，改用 VS Code 任务或 IDEA 外部工具免插件扫描（读取已保存的磁盘文件），无需安装扩展/插件；当前也可改用本地文件或 GitHub 扫描。");
       setWbProgress("");
       return;
     }
@@ -4803,11 +5080,29 @@ function bindEvents() {
   $("export-md-btn").addEventListener("click", () => exportReport("md"));
 }
 
+function applyInitialDeepLink() {
+  let params;
+  try {
+    params = new URLSearchParams(window.location.search || "");
+  } catch (_error) {
+    return;
+  }
+  const requestedView = params.get("view");
+  const scanId = params.get("scan");
+  if (requestedView && VIEW_TITLES[requestedView]) setView(requestedView);
+  if (scanId && /^[A-Za-z0-9_-]{1,128}$/.test(scanId)) {
+    setView("workbench");
+    state.ideObservedScanId = scanId;
+    loadWorkbenchScan(scanId);
+  }
+}
+
 function init() {
   bindEvents();
   bindWorkbenchEvents();
   bindP2Events();
   bindP3Events();
+  bindPathPickerEvents();
   setScanMode("diff");
   setWbSource("ide");
   updateEvalTestWarning();
@@ -4817,6 +5112,7 @@ function init() {
   refreshIdeStatus({ silent: true, autoOpen: false });
   startIdePolling();
   loadFeedbackStats();
+  applyInitialDeepLink();
 }
 
 if (document.readyState === "loading") {

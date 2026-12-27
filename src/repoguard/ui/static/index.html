@@ -18,18 +18,54 @@
         </div>
       </div>
       <nav class="nav" aria-label="主导航">
-        <button type="button" class="nav-item is-active" data-view="dashboard">启动中心</button>
-        <button type="button" class="nav-item" data-view="scan">代码扫描</button>
-        <button type="button" class="nav-item" data-view="workbench">逐行扫描</button>
-        <button type="button" class="nav-item" data-view="github">GitHub 与 Worker</button>
-        <button type="button" class="nav-item" data-view="eval">评测任务</button>
-        <button type="button" class="nav-item" data-view="index">索引任务</button>
-        <button type="button" class="nav-item" data-view="mcp">MCP 配置</button>
-        <button type="button" class="nav-item" data-view="settings">设置与模型</button>
-        <button type="button" class="nav-item" data-view="skills">能力中心</button>
-        <button type="button" class="nav-item" data-view="quality">质量看板</button>
-        <button type="button" class="nav-item" data-view="docker">部署与 Docker</button>
-        <button type="button" class="nav-item" data-view="history">历史记录</button>
+        <button type="button" class="nav-item is-active" data-view="dashboard">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+          <span class="nav-label">启动中心</span>
+        </button>
+        <button type="button" class="nav-item" data-view="scan">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="m9 9 3 3-3 3"/><path d="M13 15h3"/></svg>
+          <span class="nav-label">代码扫描</span>
+        </button>
+        <button type="button" class="nav-item" data-view="workbench">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4"/><path d="m16 8 4 4-4 4"/><path d="m13.5 5-3 14"/></svg>
+          <span class="nav-label">逐行扫描</span>
+        </button>
+        <button type="button" class="nav-item" data-view="github">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 7.5v9"/><path d="M18 11.5c0 3-3 3.5-6 3.5H9"/></svg>
+          <span class="nav-label">GitHub 与 Worker</span>
+        </button>
+        <button type="button" class="nav-item" data-view="eval">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h11v16H4V9"/><path d="m8 12 2.5 2.5L15 10"/></svg>
+          <span class="nav-label">评测任务</span>
+        </button>
+        <button type="button" class="nav-item" data-view="index">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>
+          <span class="nav-label">索引任务</span>
+        </button>
+        <button type="button" class="nav-item" data-view="mcp">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7V4M15 7V4"/><rect x="6" y="7" width="12" height="7" rx="2"/><path d="M12 14v3a3 3 0 0 0 3 3h1"/></svg>
+          <span class="nav-label">MCP 配置</span>
+        </button>
+        <button type="button" class="nav-item" data-view="settings">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+          <span class="nav-label">设置与模型</span>
+        </button>
+        <button type="button" class="nav-item" data-view="skills">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.6 5.4L20 11l-5.4 2.6L12 19l-2.6-5.4L4 11l5.4-2.6L12 3Z"/></svg>
+          <span class="nav-label">能力中心</span>
+        </button>
+        <button type="button" class="nav-item" data-view="quality">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+          <span class="nav-label">质量看板</span>
+        </button>
+        <button type="button" class="nav-item" data-view="docker">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="7" rx="2"/><path d="M7 9V6h4v3M13 9V6h4v3M7 16v2M12 16v3M17 16v2"/></svg>
+          <span class="nav-label">部署与 Docker</span>
+        </button>
+        <button type="button" class="nav-item" data-view="history">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.6"/><path d="M4 4v4.6h4.6"/><path d="M12 8v4.5l3 1.8"/></svg>
+          <span class="nav-label">历史记录</span>
+        </button>
       </nav>
       <div class="sidebar-note">
         <div class="note-title">本地模式</div>
@@ -141,11 +177,14 @@
 
             <div id="git-fields" class="field-group is-hidden">
               <div class="field-row two-col">
-                <label class="field">
-                  <span class="field-label">本地仓库路径</span>
-                  <input id="git-repo-path" type="text" maxlength="4096" autocomplete="off" placeholder="例如 D:\projects\my-service 或 /home/me/my-service">
-                  <span class="field-help">必须为本机存在的 git 仓库目录；请确保你信任该路径。</span>
-                </label>
+                <div class="field">
+                  <label class="field-label" for="git-repo-path">本地仓库路径</label>
+                  <div class="path-input-row">
+                    <input id="git-repo-path" type="text" maxlength="4096" autocomplete="off" placeholder="例如 D:\projects\my-service 或 /home/me/my-service">
+                    <button type="button" id="git-repo-pick-btn" class="btn btn-small">选择路径</button>
+                  </div>
+                  <span class="field-help">可直接输入路径，或点击“选择路径”从本机文件夹中选择；必须为本机存在的 git 仓库目录，请确保你信任该路径。</span>
+                </div>
                 <label class="field">
                   <span class="field-label">报告中的仓库标识（可选）</span>
                   <input id="git-repo-label" type="text" maxlength="256" autocomplete="off" placeholder="留空则使用目录名">
@@ -229,21 +268,24 @@
                 <span id="wb-ide-summary" class="muted">正在读取 IDE Bridge 状态...</span>
                 <button type="button" id="wb-ide-refresh" class="btn btn-ghost btn-small">刷新连接状态</button>
               </div>
-              <div id="wb-ide-context" class="wb-ide-context">尚未检测到 IDE 活动文件。请在 IntelliJ IDEA 或 VS Code 中打开项目与 Java/XML 文件，并启用对应 RepoGuard 本地桥接扩展/插件。</div>
+              <div id="wb-ide-context" class="wb-ide-context">尚未检测到 IDE 活动文件。推荐免插件方式：在项目根目录运行 python -m repoguard ide setup 生成 VS Code 任务与 IntelliJ 外部工具，保存文件后在 IDE 中触发“RepoGuard: 扫描当前文件/选区”，工作台会自动打开结果。也可继续使用下方可选扩展/插件连接方式。</div>
               <div class="inline-actions">
                 <button type="button" id="wb-ide-scan-current" class="btn btn-primary btn-small">通过扩展扫描当前文件</button>
                 <button type="button" id="wb-ide-scan-selection" class="btn btn-small">通过扩展扫描选区</button>
               </div>
-              <p class="notice">首次使用：请先运行 start.bat 或 start.sh 启动本地工作台，再按 ide/vscode/README.md 启用 VS Code 扩展，或按 ide/intellij/README.md 构建/安装 IntelliJ 插件（磁盘安装或 zip）。扩展/插件仅在显式触发扫描时通过本机回环 WebSocket 发送编辑器缓冲区（包含未保存修改）；未连接时仅扫描磁盘文件，无法读取未保存内容（VS Code / IntelliJ 同理），请复制文件路径:行号到 IDE 打开。内容变更后旧结果会标记“已过期”，不会自动后台重扫。</p>
+              <p class="notice">免插件配置（推荐）：运行 start.bat 完成环境初始化后，双击 setup-ide.bat（或执行 python -m repoguard ide setup --project 你的Java项目）会写入 .vscode/tasks.json 与 .idea/tools/External Tools.xml，无需安装任何扩展/插件。在 Java 项目根目录启动工作台（python -m repoguard ui），然后用 VS Code 的“RepoGuard: 扫描当前文件/选区”任务（默认 Ctrl+Shift+B 扫描当前文件）或 IntelliJ 的 Tools → External Tools → RepoGuard 触发；扫描结果会自动打开。免插件方式读取已保存的磁盘文件（VS Code 已设置 task.saveBeforeRun=always，IntelliJ 请使用自动保存或先 Ctrl+S）。仍可选择下方“IDE 当前文件/选区”的扩展/插件方式读取未保存缓冲区；未连接时仅扫描磁盘文件，无法读取未保存内容，可复制文件路径:行号到 IDE 打开。详见 docs/ide-zero-plugin.md。</p>
             </div>
 
             <div id="wb-source-local" class="field-group is-hidden">
               <div class="field-row two-col">
-                <label class="field">
-                  <span class="field-label">本地文件或文件夹路径</span>
-                  <input id="wb-local-path" type="text" maxlength="4096" autocomplete="off" placeholder="例如 D:\projects\my-service 或 D:\projects\my-service\src\main\java\A.java">
-                  <span class="field-help">路径来自你在此页面的明确输入；后端只读扫描受支持的 .java 与 MyBatis Mapper .xml，不执行构建/测试。</span>
-                </label>
+                <div class="field">
+                  <label class="field-label" for="wb-local-path">本地文件或文件夹路径</label>
+                  <div class="path-input-row">
+                    <input id="wb-local-path" type="text" maxlength="4096" autocomplete="off" placeholder="例如 D:\projects\my-service 或 D:\projects\my-service\src\main\java\A.java">
+                    <button type="button" id="wb-local-pick-btn" class="btn btn-small">选择路径</button>
+                  </div>
+                  <span class="field-help">可直接输入路径，或点击“选择路径”浏览并选择本机文件/文件夹；后端只读扫描受支持的 .java 与 MyBatis Mapper .xml，不执行构建/测试。</span>
+                </div>
                 <label class="field">
                   <span class="field-label">报告中的仓库标识（可选）</span>
                   <input id="wb-repo-label" type="text" maxlength="256" autocomplete="off" placeholder="留空则使用目录名">
@@ -652,16 +694,22 @@
           </div>
           <form id="index-form" class="panel form-panel" novalidate>
             <div class="field-row two-col">
-              <label class="field">
-                <span class="field-label">仓库根目录</span>
-                <input id="index-repo-root" type="text" value="." maxlength="4096" autocomplete="off" placeholder="例如 D:\projects\my-service">
+              <div class="field">
+                <label class="field-label" for="index-repo-root">仓库根目录</label>
+                <div class="path-input-row">
+                  <input id="index-repo-root" type="text" value="." maxlength="4096" autocomplete="off" placeholder="例如 D:\projects\my-service">
+                  <button type="button" id="index-repo-pick-btn" class="btn btn-small">选择路径</button>
+                </div>
                 <span class="field-help">后端只读扫描 Java 与 MyBatis XML 文件，并写入所选仓库下的缓存目录。</span>
-              </label>
-              <label class="field">
-                <span class="field-label">缓存目录（可选）</span>
-                <input id="index-cache-dir" type="text" maxlength="4096" autocomplete="off" placeholder="留空使用 .repoguard/index">
+              </div>
+              <div class="field">
+                <label class="field-label" for="index-cache-dir">缓存目录（可选）</label>
+                <div class="path-input-row">
+                  <input id="index-cache-dir" type="text" maxlength="4096" autocomplete="off" placeholder="留空使用 .repoguard/index">
+                  <button type="button" id="index-cache-pick-btn" class="btn btn-small">选择路径</button>
+                </div>
                 <span class="field-help">必须位于所选仓库根目录内。</span>
-              </label>
+              </div>
             </div>
             <div class="field-row two-col">
               <label class="checkbox-row">
@@ -701,11 +749,14 @@
           </div>
           <div class="panel form-panel">
             <div class="field-row two-col">
-              <label class="field">
-                <span class="field-label">仓库根目录</span>
-                <input id="mcp-repo-root" type="text" value="." maxlength="4096" autocomplete="off">
+              <div class="field">
+                <label class="field-label" for="mcp-repo-root">仓库根目录</label>
+                <div class="path-input-row">
+                  <input id="mcp-repo-root" type="text" value="." maxlength="4096" autocomplete="off">
+                  <button type="button" id="mcp-repo-pick-btn" class="btn btn-small">选择路径</button>
+                </div>
                 <span class="field-help">必须存在且可读；路径不会越出所选仓库根目录。</span>
-              </label>
+              </div>
               <div class="field">
                 <span class="field-label">操作</span>
                 <div class="inline-actions">
@@ -999,6 +1050,33 @@
           </div>
         </section>
       </main>
+    </div>
+  </div>
+
+  <div id="path-picker" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="path-picker-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="path-picker-title">选择本地仓库路径</h3>
+          <p id="path-picker-subtitle" class="panel-sub">只读浏览本机文件夹（只列出目录名，不读取文件内容）；选中包含 .git 的仓库目录后会填入“本地仓库路径”。</p>
+        </div>
+        <button type="button" id="path-picker-close-btn" class="btn btn-ghost btn-small">关闭</button>
+      </div>
+      <div class="path-picker-nav">
+        <button type="button" id="path-picker-up-btn" class="btn btn-small">上一级</button>
+        <input id="path-picker-path-input" type="text" maxlength="4096" autocomplete="off" aria-label="当前文件夹路径" placeholder="输入文件夹绝对路径后按回车或点击“前往”">
+        <button type="button" id="path-picker-go-btn" class="btn btn-small">前往</button>
+      </div>
+      <div id="path-picker-shortcuts" class="path-picker-shortcuts" aria-label="快捷位置"></div>
+      <div id="path-picker-error" class="alert alert-error is-hidden" role="alert"></div>
+      <div id="path-picker-list" class="path-picker-list" aria-live="polite"></div>
+      <div class="path-picker-footer">
+        <span id="path-picker-hint" class="field-help"></span>
+        <div class="inline-actions">
+          <button type="button" id="path-picker-cancel-btn" class="btn btn-small">取消</button>
+          <button type="button" id="path-picker-select-btn" class="btn btn-primary btn-small" disabled>选择当前文件夹</button>
+        </div>
+      </div>
     </div>
   </div>
 

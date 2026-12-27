@@ -518,6 +518,7 @@ def register_ui(api: FastAPI) -> None:
     from .dashboard import register_dashboard_routes
     from .docker_page import register_docker_routes
     from .mcp_page import register_mcp_routes
+    from .path_picker import register_path_picker_routes
     from .scan_routes import register_scan_routes
     from .services import register_service_routes
     from .settings_routes import register_settings_routes
@@ -532,6 +533,7 @@ def register_ui(api: FastAPI) -> None:
     register_skill_routes(api)
     register_docker_routes(api)
     register_dashboard_routes(api)
+    register_path_picker_routes(api)
 
 
 __all__ = ["register_ui"]
