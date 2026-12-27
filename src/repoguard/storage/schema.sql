@@ -174,4 +174,26 @@ CREATE TABLE IF NOT EXISTS feedback_receipts (
 CREATE INDEX IF NOT EXISTS idx_feedback_receipts_feedback_id
     ON feedback_receipts (feedback_id);
 
-PRAGMA user_version = 5;
+-- P1 统一扫描运行元数据：只存状态、来源摘要与报告 ID；不保存源码、diff 或临时快照。
+CREATE TABLE IF NOT EXISTS scan_runs (
+    scan_id TEXT PRIMARY KEY,
+    source TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    revision TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN (
+        'queued', 'preparing', 'indexing', 'scanning', 'verifying',
+        'completed', 'cancelled', 'degraded', 'failed'
+    )),
+    mode TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    finished_at TEXT,
+    report_id TEXT,
+    summary_json TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_scan_runs_created_at
+    ON scan_runs (created_at);
+CREATE INDEX IF NOT EXISTS idx_scan_runs_status
+    ON scan_runs (status);
+
+PRAGMA user_version = 6;

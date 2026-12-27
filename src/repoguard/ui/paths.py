@@ -12,6 +12,7 @@ RUN_DIR_NAME = "run"
 LOGS_DIR_NAME = "logs"
 UI_LOG_FILENAME = "ui.log"
 UI_RUNTIME_FILENAME = "ui.json"
+IDE_BRIDGE_FILENAME = "ide-bridge.json"
 
 
 def project_runtime_root(project_root: str | Path | None = None) -> Path:
@@ -35,13 +36,19 @@ def ui_runtime_path(project_root: str | Path | None = None) -> Path:
     return ui_run_dir(project_root) / UI_RUNTIME_FILENAME
 
 
+def ide_bridge_path(project_root: str | Path | None = None) -> Path:
+    return ui_run_dir(project_root) / IDE_BRIDGE_FILENAME
+
+
 __all__ = [
     "RUNTIME_ROOT_NAME",
     "UI_LOG_FILENAME",
     "UI_RUNTIME_FILENAME",
+    "IDE_BRIDGE_FILENAME",
     "project_runtime_root",
     "ui_log_path",
     "ui_logs_dir",
     "ui_run_dir",
     "ui_runtime_path",
+    "ide_bridge_path",
 ]

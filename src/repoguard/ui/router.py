@@ -191,9 +191,9 @@ def register_ui(api: FastAPI) -> None:
                 "ui": True,
                 "diff_review": True,
                 "git_range_review": True,
-                "folder_scan": False,
-                "ide_bridge": False,
-                "github_repo_scan": False,
+                "folder_scan": True,
+                "ide_bridge": True,
+                "github_repo_scan": True,
                 "worker_control": False,
                 "settings_edit": False,
             },
@@ -209,6 +209,33 @@ def register_ui(api: FastAPI) -> None:
                 "available": True,
                 "path": ".repoguard/logs/ui.log",
             },
+            "scans": {
+                "available": getattr(request.app.state, "scan_manager", None) is not None,
+                "modes": [
+                    {"id": "rules_fast", "label": "规则快扫", "llm": False},
+                    {"id": "agent_review", "label": "规则+Agent 复核", "llm": True},
+                ],
+                "default_mode": "rules_fast",
+                "default_agent_backend": "offline",
+                "default_max_findings": 20,
+                "live_configured": bool(current_settings.live_llm_configured),
+            },
+            "ide": (
+                request.app.state.ide_bridge.status()
+                if getattr(request.app.state, "ide_bridge", None) is not None
+                else {
+                    "connected": False,
+                    "connection_state": "disconnected",
+                    "client_type": None,
+                    "source": None,
+                    "project_root": None,
+                    "active_context": None,
+                    "last_scan_id": None,
+                    "last_scan": None,
+                    "stale": False,
+                    "stale_reason": None,
+                }
+            ),
         }
         return JSONResponse(status_code=200, content=payload, headers={"Cache-Control": "no-store"})
 
@@ -330,6 +357,10 @@ def register_ui(api: FastAPI) -> None:
             },
             headers={"Cache-Control": "no-store"},
         )
+
+    from .scan_routes import register_scan_routes
+
+    register_scan_routes(api)
 
 
 __all__ = ["register_ui"]

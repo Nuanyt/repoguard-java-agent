@@ -25,7 +25,7 @@ from repoguard.ui.launcher import (
     wait_for_ui_ready,
 )
 from repoguard.ui.logging import read_ui_log_tail, sanitize_ui_log_line
-from repoguard.ui.paths import ui_log_path, ui_runtime_path
+from repoguard.ui.paths import ide_bridge_path, ui_log_path, ui_runtime_path
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -95,6 +95,7 @@ def test_run_ui_generates_env_starts_ui_writes_and_cleans_runtime(tmp_path):
     captured: dict[str, object] = {}
     browser_calls: list[str] = []
     runtime_path = ui_runtime_path(tmp_path)
+    bridge_path = ide_bridge_path(tmp_path)
 
     def fake_runner(api, *, host, port, log_level):
         captured["host"] = host
@@ -102,9 +103,14 @@ def test_run_ui_generates_env_starts_ui_writes_and_cleans_runtime(tmp_path):
         captured["log_level"] = log_level
         captured["ui_enabled"] = api.state.ui_enabled
         captured["api_key"] = api.state.settings.api_key
+        captured["ide_token"] = api.state.ide_bridge.token
+        captured["ide_bridge_exists"] = bridge_path.is_file()
         runtime_text = runtime_path.read_text(encoding="utf-8")
         captured["runtime_text"] = runtime_text
         captured["runtime"] = json.loads(runtime_text)
+        bridge_text = bridge_path.read_text(encoding="utf-8")
+        captured["bridge_text"] = bridge_text
+        captured["bridge"] = json.loads(bridge_text)
         with TestClient(api, base_url=f"http://127.0.0.1:{port}") as client:
             index = client.get("/")
             captured["index_status"] = index.status_code
@@ -153,6 +159,20 @@ def test_run_ui_generates_env_starts_ui_writes_and_cleans_runtime(tmp_path):
     }
     assert runtime_path.exists() is False
     assert not runtime_path.exists()
+    assert captured["ide_bridge_exists"] is True
+    bridge = captured["bridge"]
+    assert bridge["protocol_version"] == 1
+    assert bridge["bridge_id"] == "repoguard-local"
+    assert bridge["host"] == "127.0.0.1"
+    assert bridge["port"] == info["port"]
+    assert bridge["ws_url"] == f"ws://127.0.0.1:{info['port']}/ui/ide/ws"
+    assert bridge["token"] == captured["ide_token"]
+    assert len(bridge["token"]) >= 32
+    assert bridge["pid"] == info["pid"]
+    assert bridge["created_at"].endswith("Z")
+    assert not bridge_path.exists()
+    assert bridge["token"] not in str(captured["runtime_text"])
+    assert bridge["token"] not in str(captured["api_key"])
 
     env_text = (tmp_path / ".env").read_text(encoding="utf-8")
     assert API_KEY_PLACEHOLDER not in env_text
@@ -166,12 +186,14 @@ def test_run_ui_generates_env_starts_ui_writes_and_cleans_runtime(tmp_path):
     assert generated_key not in str(captured["runtime_text"])
     assert generated_key not in json.dumps(info)
     assert captured["api_key"] not in json.dumps(status)
+    assert bridge["token"] not in json.dumps(status)
     assert "api_key" not in captured["runtime_text"]
 
     log_text = ui_log_path(tmp_path).read_text(encoding="utf-8")
     assert "本地工作台启动" in log_text
     assert "本地工作台已停止" in log_text
     assert generated_key not in log_text
+    assert bridge["token"] not in log_text
 
 
 def test_run_ui_works_without_env_template_and_does_not_create_env(tmp_path):
@@ -199,6 +221,7 @@ def test_run_ui_works_without_env_template_and_does_not_create_env(tmp_path):
     assert seen["port"] == info["port"]
     assert not (tmp_path / ".env").exists()
     assert not ui_runtime_path(tmp_path).exists()
+    assert not ide_bridge_path(tmp_path).exists()
 
 
 def test_run_ui_logs_port_fallback_without_secrets(tmp_path):
@@ -305,6 +328,17 @@ def test_runtime_cleanup_does_not_remove_other_instance_file(tmp_path):
     assert path.exists()
     path.write_text(json.dumps({"pid": os.getpid()}), encoding="utf-8")
     launcher._cleanup_runtime_info(tmp_path)
+    assert not path.exists()
+
+
+def test_ide_bridge_descriptor_cleanup_respects_pid(tmp_path):
+    path = ide_bridge_path(tmp_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"pid": os.getpid() + 100000, "token": "other"}), encoding="utf-8")
+    launcher._cleanup_ide_bridge_descriptor(tmp_path)
+    assert path.exists()
+    path.write_text(json.dumps({"pid": os.getpid(), "token": "own"}), encoding="utf-8")
+    launcher._cleanup_ide_bridge_descriptor(tmp_path)
     assert not path.exists()
 
 

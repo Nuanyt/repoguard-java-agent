@@ -22,7 +22,7 @@ from ..api.config import ApiSettingsError, load_api_settings
 from ..storage import StorageError
 from .env import UIEnvError, load_ui_environment
 from .logging import append_ui_log
-from .paths import ui_runtime_path
+from .paths import ide_bridge_path, ui_runtime_path
 from .security import is_ui_loopback_host
 
 _ALLOWED_LOG_LEVELS = ("critical", "error", "warning", "info", "debug", "trace")
@@ -225,6 +225,55 @@ def _cleanup_runtime_info(project_root: Path) -> None:
         return
 
 
+def _write_ide_bridge_descriptor(
+    project_root: Path,
+    *,
+    host: str,
+    port: int,
+    token: str,
+) -> None:
+    """写入仅本机可读的 IDE Bridge 描述文件（含一次性会话 token，不写日志）。"""
+    payload = {
+        "protocol_version": 1,
+        "bridge_id": "repoguard-local",
+        "host": host,
+        "port": int(port),
+        "ws_url": f"ws://{_format_host_for_url(host)}:{int(port)}/ui/ide/ws",
+        "token": token,
+        "pid": os.getpid(),
+        "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    path = ide_bridge_path(project_root)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+    except OSError:
+        return
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+def _cleanup_ide_bridge_descriptor(project_root: Path) -> None:
+    path = ide_bridge_path(project_root)
+    try:
+        if not path.is_file():
+            return
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if not isinstance(payload, dict) or payload.get("pid") != os.getpid():
+        return
+    try:
+        path.unlink()
+    except OSError:
+        return
+
+
 def run_ui(
     *,
     host: str = "127.0.0.1",
@@ -295,6 +344,14 @@ def run_ui(
         url=url,
         version=SERVICE_VERSION,
     )
+    ide_bridge = getattr(api.state, "ide_bridge", None)
+    if ide_bridge is not None and isinstance(getattr(ide_bridge, "token", None), str):
+        _write_ide_bridge_descriptor(
+            root,
+            host=host_clean,
+            port=selected_port,
+            token=ide_bridge.token,
+        )
     append_ui_log(
         f"本地工作台启动 {url}（版本 {SERVICE_VERSION}，仅本机回环访问）",
         project_root=root,
@@ -327,6 +384,7 @@ def run_ui(
         raise
     finally:
         stop_event.set()
+        _cleanup_ide_bridge_descriptor(root)
         _cleanup_runtime_info(root)
         append_ui_log("本地工作台已停止", project_root=root)
     return info

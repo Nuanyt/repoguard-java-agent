@@ -54,6 +54,7 @@ from .store import InMemoryReviewStore, SqliteReviewStore
 
 SERVICE_VERSION = "0.2.0"
 BODY_OVERHEAD_BYTES = 64 * 1024
+UI_SCAN_MAX_BODY_BYTES = 4 * 1024 * 1024
 
 BackendFactory = Callable[[bool], Any]
 
@@ -357,6 +358,20 @@ def create_app(
                         f"请求体超过限制（最大 diff {resolved_settings.max_diff_bytes} 字节）",
                         details={"max_diff_bytes": resolved_settings.max_diff_bytes},
                     )
+        if request.method == "POST" and request.url.path == "/ui/api/scans":
+            content_length = request.headers.get("content-length")
+            if content_length is not None:
+                try:
+                    length = int(content_length)
+                except ValueError:
+                    return _error_response(400, "BAD_REQUEST", "Content-Length 非法")
+                if length > UI_SCAN_MAX_BODY_BYTES:
+                    return _error_response(
+                        413,
+                        "SCAN_BODY_TOO_LARGE",
+                        f"扫描请求体超过限制（最大 {UI_SCAN_MAX_BODY_BYTES} 字节）",
+                        details={"max_body_bytes": UI_SCAN_MAX_BODY_BYTES},
+                    )
         return await call_next(request)
 
     @api.exception_handler(ApiError)
@@ -492,14 +507,27 @@ def create_app(
 
     register_github_webhook_route(api)
     if enable_ui:
+        from ..scan.manager import ScanManager
+        from ..ui.ide_bridge import IDEBridge
         from ..ui.router import register_ui
 
         api.state.ui_enabled = True
         api.state.ui_session_token = secrets.token_urlsafe(32)
+        scan_manager = ScanManager(
+            resolved_store,
+            resolved_factory,
+            default_timeout_s=120.0,
+            github_api_base_url=resolved_settings.github_api_base_url,
+            github_http_timeout_s=float(resolved_settings.github_http_timeout_s),
+        )
+        api.state.scan_manager = scan_manager
+        api.state.ide_bridge = IDEBridge(scan_manager=scan_manager)
         register_ui(api)
     else:
         api.state.ui_enabled = False
         api.state.ui_session_token = None
+        api.state.scan_manager = None
+        api.state.ide_bridge = None
     return api
 
 

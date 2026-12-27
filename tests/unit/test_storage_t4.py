@@ -60,7 +60,7 @@ def test_database_initializes_schema_wal_and_expected_tables(tmp_path):
         mode = connection.execute("PRAGMA journal_mode").fetchone()[0]
         assert str(mode).lower() == "wal"
         version = connection.execute("PRAGMA user_version").fetchone()[0]
-        assert version == 5
+        assert version == 6
         tables = {
             row[0]
             for row in connection.execute(
@@ -70,7 +70,7 @@ def test_database_initializes_schema_wal_and_expected_tables(tmp_path):
         assert {
             "review_runs", "findings", "metrics", "feedback",
             "feedback_receipts", "webhook_deliveries", "jobs",
-            "publication_comments",
+            "publication_comments", "scan_runs",
         } <= tables
         job_columns = {
             row[1] for row in connection.execute("PRAGMA table_info(jobs)").fetchall()
@@ -102,6 +102,16 @@ def test_database_initializes_schema_wal_and_expected_tables(tmp_path):
                 "latency_ms", "token_in", "token_out", "cost_cny", "diff_hash", "report_json"} <= run_columns
         assert "diff" not in run_columns and "diff_text" not in run_columns
         assert "source_code" not in run_columns
+        scan_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(scan_runs)").fetchall()
+        }
+        assert {
+            "scan_id", "source", "scope", "revision", "status", "mode",
+            "created_at", "finished_at", "report_id", "summary_json",
+        } <= scan_columns
+        assert not {
+            "text", "source_code", "content", "diff", "diff_text", "lines", "token",
+        } & scan_columns
 
     db_json = tmp_path / "settings.db"
     settings = load_api_settings(env={})

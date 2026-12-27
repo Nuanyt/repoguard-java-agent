@@ -427,6 +427,7 @@ class ReviewRepository:
                 with connection:
                     connection.execute("DELETE FROM feedback_receipts")
                     connection.execute("DELETE FROM feedback")
+                    connection.execute("DELETE FROM scan_runs")
                     connection.execute("DELETE FROM review_runs")
                     connection.execute("DELETE FROM findings")
                     connection.execute("DELETE FROM metrics")
@@ -741,6 +742,241 @@ class ReviewRepository:
                 except sqlite3.Error:
                     pass
             raise StorageError(f"保存 feedback 失败: {exc}") from exc
+
+    # ------------------------------------------------------------------ P1 扫描运行元数据
+    _SCAN_STATUSES = (
+        "queued",
+        "preparing",
+        "indexing",
+        "scanning",
+        "verifying",
+        "completed",
+        "cancelled",
+        "degraded",
+        "failed",
+    )
+
+    def save_scan_run(
+        self,
+        scan_id: str,
+        *,
+        source: str,
+        scope: str,
+        revision: str,
+        status: str,
+        mode: str,
+        created_at: str,
+        finished_at: str | None = None,
+        report_id: str | None = None,
+        summary: Mapping[str, Any] | None = None,
+    ) -> None:
+        """保存扫描运行元数据（不含源码、diff 或临时快照）。"""
+        if not isinstance(scan_id, str) or not scan_id.strip():
+            raise StorageError("scan_id 必须为非空字符串")
+        if status not in self._SCAN_STATUSES:
+            raise StorageError(f"invalid scan status: {status!r}")
+        summary_payload = summary if isinstance(summary, Mapping) else {}
+        try:
+            summary_json = _json_text(dict(summary_payload))
+            with self.database.connection() as connection:
+                with connection:
+                    connection.execute(
+                        """
+                        INSERT INTO scan_runs (
+                            scan_id, source, scope, revision, status, mode,
+                            created_at, finished_at, report_id, summary_json
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(scan_id) DO UPDATE SET
+                            source = excluded.source,
+                            scope = excluded.scope,
+                            revision = excluded.revision,
+                            status = excluded.status,
+                            mode = excluded.mode,
+                            created_at = excluded.created_at,
+                            finished_at = excluded.finished_at,
+                            report_id = excluded.report_id,
+                            summary_json = excluded.summary_json
+                        """,
+                        (
+                            scan_id.strip(),
+                            str(source),
+                            str(scope),
+                            str(revision),
+                            status,
+                            str(mode),
+                            str(created_at),
+                            finished_at,
+                            report_id,
+                            summary_json,
+                        ),
+                    )
+        except sqlite3.Error as exc:
+            raise StorageError(f"保存扫描运行失败: {exc}") from exc
+
+    def update_scan_run(
+        self,
+        scan_id: str,
+        *,
+        status: str,
+        finished_at: str | None = None,
+        report_id: str | None = None,
+        summary: Mapping[str, Any] | None = None,
+    ) -> bool:
+        if not isinstance(scan_id, str) or not scan_id.strip():
+            return False
+        if status not in self._SCAN_STATUSES:
+            raise StorageError(f"invalid scan status: {status!r}")
+        clauses = ["status = ?"]
+        params: list[Any] = [status]
+        if finished_at is not None:
+            clauses.append("finished_at = ?")
+            params.append(finished_at)
+        if report_id is not None:
+            clauses.append("report_id = ?")
+            params.append(report_id)
+        if summary is not None:
+            clauses.append("summary_json = ?")
+            params.append(_json_text(dict(summary)))
+        params.append(scan_id.strip())
+        try:
+            with self.database.connection() as connection:
+                with connection:
+                    cursor = connection.execute(
+                        f"UPDATE scan_runs SET {', '.join(clauses)} WHERE scan_id = ?",
+                        params,
+                    )
+                    return int(cursor.rowcount) > 0
+        except sqlite3.Error as exc:
+            raise StorageError(f"更新扫描运行失败: {exc}") from exc
+
+    def get_scan_run(self, scan_id: str) -> dict[str, Any] | None:
+        if not isinstance(scan_id, str) or not scan_id.strip():
+            return None
+        try:
+            with self.database.connection() as connection:
+                row = connection.execute(
+                    "SELECT * FROM scan_runs WHERE scan_id = ?", (scan_id.strip(),)
+                ).fetchone()
+        except sqlite3.Error as exc:
+            raise StorageError(f"读取扫描运行失败: {exc}") from exc
+        if row is None:
+            return None
+        data = dict(row)
+        try:
+            summary = json.loads(data.pop("summary_json", None) or "{}")
+        except (TypeError, ValueError):
+            summary = {}
+        data["summary"] = summary if isinstance(summary, dict) else {}
+        return data
+
+    def mark_unfinished_scans_failed(
+        self,
+        *,
+        finished_at: str | None = None,
+        reason: str = "中断：服务重启，扫描未完成，请重新扫描",
+    ) -> list[str]:
+        """启动时将非终态扫描标记为 failed，禁止把历史任务伪装成运行中。"""
+        timestamp = finished_at or _utc_now()
+        terminal = ("completed", "cancelled", "degraded", "failed")
+        placeholders = ",".join("?" for _ in terminal)
+        try:
+            with self.database.connection() as connection:
+                with connection:
+                    rows = connection.execute(
+                        f"SELECT scan_id, summary_json FROM scan_runs WHERE status NOT IN ({placeholders})",
+                        terminal,
+                    ).fetchall()
+                    interrupted: list[str] = []
+                    for row in rows:
+                        scan_id = str(row["scan_id"])
+                        try:
+                            summary = json.loads(row["summary_json"] or "{}")
+                        except (TypeError, ValueError):
+                            summary = {}
+                        if not isinstance(summary, dict):
+                            summary = {}
+                        summary["interrupted"] = True
+                        summary["interrupt_reason"] = reason
+                        connection.execute(
+                            "UPDATE scan_runs SET status = ?, finished_at = ?, summary_json = ? WHERE scan_id = ?",
+                            ("failed", timestamp, _json_text(summary), scan_id),
+                        )
+                        interrupted.append(scan_id)
+                    return interrupted
+        except sqlite3.Error as exc:
+            raise StorageError(f"恢复未完成扫描失败: {exc}") from exc
+
+    def resolve_finding_for_run(
+        self,
+        run_id: str,
+        *,
+        finding_id: int | None = None,
+        finding_index: int | None = None,
+        fingerprint: str | None = None,
+    ) -> dict[str, Any] | None:
+        """在指定 run 内按 finding_id / finding_index / fingerprint 前缀解析 finding。"""
+        if not isinstance(run_id, str) or not run_id.strip():
+            raise StorageError("run_id 必须为非空字符串")
+        provided = sum(1 for item in (finding_id, finding_index, fingerprint) if item is not None)
+        if provided != 1:
+            raise StorageError("finding_id、finding_index、fingerprint 必须且只能提供一个")
+        columns = (
+            "id, run_id, finding_index, fingerprint, rule_id, severity, file_path, "
+            "line_start, line_end, status"
+        )
+        try:
+            with self.database.connection() as connection:
+                run_exists = connection.execute(
+                    "SELECT 1 AS ok FROM review_runs WHERE id = ?", (run_id.strip(),)
+                ).fetchone()
+                if run_exists is None:
+                    return None
+                if finding_id is not None:
+                    if (
+                        isinstance(finding_id, bool)
+                        or not isinstance(finding_id, int)
+                        or finding_id < 1
+                    ):
+                        raise StorageError("finding_id 必须为正整数")
+                    rows = connection.execute(
+                        f"SELECT {columns} FROM findings WHERE id = ? AND run_id = ?",
+                        (finding_id, run_id.strip()),
+                    ).fetchall()
+                elif finding_index is not None:
+                    if (
+                        isinstance(finding_index, bool)
+                        or not isinstance(finding_index, int)
+                        or finding_index < 0
+                    ):
+                        raise StorageError("finding_index 必须为非负整数")
+                    rows = connection.execute(
+                        f"SELECT {columns} FROM findings WHERE finding_index = ? AND run_id = ?",
+                        (finding_index, run_id.strip()),
+                    ).fetchall()
+                else:
+                    assert fingerprint is not None
+                    candidate = str(fingerprint).strip().lower()
+                    if candidate.startswith("sha256:"):
+                        candidate = candidate[7:]
+                    if not _FINGERPRINT_PREFIX_RE.fullmatch(candidate):
+                        return None
+                    if len(candidate) == 64:
+                        rows = connection.execute(
+                            f"SELECT {columns} FROM findings "
+                            "WHERE run_id = ? AND LOWER(fingerprint) = ?",
+                            (run_id.strip(), candidate),
+                        ).fetchall()
+                    else:
+                        rows = connection.execute(
+                            f"SELECT {columns} FROM findings "
+                            "WHERE run_id = ? AND LOWER(fingerprint) LIKE ? ESCAPE '\\'",
+                            (run_id.strip(), candidate + "%"),
+                        ).fetchall()
+        except sqlite3.Error as exc:
+            raise StorageError(f"解析 finding 失败: {exc}") from exc
+        if len(rows) != 1:
+            return None
+        return dict(rows[0])
 
     def feedback_report(self) -> dict[str, Any]:
         """按规则聚合反馈统计；仅输出报告，不自动修改任何规则。"""

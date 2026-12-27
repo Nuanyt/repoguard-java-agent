@@ -270,9 +270,9 @@ def test_ui_status_exposes_capabilities_without_secrets(tmp_path):
         "ui": True,
         "diff_review": True,
         "git_range_review": True,
-        "folder_scan": False,
-        "ide_bridge": False,
-        "github_repo_scan": False,
+        "folder_scan": True,
+        "ide_bridge": True,
+        "github_repo_scan": True,
         "worker_control": False,
         "settings_edit": False,
     }
