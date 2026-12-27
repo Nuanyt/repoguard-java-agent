@@ -20,6 +20,7 @@
       <nav class="nav" aria-label="主导航">
         <button type="button" class="nav-item is-active" data-view="dashboard">启动中心</button>
         <button type="button" class="nav-item" data-view="scan">代码扫描</button>
+        <button type="button" class="nav-item" data-view="workbench">逐行扫描</button>
         <button type="button" class="nav-item" data-view="history">历史记录</button>
       </nav>
       <div class="sidebar-note">
@@ -29,7 +30,7 @@
       <div class="sidebar-footer">
         <span id="sidebar-version">版本 -</span>
         <span class="dot" aria-hidden="true"></span>
-        <span>P0</span>
+        <span>P1</span>
       </div>
     </aside>
 
@@ -42,6 +43,8 @@
         <div class="topbar-actions">
           <span id="model-chip" class="chip chip-muted">模型加载中</span>
           <span id="database-chip" class="chip chip-muted">存储加载中</span>
+          <span id="ide-chip" class="chip chip-muted">IDE：未连接</span>
+          <span id="task-chip" class="chip chip-muted">扫描：空闲</span>
           <button type="button" id="refresh-status-btn" class="btn btn-ghost btn-small">刷新状态</button>
         </div>
       </header>
@@ -50,12 +53,13 @@
         <section id="view-dashboard" class="view" aria-labelledby="top-title">
           <div class="hero-card">
             <div>
-              <div class="eyebrow">P0 · 一键启动与图形化基础</div>
+              <div class="eyebrow">P1 · 统一扫描与逐行可视化</div>
               <h2>先看运行状态，再开始一次本地代码审查</h2>
-              <p>当前版本支持 diff 文件/文本与本地 git 提交范围审查，结果自动保存到历史记录，可查看并导出 JSON / Markdown 报告。</p>
+              <p>支持 diff / git 范围审查，以及 IDE 当前文件/选区、本地文件/文件夹、公开 GitHub 仓库的统一扫描；逐行查看问题、时间线与反馈，报告自动保存到历史记录。</p>
             </div>
             <div class="hero-actions">
-              <button type="button" class="btn btn-primary" data-goto="scan">开始代码扫描</button>
+              <button type="button" class="btn btn-primary" data-goto="workbench">开始逐行扫描</button>
+              <button type="button" class="btn" data-goto="scan">diff / git 扫描</button>
               <button type="button" class="btn" data-goto="history">查看历史记录</button>
             </div>
           </div>
@@ -194,6 +198,219 @@
               </div>
             </div>
           </form>
+        </section>
+
+        <section id="view-workbench" class="view is-hidden" aria-label="逐行扫描工作台">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">P1 · 统一扫描与逐行可视化</div>
+              <h2>逐行代码扫描</h2>
+              <p>从 IDE 当前缓冲区（含未保存修改）、本地文件/文件夹或公开 GitHub 仓库创建统一扫描快照；只读展示源码与逐行状态，不执行仓库代码、不自动修复。</p>
+            </div>
+            <div class="mode-switch" role="tablist" aria-label="扫描来源">
+              <button type="button" class="mode-btn is-active" data-wb-source="ide" role="tab" aria-selected="true">IDE 当前文件/选区</button>
+              <button type="button" class="mode-btn" data-wb-source="local" role="tab" aria-selected="false">本地文件/文件夹</button>
+              <button type="button" class="mode-btn" data-wb-source="github" role="tab" aria-selected="false">GitHub 公开仓库</button>
+            </div>
+          </div>
+
+          <form id="unified-scan-form" class="panel form-panel" novalidate>
+            <div id="wb-source-ide" class="field-group">
+              <div class="wb-ide-status">
+                <span id="wb-ide-badge" class="badge badge-grey">未连接</span>
+                <span id="wb-ide-summary" class="muted">正在读取 IDE Bridge 状态...</span>
+                <button type="button" id="wb-ide-refresh" class="btn btn-ghost btn-small">刷新连接状态</button>
+              </div>
+              <div id="wb-ide-context" class="wb-ide-context">尚未检测到 IDE 活动文件。请在 VS Code 中打开项目与 Java/XML 文件，并启用 RepoGuard 本地桥接扩展。</div>
+              <div class="inline-actions">
+                <button type="button" id="wb-ide-scan-current" class="btn btn-primary btn-small">通过扩展扫描当前文件</button>
+                <button type="button" id="wb-ide-scan-selection" class="btn btn-small">通过扩展扫描选区</button>
+              </div>
+              <p class="notice">首次使用：请先运行 start.bat 或 start.sh 启动本地工作台，再按 ide/vscode/README.md 启用 VS Code 扩展。扩展仅在显式触发扫描时发送编辑器缓冲区（包含未保存修改）；未连接时仍可使用本地文件/文件夹扫描。内容变更后旧结果会标记“已过期”，不会自动后台重扫。</p>
+            </div>
+
+            <div id="wb-source-local" class="field-group is-hidden">
+              <div class="field-row two-col">
+                <label class="field">
+                  <span class="field-label">本地文件或文件夹路径</span>
+                  <input id="wb-local-path" type="text" maxlength="4096" autocomplete="off" placeholder="例如 D:\projects\my-service 或 D:\projects\my-service\src\main\java\A.java">
+                  <span class="field-help">路径来自你在此页面的明确输入；后端只读扫描受支持的 .java 与 MyBatis Mapper .xml，不执行构建/测试。</span>
+                </label>
+                <label class="field">
+                  <span class="field-label">报告中的仓库标识（可选）</span>
+                  <input id="wb-repo-label" type="text" maxlength="256" autocomplete="off" placeholder="留空则使用目录名">
+                </label>
+              </div>
+              <div class="field-row two-col">
+                <label class="field">
+                  <span class="field-label">选区起始行（可选，仅单文件）</span>
+                  <input id="wb-local-line-start" type="number" min="1" step="1" placeholder="留空扫描整文件/文件夹">
+                </label>
+                <label class="field">
+                  <span class="field-label">选区结束行（可选，仅单文件）</span>
+                  <input id="wb-local-line-end" type="number" min="1" step="1" placeholder="与起始行同时填写">
+                </label>
+              </div>
+              <p class="notice">跳过原因会如实展示（不支持类型、敏感/凭据文件不读取内容、生成目录、大小/行数上限、二进制、符号链接越界等）。</p>
+            </div>
+
+            <div id="wb-source-github" class="field-group is-hidden">
+              <div class="field-row three-col">
+                <label class="field">
+                  <span class="field-label">公开仓库（owner/repo 或仓库地址）</span>
+                  <input id="wb-github-repo" type="text" maxlength="256" autocomplete="off" placeholder="例如 owner/repo">
+                </label>
+                <label class="field">
+                  <span class="field-label">分支 / 标签 / commit SHA（可选）</span>
+                  <input id="wb-github-ref" type="text" maxlength="128" autocomplete="off" placeholder="留空使用默认分支">
+                </label>
+                <label class="field">
+                  <span class="field-label">仓库内目录（可选）</span>
+                  <input id="wb-github-path" type="text" maxlength="4096" autocomplete="off" placeholder="例如 src/main/java">
+                </label>
+              </div>
+              <div class="inline-actions">
+                <button type="button" id="wb-github-inspect-btn" class="btn btn-small">检查仓库与文件树</button>
+                <span class="field-help">仅支持公开 GitHub 仓库；解析固定 commit SHA 后下载归档，不保存完整源码。</span>
+              </div>
+              <div id="wb-github-inspect-result" class="wb-inspect-result is-hidden"></div>
+              <p class="notice">GitHub 限流、404、网络超时或仓库过大时会显示明确错误；私有仓库与 GitHub App/Token 流程不在 P1 范围内。</p>
+            </div>
+
+            <div class="panel-section">
+              <div class="section-head compact">
+                <div>
+                  <h3>规则范围</h3>
+                  <p class="panel-sub">默认所有规则；可按需勾选。规则未命中只表示未命中当前规则，不代表代码绝对安全。</p>
+                </div>
+                <div class="inline-actions">
+                  <button type="button" id="wb-rules-select-all" class="btn btn-ghost btn-small">全选</button>
+                  <button type="button" id="wb-rules-select-none" class="btn btn-ghost btn-small">清空</button>
+                </div>
+              </div>
+              <div id="wb-rules-list" class="rules-grid" role="group" aria-label="统一扫描规则">
+                <span class="muted">正在加载规则目录...</span>
+              </div>
+            </div>
+
+            <div class="panel-section">
+              <div class="field-row three-col">
+                <label class="field">
+                  <span class="field-label">扫描模式</span>
+                  <select id="wb-mode">
+                    <option value="rules_fast">规则快扫（确定性规则，未调用 LLM）</option>
+                    <option value="agent_review">规则 + Agent 复核</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span class="field-label">Agent 后端（仅“规则 + Agent 复核”生效）</span>
+                  <select id="wb-agent-backend">
+                    <option value="offline">离线 stub（非真实模型，不发起外部请求）</option>
+                    <option value="live">真实 LLM（需完整配置）</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span class="field-label">最大发现数</span>
+                  <input id="wb-max-findings" class="input-number" type="number" value="20" min="1" max="100" step="1">
+                </label>
+              </div>
+              <div class="field-row two-col">
+                <label class="field">
+                  <span class="field-label">本次 live 预算上限（CNY，可选）</span>
+                  <input id="wb-max-cost-cny" class="input-number" type="number" min="0" step="0.01" placeholder="例如 0.50">
+                  <span class="field-help">在 Reviewer 批次边界检查累计成本，超出后降级并说明原因。</span>
+                </label>
+                <label class="field">
+                  <span class="field-label">最大 LLM 调用次数（可选）</span>
+                  <input id="wb-max-llm-calls" class="input-number" type="number" min="0" step="1" placeholder="例如 6">
+                </label>
+              </div>
+              <div id="wb-live-warning" class="alert alert-warn is-hidden"></div>
+              <div id="wb-error" class="alert alert-error is-hidden" role="alert"></div>
+              <div class="form-actions">
+                <button type="submit" id="wb-scan-submit" class="btn btn-primary">
+                  <span id="wb-scan-submit-text">开始扫描</span>
+                </button>
+                <button type="button" id="wb-scan-cancel" class="btn is-hidden">取消扫描</button>
+                <span id="wb-scan-progress" class="muted" aria-live="polite"></span>
+              </div>
+              <p id="wb-feedback-summary" class="field-help"></p>
+            </div>
+          </form>
+
+          <div id="wb-result" class="is-hidden">
+            <div id="wb-stale-banner" class="alert alert-warn is-hidden" role="status">
+              <span id="wb-stale-text"></span>
+              <button type="button" id="wb-rescan-btn" class="btn btn-small">重新扫描 / 按当前内容更新</button>
+            </div>
+            <div id="wb-status-banner" class="alert is-hidden" role="status"></div>
+
+            <div class="panel wb-meta-panel">
+              <div id="wb-scan-meta" class="wb-meta-grid"></div>
+            </div>
+
+            <div class="wb-layout">
+              <aside class="panel wb-files-panel">
+                <div class="panel-head">
+                  <div>
+                    <h3>文件与跳过统计</h3>
+                    <p id="wb-file-stats" class="panel-sub">等待扫描...</p>
+                  </div>
+                </div>
+                <div id="wb-file-list" class="wb-file-list"></div>
+              </aside>
+
+              <section class="panel wb-code-panel">
+                <div class="panel-head wb-viewer-head">
+                  <div>
+                    <h3 id="wb-viewer-title">只读代码查看器</h3>
+                    <p id="wb-viewer-meta" class="panel-sub">请选择文件或开始扫描。</p>
+                  </div>
+                  <div id="wb-stats-inline" class="inline-actions"></div>
+                </div>
+                <div id="wb-line-legend" class="line-legend" aria-label="行状态图例">
+                  <span class="legend-item"><i class="legend-swatch ls-pending"></i>pending 待检查</span>
+                  <span class="legend-item"><i class="legend-swatch ls-scanning"></i>scanning 检查中</span>
+                  <span class="legend-item"><i class="legend-swatch ls-clean"></i>clean 已检查</span>
+                  <span class="legend-item"><i class="legend-swatch ls-candidate"></i>candidate 候选</span>
+                  <span class="legend-item"><i class="legend-swatch ls-confirmed"></i>confirmed 确认</span>
+                  <span class="legend-item"><i class="legend-swatch ls-rejected"></i>rejected 已排除</span>
+                  <span class="legend-item"><i class="legend-swatch ls-skipped"></i>skipped 跳过</span>
+                  <span class="legend-item"><i class="legend-swatch ls-error"></i>error 错误</span>
+                </div>
+                <div id="wb-code-viewer" class="code-viewer" tabindex="0" aria-label="只读代码查看器"></div>
+                <div class="wb-viewer-footer">
+                  <span id="wb-viewer-range" class="muted"></span>
+                  <button type="button" id="wb-load-more" class="btn btn-small is-hidden">加载更多行</button>
+                </div>
+              </section>
+
+              <aside class="panel wb-side-panel">
+                <div class="panel-head">
+                  <div>
+                    <h3>发现与详情</h3>
+                    <p id="wb-side-sub" class="panel-sub">等待扫描结果</p>
+                  </div>
+                </div>
+                <div id="wb-findings-list" class="findings-list wb-findings"></div>
+                <div class="wb-timeline-section">
+                  <div class="panel-head">
+                    <div>
+                      <h3>Agent 时间线</h3>
+                      <p id="wb-timeline-label" class="panel-sub">仅规则扫描/未调用 LLM</p>
+                    </div>
+                  </div>
+                  <div id="wb-timeline" class="wb-timeline"></div>
+                </div>
+                <div class="inline-actions wb-export-actions">
+                  <button type="button" id="wb-export-json" class="btn btn-small">导出 JSON</button>
+                  <button type="button" id="wb-export-md" class="btn btn-small">导出 Markdown</button>
+                </div>
+              </aside>
+            </div>
+
+            <div id="wb-status-bar" class="wb-status-bar" aria-live="polite">等待扫描...</div>
+          </div>
         </section>
 
         <section id="view-history" class="view is-hidden" aria-label="历史记录">
