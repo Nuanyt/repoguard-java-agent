@@ -347,6 +347,12 @@ class IDEBridge:
                 "stale_reason": stale_reason,
                 "protocol_version": PROTOCOL_VERSION,
                 "capabilities_supported": list(_CAPABILITIES),
+                "disk_only": conn is None,
+                "fallback_notice": (
+                    None
+                    if conn is not None
+                    else "未连接 IntelliJ 插件，仅扫描磁盘文件，无法读取未保存内容（VS Code 插件未连接时同理）"
+                ),
             }
             return payload
 
@@ -387,7 +393,7 @@ class IDEBridge:
             if conn is None:
                 raise ScanError(
                     "IDE_NOT_CONNECTED",
-                    "IDE 扩展未连接，请先运行 VS Code 扩展并连接本地 RepoGuard，或复制文件路径:行号",
+                    "未连接 IntelliJ 插件，仅扫描磁盘文件；请连接 IntelliJ 插件或复制文件路径:行号",
                     status_code=409,
                     details=fallback,
                 )
@@ -424,7 +430,7 @@ class IDEBridge:
             except Exception as exc:  # noqa: BLE001 - 连接可能已断开
                 raise ScanError(
                     "IDE_NOT_CONNECTED",
-                    "IDE 扩展连接已断开，请复制文件路径:行号",
+                    "IntelliJ/VS Code 插件连接已断开，仅扫描磁盘文件，无法读取未保存内容；请复制文件路径:行号",
                     status_code=409,
                     details=fallback,
                 ) from exc

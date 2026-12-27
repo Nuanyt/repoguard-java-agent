@@ -1,0 +1,40 @@
+<idea-plugin>
+    <id>com.repoguard.intellij</id>
+    <name>RepoGuard Local Bridge</name>
+    <vendor email="repoguard-local@localhost" url="https://github.com/Nuanyt/repoguard-java-agent">RepoGuard</vendor>
+    <version>0.1.0</version>
+    <idea-version since-build="231"/>
+    <description><![CDATA[
+        RepoGuard 本地 IntelliJ IDEA 桥接插件：仅通过本机回环 WebSocket 连接 RepoGuard 本地工作台，
+        读取编辑器 Document.getText()（含未保存内容）并在用户手动触发时扫描当前文件或选区，
+        支持工作台 jump_to 定位。未连接时工作台仅扫描磁盘文件，无法读取未保存内容。
+        不包含遥测，不自动后台扫描，不执行仓库代码。
+    ]]></description>
+    <depends>com.intellij.modules.platform</depends>
+    <extensions defaultExtensionNs="com.intellij">
+        <applicationService serviceImplementation="com.repoguard.intellij.RepoGuardSettings"/>
+        <projectService serviceImplementation="com.repoguard.intellij.RepoGuardService"/>
+        <projectConfigurable parentId="tools" instance="com.repoguard.intellij.RepoGuardConfigurable"
+                             id="com.repoguard.intellij.settings" displayName="RepoGuard"/>
+        <toolWindow id="RepoGuard" anchor="right" factoryClass="com.repoguard.intellij.RepoGuardToolWindowFactory"
+                    canCloseContents="false"/>
+    </extensions>
+    <actions>
+        <action id="RepoGuard.Connect" class="com.repoguard.intellij.RepoGuardConnectAction"
+                text="RepoGuard: 连接本地工作台" description="连接本机回环 RepoGuard IDE Bridge">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+        <action id="RepoGuard.ScanCurrentFile" class="com.repoguard.intellij.RepoGuardScanCurrentFileAction"
+                text="RepoGuard: 扫描当前文件" description="发送当前编辑器缓冲区（含未保存内容）到本地工作台扫描">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+        <action id="RepoGuard.ScanSelection" class="com.repoguard.intellij.RepoGuardScanSelectionAction"
+                text="RepoGuard: 扫描选区" description="发送当前选区行范围到本地工作台扫描">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+        <action id="RepoGuard.Status" class="com.repoguard.intellij.RepoGuardStatusAction"
+                text="RepoGuard: 连接状态" description="查看本地工作台连接状态与降级提示">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+    </actions>
+</idea-plugin>
