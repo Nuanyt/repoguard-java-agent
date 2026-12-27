@@ -1,0 +1,441 @@
+# RepoGuard 使用说明（v0.2.0 / V1 + P0 本地工作台）
+
+本文面向首次使用与日常操作，按「安装 → 本地审查 → 配置 → 评测 → API/服务 → GitHub App → 部署/CI → 测试 → 排错」说明 v0.2.0 的现有功能。更深入的架构、权限、部署与评测口径分别见文末[相关文档](#相关文档)。
+
+> 重要边界：RepoGuard 只做 Java/Spring Boot diff 的静态分析与只读上下文访问，**不编译、不运行候选仓库代码，不自动修复**；反馈入口只统计、不自动修改规则。真实 GitHub App 安装、真实 LLM live eval 与演示视频需在个人环境完成。
+
+## 1. 环境要求与安装
+
+要求 Python `3.12` 或 `3.13`（`pyproject.toml` 限制 `>=3.12,<3.14`）。以下命令均在仓库根目录执行。
+
+### 1.1 创建虚拟环境并安装
+
+```bash
+python -m venv .venv
+# Windows Git Bash:
+source .venv/Scripts/activate
+# Windows PowerShell:
+# .venv\Scripts\Activate.ps1
+# macOS / Linux:
+# source .venv/bin/activate
+
+python -m pip install -U pip
+python -m pip install -e .
+```
+
+如需运行测试、lint 与覆盖率：
+
+```bash
+python -m pip install -e ".[dev]"
+```
+
+### 1.2 验证安装
+
+```bash
+repoguard --help
+```
+
+如果激活虚拟环境后 `repoguard` 不在 PATH，统一使用 `python -m repoguard ...`。Windows 终端中文乱码时先设置 UTF-8：
+
+```bash
+# Git Bash
+export PYTHONUTF8=1
+# PowerShell
+# $env:PYTHONUTF8="1"
+```
+
+CLI 子命令总览：
+
+| 子命令 | 用途 |
+| --- | --- |
+| `repoguard review` | 对本地 git 变更或 unified diff 文件运行完整审查，输出 JSON/Markdown |
+| `repoguard eval` | 在 `dev`/`val`/`test` 上运行 rules 或 agent 模式评测 |
+| `repoguard index` | 建立/增量更新仓库 AST/XML/配置索引 |
+| `repoguard serve` | 启动 FastAPI 服务（`/health`、`/review`、`/feedback`、`/webhooks/github`） |
+| `repoguard ui` | 一键启动仅本机回环的图形工作台（默认自动打开浏览器；首次生成/加载 `.env`） |
+| `repoguard worker` | 独立 Worker：轮询 SQLite 任务队列，拉取 PR diff 并审查/发布 |
+| `repoguard feedback stats` | 输出每规则反馈统计（Markdown/JSON） |
+| `repoguard mcp` | 以 stdio 启动只读 MCP 工具服务（5 个工具） |
+
+## 2. 快速体验：本地审查
+
+### 2.1 使用 diff 文件（无需网络、无需 API Key）
+
+```bash
+repoguard review --diff-file eval/diffs/d-pos-01.diff \
+  --format md,json \
+  --output .repoguard/reports/
+```
+
+默认使用确定性 `offline` stub，可完整跑通 `规则候选 → Planner → Reviewer/工具 → Verifier → Reporter` 链路。输出为 `.repoguard/reports/report.md` 与 `.repoguard/reports/report.json`，Markdown 中会定位到类似：
+
+```text
+TX-001 HIGH  src/main/java/com/repoguard/shop/order/OrderServiceImpl.java:19-19
+同类自调用未经过 Spring 事务代理
+```
+
+### 2.2 审查本地 git 仓库变更
+
+```bash
+repoguard review --repo . --base main --head HEAD \
+  --format md --output .repoguard/reports/pr.md
+```
+
+- `--repo` 指定本地 git 仓库目录，`--base`/`--head` 指定 diff 的基准与目标 ref；该过程只读取 git diff，不改动工作区。
+- `--diff-file` 与 `--repo`/`--base`/`--head` 互斥；`--repo-dir` 用于指定 diff 对应的仓库目录。
+- `--repo-name`、`--base-sha`、`--head-sha` 用于写入报告元数据（省略时有默认值）。
+
+### 2.3 常用审查选项
+
+| 选项 | 说明 |
+| --- | --- |
+| `--rules TX-001,MB-001` | 仅运行指定规则候选过滤（逗号分隔）；省略时运行全部 12 条规则 |
+| `--agent-backend offline\|live` | `offline` 确定性 stub（默认）；`live` 调用真实 LLM，需先配置 `REPOGUARD_LLM_*` |
+| `--max-findings N` | 报告中最多保留的 findings 数（默认 10；截断会在报告中可见） |
+| `--format md\|json\|md,json` | 输出格式；多格式需配合 `--output` 目录 |
+| `--output PATH` | 单格式时为输出文件；多格式时为输出目录（写 `report.md`/`report.json`） |
+| `--fail-on CRITICAL\|HIGH\|MEDIUM\|LOW` | CI 门禁：发现达到或高于该严重级别时退出码为 `3` |
+
+12 条规则覆盖事务、MyBatis、缓存、锁、MQ、并发与序列化类别，ID 为：`TX-001`、`TX-002`、`MB-001`、`MB-002`、`CA-001`、`CA-002`、`CA-003`、`LK-001`、`MQ-001`、`CC-001`、`CC-002`、`SE-001`；触发条件与正反例见 [`rules.md`](rules.md)。
+
+### 2.4 接入真实 LLM（可选）
+
+除 `repoguard ui` 启动器外，CLI 与 `serve` 仍读取**进程环境变量**，不会自动读取仓库里的 `.env` 文件。先按 `.env.example` 准备变量，再在终端导出，例如 Git Bash：
+
+```bash
+export REPOGUARD_LLM_PROVIDER=openai-compatible   # 支持 openai-compatible 或 helloagents（默认 helloagents）
+export REPOGUARD_LLM_MODEL=your-model-name
+export REPOGUARD_LLM_API_KEY=your-api-key
+export REPOGUARD_LLM_BASE_URL=https://your-endpoint/v1   # 可选
+export REPOGUARD_LLM_TIMEOUT=30
+export REPOGUARD_LLM_TEMPERATURE=0
+export REPOGUARD_LLM_INPUT_CNY_PER_1K=0
+export REPOGUARD_LLM_OUTPUT_CNY_PER_1K=0
+repoguard review --diff-file eval/diffs/d-pos-01.diff --agent-backend live \
+  --format md,json --output .repoguard/reports/live/
+```
+
+- 真实 LLM 未配置或配置非法时，`--agent-backend live` 会以配置错误退出；`/health` 的 `model.live_configured` 可判断服务端是否已配置 live LLM。
+- 不要把真实 `.env`、API Key 或私钥写入仓库、日志或截图；`.env`、`.repoguard/`、`.secrets/`、`*.pem` 已 gitignore。
+
+### 2.5 本地图形工作台（P0，一键启动）
+
+P0 新增仅本机回环访问的本地图形工作台，适合不熟悉命令行时查看状态、运行 diff/git 审查和浏览历史报告。
+
+```bash
+# Windows：双击仓库根目录 start.bat，或
+start.bat
+
+# macOS / Linux / Git Bash
+./start.sh
+
+# 手工启动等价命令
+python -m repoguard ui --host 127.0.0.1 --port 8000
+python -m repoguard ui --no-browser --port 8010
+```
+
+- 启动脚本会定位仓库根目录、检查 Python 3.12/3.13（不兼容时给出错误）、按需创建 `.venv` 并安装依赖、设置 `PYTHONUTF8=1` / `PYTHONIOENCODING=utf-8`，再执行 `python -m repoguard ui`。Windows 脚本失败时会暂停窗口方便查看原因；可查看 `.repoguard/logs/ui.log`。
+- `--host` 默认 `127.0.0.1`，仅接受 `127.x.x.x`、`localhost`、`::1` 等回环地址（传 `0.0.0.0` 会被拒绝）；`--port` 默认 8000，被占用时在后续 10 个端口内自动回退并写日志提示；`--no-browser` 关闭自动打开浏览器；`--log-level` 控制 uvicorn 日志级别。
+- 首次启动若仓库根目录没有 `.env`：从 `.env.example` 复制并把 `REPOGUARD_API_KEY` 占位符替换为随机值，采用私有权限原子写入且**永不覆盖已有 `.env`**。优先级为：当前进程环境变量 > `.env` > 代码默认值；密钥不会打印在终端、日志、页面或 `/ui/api/status` 响应中。
+- 启动成功后先轮询 `/health` 返回 200，再打开默认浏览器；运行摘要写入 `.repoguard/run/ui.json`（PID、端口、版本、会话 Cookie 元信息，不存 token），正常退出（Ctrl+C）时清理该文件；日志追加到 `.repoguard/logs/ui.log` 并逐行脱敏。
+
+工作台页面（P0）：
+
+| 页面 | 能力 |
+| --- | --- |
+| 启动中心 | 服务版本/监听地址、存储可用性与报告数、离线 stub/真实 LLM 标签、GitHub 配置缺失项、Worker 配置与队列计数（只读）、脱敏后的最近日志 |
+| 代码扫描 | 上传/粘贴 `.diff` 或 `.patch` 文本；或填写本地 git 仓库路径与 `base`/`head` 引用；选择规则（默认 12 条全选）、`max_findings`、`use_llm`；完成后跳转报告详情 |
+| 历史记录 | SQLite/内存报告摘要列表、按仓库名片段与状态过滤、刷新、分页（摘要接口不读取完整 `report_json` 或 diff 原文） |
+| 报告详情 | 元信息、摘要、按严重级别筛选 finding、证据/证据引用/建议/置信度/来源；导出 JSON 与 Markdown（Markdown 复用现有渲染器） |
+
+安全与边界：
+
+- 浏览器不持有 `REPOGUARD_API_KEY`：首次打开 `GET /` 时由服务端下发 `HttpOnly` + `SameSite=Strict` 的本地会话 Cookie；`/ui/api/*` 同时校验回环 `Host`、同源 `Origin`（存在时）、自定义请求头 `X-RepoGuard-UI: 1` 与会话 Cookie。原有 `/review`、`/feedback` 等 API 的 `X-API-Key` 校验保持不变，UI Cookie 不能绕过。
+- 本地 git 审查仅执行只读 `git diff` 生成差异，不编译、不运行、不修改仓库文件。
+- P0 暂不包含：本地文件夹整文件扫描、IDE 桥接/VS Code/IntelliJ 插件、GitHub 仓库在线扫描、Worker 启停、设置编辑（计划在 P1/P2/P3）；界面只显示“未开放/计划中”说明，不展示假入口。架构决策见 [`adr/0004-local-ui-architecture.md`](adr/0004-local-ui-architecture.md)。
+
+## 3. 配置项说明
+
+完整模板见 [`.env.example`](.env.example)。常用环境变量：
+
+| 变量 | 默认/说明 |
+| --- | --- |
+| `REPOGUARD_API_HOST` | API 监听地址，默认 `127.0.0.1`；非 localhost 绑定必须设置 `REPOGUARD_API_KEY` |
+| `REPOGUARD_API_KEY` | 客户端通过 `X-API-Key` 发送的 API Key；缺失时 `/review` 在未配置状态下按本机规则处理，反馈 API 强制要求配置 |
+| `REPOGUARD_DB_PATH` | SQLite 数据库路径，默认 `.repoguard/repoguard.db`（WAL 模式） |
+| `REPOGUARD_MAX_DIFF_BYTES` / `REPOGUARD_MAX_FILES` | API 单次请求 diff 字节上限（默认 1,000,000）与文件数上限（默认 300） |
+| `REPOGUARD_REVIEW_TIMEOUT_S` | 单次审查超时秒数，默认 60 |
+| `REPOGUARD_MAX_STORED_REVIEWS` | API 最多保存的审查记录数，默认 1000 |
+| `REPOGUARD_LLM_PROVIDER` / `REPOGUARD_LLM_MODEL` / `REPOGUARD_LLM_API_KEY` / `REPOGUARD_LLM_BASE_URL` | 真实 LLM 后端配置：provider 支持 `openai-compatible` 与 `helloagents`（默认 `helloagents`）；留空或未配置时使用离线 stub |
+| `REPOGUARD_LLM_TEMPERATURE` / `REPOGUARD_LLM_TIMEOUT` / `REPOGUARD_LLM_INPUT_CNY_PER_1K` / `REPOGUARD_LLM_OUTPUT_CNY_PER_1K` | 温度、超时与估算单价（CNY/1K tokens） |
+| `REPOGUARD_GITHUB_APP_ID` / `REPOGUARD_GITHUB_PRIVATE_KEY_PATH` | GitHub App ID 与 PEM 私钥路径（私钥放仓库外） |
+| `REPOGUARD_GITHUB_WEBHOOK_SECRET` | Webhook HMAC-SHA256 密钥；未配置时 `POST /webhooks/github` 返回 503 |
+| `REPOGUARD_GITHUB_ALLOWED_REPOS` | 逗号分隔精确 `owner/repo` allowlist，大小写不敏感；空值拒绝所有仓库 |
+| `REPOGUARD_GITHUB_WEBHOOK_MAX_BYTES` | Webhook 原始请求体上限，默认 5 MiB |
+| `REPOGUARD_GITHUB_API_BASE_URL` / `REPOGUARD_GITHUB_HTTP_TIMEOUT_S` | GitHub API 基址与超时（默认 `https://api.github.com`、10s） |
+| `REPOGUARD_GITHUB_SKIP_DRAFT` | 是否跳过草稿 PR，默认 `true` |
+| `REPOGUARD_GITHUB_PIPELINE_CONFIG_HASH` | Webhook 幂等键中的流水线配置命名空间，默认 `mvp-v1` |
+| `REPOGUARD_GITHUB_WORKER_POLL_INTERVAL_S` / `REPOGUARD_GITHUB_JOB_LEASE_S` / `REPOGUARD_GITHUB_JOB_MAX_ATTEMPTS` / `REPOGUARD_GITHUB_JOB_RETRY_BASE_S` | Worker 轮询间隔、租约超时、最大尝试次数与重试退避基数 |
+
+## 4. 索引与 MCP 工具（可选）
+
+### 4.1 建立/更新仓库索引
+
+```bash
+repoguard index --repo . --json
+# 强制重建
+repoguard index --repo . --force --json
+# 仅输出本次新增/重建/移除文件（仍更新完整缓存）
+repoguard index --repo . --changed-only
+```
+
+默认缓存目录为 `<repo>/.repoguard/index`，可用 `--cache-dir` 覆盖。索引包含 Java AST、MyBatis XML、脱敏配置键与一跳关系；不编译 Java，不保存配置凭据。
+
+### 4.2 启动只读 MCP 工具服务
+
+```bash
+repoguard mcp --repo-root . --audit-log .repoguard/audit.jsonl
+```
+
+通过 stdio 暴露 5 个只读工具（`git_diff`、`read_file`、`query_ast`、`run_rule`、`search_code`），受路径 jail、白名单与响应上限约束；审计日志只记录元数据，不记录源码或凭据。
+
+## 5. 评测使用
+
+基准集 v1.0 位于 `eval/cases_v1.jsonl`：120 条（70 正 / 50 负，82 标签），切分为 `dev 72 / val 24 / test 24`，test 来自留出仓库并在评估前冻结。**开发调参请只使用 `dev`/`val`，`test` 仅用于冻结后的最终报告。**
+
+### 5.1 纯规则基线（不调用 LLM）
+
+```bash
+repoguard eval --dataset eval/cases_v1.jsonl --split val --mode rules \
+  --output .repoguard/reports/rules-v1-val.json \
+  --markdown-output .repoguard/reports/rules-v1-val.md
+```
+
+- 省略 `--predictions` 时使用内置规则引擎；`--predictions FILE` 可回放预测 JSONL（仅 rules 模式，每行 `{case_id, findings}`）。
+- 省略 `--output` 时 JSON 报告打印到 stdout；`--format md|json|md,json` 可显式指定文件/目录输出（与 `--markdown-output` 互斥）。
+
+### 5.2 Agent 全链路
+
+```bash
+# 离线 stub：验证链路、Schema 与评测聚合，不代表真实 LLM 效果
+repoguard eval --dataset eval/cases_v1.jsonl --split val \
+  --mode agent --agent-backend offline \
+  --output .repoguard/reports/agent-offline-v1-val.json \
+  --markdown-output .repoguard/reports/agent-offline-v1-val.md
+
+# 真实 LLM（需先导出 REPOGUARD_LLM_* 环境变量）
+repoguard eval --dataset eval/cases_v1.jsonl --split val \
+  --mode agent --agent-backend live \
+  --max-cost-cny 2.0 \
+  --output .repoguard/reports/agent-live-v1-val.json \
+  --markdown-output .repoguard/reports/agent-live-v1-val.md
+```
+
+- `--max-findings N` 控制 agent 报告保留的 findings 数（默认 10）。
+- `--max-cost-cny X` 仅支持 `--mode agent`：要求有限非负数；runner 在 **case 之间**检查累计 LLM 成本，达到上限后不再调用后续 case 的 agent，并把跳过的 case 标记为失败；报告 `cost.note` 记录上限、累计成本与跳过数量。预算在 case 边界检查，单个 case 执行中可能小幅超出上限。
+- 当前离线结果见 [`eval-report-v2.md`](eval-report-v2.md)：`with_synthetic` 受控集上 rules 与 offline agent 为满分；`real_only` 因没有真实正例正指标为 **N/A**，不能把合成满分当作真实 PR 效果；真实 LLM 的召回/F1/误报/P95/成本仍需配置 Key 后 live 实测。
+- 历史 v0 报告保留在 [`eval-report-v1.md`](eval-report-v1.md)。
+
+## 6. HTTP 服务（FastAPI）
+
+### 6.1 启动
+
+```bash
+# 本机默认（/review 无需 Key，但反馈 API 仍要求配置 REPOGUARD_API_KEY）
+repoguard serve --host 127.0.0.1 --port 8000
+
+# 对外或容器内绑定：必须设置 REPOGUARD_API_KEY
+export REPOGUARD_API_KEY="replace-with-a-long-random-token"
+repoguard serve --host 0.0.0.0 --port 8000
+```
+
+### 6.2 接口
+
+| 方法与路径 | 鉴权 | 说明 |
+| --- | --- | --- |
+| `GET /health` | 公开 | 返回 `status`、`version`、模型/provider 摘要、数据库后端与 GitHub 配置布尔摘要；不返回任何密钥 |
+| `POST /review` | 配置 Key 或非 localhost 时需 `X-API-Key` | 接收 diff 文本与元数据，返回报告与响应头 `X-Review-Id` |
+| `GET /review/{id}` | 同 `/review` | 从 SQLite 回查已持久化报告 |
+| `POST /feedback` | 强制 `X-API-Key` 且服务端必须配置 `REPOGUARD_API_KEY` | 记录 `accepted`/`false_positive`/`ignored`（只统计不改规则） |
+| `GET /feedback/stats` | 同上 | 输出按规则的反馈统计 JSON（`auto_rule_changes=false`） |
+| `POST /webhooks/github` | Webhook 签名鉴权（不要求 `X-API-Key`） | 验签/过滤/幂等入队，不在请求内调用 LLM |
+| `/`、`/ui/api/*` | 仅 `repoguard ui` 启用；回环 Host + `Origin` + `X-RepoGuard-UI: 1` + 会话 Cookie | 本地工作台页面、状态/历史/日志、diff 与 git 审查入口；默认 `repoguard serve` 不注册这些路由 |
+
+> 本地工作台说明：`repoguard serve` 保持原 API 行为（`create_app(..., enable_ui=False)`）；只有 `repoguard ui` 会启用界面与 `/ui/api/*`。浏览器会话 Cookie 仅用于本地 UI 内部调用，不会绕过 `/review` 的 `X-API-Key` 校验。
+
+`POST /review` 请求体字段（`extra="forbid"`，拒绝额外字段与服务器路径）：
+
+```json
+{
+  "repo": "octo-org/shop",
+  "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "diff": "diff --git a/... b/...\n...",
+  "rules": ["TX-001"],
+  "max_findings": 10,
+  "use_llm": false
+}
+```
+
+- `rules` 可省略；提供时不能为空且必须是已知规则 ID。
+- `use_llm` 表示是否尝试使用已配置的 LLM 后端（未配置时按服务端配置行为处理；`/health.model.live_configured` 可查看状态）。
+- 错误统一返回 `{"error":{"code","message","details?"}}`；常见状态码：401 未授权、413 diff/请求体超限、422 请求/diff 非法、503 未配置依赖/存储不可用、504 审查超时、500 内部错误。
+
+调用示例（先用 Python 生成包含 diff 的请求文件，避免 shell 转义问题）：
+
+```bash
+python - <<'PY'
+import json
+from pathlib import Path
+diff = Path("eval/diffs/d-pos-01.diff").read_text(encoding="utf-8")
+Path(".repoguard/request.json").write_text(json.dumps({
+    "repo": "demo/shop",
+    "base_sha": "a" * 40,
+    "head_sha": "b" * 40,
+    "diff": diff,
+}), encoding="utf-8")
+PY
+
+curl -s http://127.0.0.1:8000/health
+curl -i -X POST http://127.0.0.1:8000/review \
+  -H 'Content-Type: application/json' \
+  -H "X-API-Key: $REPOGUARD_API_KEY" \
+  --data-binary @.repoguard/request.json
+```
+
+## 7. GitHub App、Webhook、Worker 与反馈
+
+详细创建步骤、权限清单、curl 验签示例见 [`github-app.md`](github-app.md)。
+
+### 7.1 最小权限
+
+GitHub App 只申请：`metadata: read`、`contents: read`、`pull_requests: write`、`issues: read`；订阅 **Pull request** 与 **Issue comment** 事件。不申请 `issues: write` 或 `contents: write`，不自动修改仓库代码。
+
+### 7.2 启用 Webhook 与 Worker
+
+1. 在 `.env`/进程环境中配置 `REPOGUARD_GITHUB_APP_ID`、`REPOGUARD_GITHUB_PRIVATE_KEY_PATH`、`REPOGUARD_GITHUB_WEBHOOK_SECRET`、`REPOGUARD_GITHUB_ALLOWED_REPOS`。
+2. 启动 API 服务提供 `POST /webhooks/github`，再启动独立 Worker：
+
+```bash
+# 常驻轮询
+repoguard worker
+# 只处理一个任务后退出（队列为空时输出 processed=false）
+repoguard worker --once --worker-id local-worker-1
+```
+
+Webhook 处理顺序：限制请求体大小 → 校验 `X-Hub-Signature-256`（验签先于 JSON 解析）→ 过滤事件/动作/草稿 → 校验 allowlist → 同事务写入 `webhook_deliveries` 与 `jobs`。状态码：新任务 202、重复 200、不支持事件/动作/草稿/非 allowlist 204、签名非法 401、请求体超限 413、JSON/payload/头非法 400、未配置 secret 503。
+
+Worker 行为：原子领取任务（`BEGIN IMMEDIATE`）、租约超时回收、有限重试退避；先核对 PR 当前 HEAD 与任务 `head_sha`，不一致标记 `superseded`；拉取 diff 后在隔离 workspace 内审查并持久化报告；随后发布评论。
+
+### 7.3 评论发布
+
+- 摘要评论使用隐藏 marker 做存在则更新、不存在则创建，内容包含状态/降级原因、严重级别统计、Top 3 摘要；不上传完整 diff 或源码。
+- 行内评论只选 `CRITICAL`/`HIGH` 且置信度 ≥ 0.80 的 finding，最多 3 条，且位置必须命中最新 diff 的新增行（`side=RIGHT`、`line=<新行号>`）；GitHub 返回 422 时不再重试该位置，合并进摘要评论。
+- 发布前后复核 PR HEAD；同一 HEAD/fingerprint 重跑不会重复创建评论。
+
+### 7.4 反馈指令与统计
+
+只接受 PR 上 `created` 的 `issue_comment`，评论者 `author_association` 仅允许 `OWNER`/`MEMBER`/`COLLABORATOR`，目标 finding 必须属于该 repo/PR 最新一次 run：
+
+```text
+/rg accept <finding_id|fingerprint> [note]
+/rg false-positive <finding_id|fingerprint> [note]
+/rg ignore <finding_id|fingerprint> [note]
+```
+
+同一评论重放幂等（`200 duplicate`）；日志与响应不包含评论正文、note 或签名。也可用鉴权 API `POST /feedback` 提交（请求体字段：`action`、`finding_id`、`repo`、`pr_number`、`actor`、可选 `comment`），或查看统计：
+
+```bash
+curl -s http://127.0.0.1:8000/feedback/stats -H "X-API-Key: $REPOGUARD_API_KEY"
+repoguard feedback stats --db .repoguard/repoguard.db --format md
+repoguard feedback stats --db .repoguard/repoguard.db --format json \
+  --output .repoguard/reports/feedback.json
+```
+
+反馈只用于统计（`auto_rule_changes=false`），**不会自动禁用、降权或修改任何规则**。
+
+## 8. Docker Compose 与部署
+
+完整部署步骤（本地 Compose、cloudflared/ngrok tunnel、小 VPS + Caddy TLS、SQLite 备份、Worker 私钥权限）见 [`deployment.md`](deployment.md)。
+
+```bash
+cp .env.example .env    # 填写 REPOGUARD_API_KEY 等，不要提交 .env
+docker compose config
+docker compose up -d --build
+curl http://127.0.0.1:8000/health
+
+# 启用可选的 GitHub App Worker（需准备 .secrets/github-app.pem，容器内路径 /run/secrets/github-app.pem）
+docker compose --profile github up -d --build
+
+# 停止（保留 repoguard-data 命名卷）
+docker compose down
+```
+
+- 默认 `app` 只绑定宿主机 `127.0.0.1:8000`，使用只读根文件系统、`tmpfs /tmp`、`cap_drop: ALL` 与 `no-new-privileges`，SQLite 持久化在命名卷 `repoguard-data` 的 `/app/.repoguard`。
+- 也可直接 `docker build -t repoguard:0.2.0 .` 与 `docker run --env-file .env -v repoguard-data:/app/.repoguard ...`。
+- 当前开发环境无 Docker daemon，Compose/Dockerfile 仅做静态与 YAML 校验；首次部署请在宿主机实际验证。
+
+## 9. CI 与 live eval
+
+- `.github/workflows/ci.yml`：在 `pull_request`、`push main`、`workflow_dispatch` 上运行 `lint`（`python -m ruff check src tests`、`compileall`）、`test`（离线测试与覆盖率，`--cov-fail-under=70`）与 `rules-eval`（在 `eval/cases_v1.jsonl` 的 `dev` 与 `val` 上运行确定性 `--mode rules`，上传报告 artifact）；不引用任何 Secrets。
+- `.github/workflows/live-eval.yml`：仅 `workflow_dispatch` 与每周 `schedule` 触发，并限制 `github.repository == 'Nuanyt/repoguard-java-agent'`，**不会在 PR 或 fork PR 上运行**。使用 GitHub Secrets `REPOGUARD_LLM_API_KEY` 与 Variables `REPOGUARD_LLM_MODEL` 等，手动输入 `split` 与 `max_cost_cny`（默认 2.0 CNY），执行 `--mode agent --agent-backend live --max-cost-cny ...`，上传 `live-eval-reports` artifact。
+- 可在仓库 Settings → Environments 创建 `live-eval` 并开启 Required reviewers，为手动 live eval 增加人工审批。
+
+## 10. 测试与验证
+
+```bash
+PYTHONUTF8=1 PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe -m pytest -q
+PYTHONUTF8=1 PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe -m pytest -q \
+  --cov=repoguard --cov-report=term-missing:skip-covered
+
+.venv/Scripts/python.exe -m ruff check src tests
+.venv/Scripts/python.exe -m compileall -q src tests
+```
+
+当前基线（P0 完成后）：**554 passed, 1 skipped**，Python 语句覆盖率 **89%**（12914 stmts / 1473 miss）；所有单测/集成测试离线运行（LLM 使用离线 stub/脚本化桩，GitHub API 使用 `httpx.MockTransport`）。V1 端到端离线联调可单独运行：
+
+```bash
+PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q tests/unit/test_v1_e2e.py
+```
+
+详细模块覆盖率与安全用例矩阵见 [`test-coverage.md`](test-coverage.md)。
+
+## 11. 常见问题与排错
+
+| 现象 | 处理方式 |
+| --- | --- |
+| 中文输出乱码 | 设置 `PYTHONUTF8=1`（Git Bash）或 `$env:PYTHONUTF8="1"`（PowerShell） |
+| `repoguard` 命令找不到 | 在项目虚拟环境中使用 `python -m repoguard ...`，并确认当前目录为仓库根目录 |
+| `--agent-backend live` 报配置错误 | 检查 `REPOGUARD_LLM_PROVIDER`/`MODEL`/`API_KEY` 等是否已导出到**当前进程环境**；CLI 模式不会自动读取 `.env`，仅 `repoguard ui` 启动器会加载/生成 `.env` |
+| `/review` 返回 401 | 服务端配置了 `REPOGUARD_API_KEY` 或绑定非 localhost 时，请求需带 `X-API-Key`（`repoguard ui` 首次生成的 `.env` 会自动配置随机 Key） |
+| `/feedback`、`/feedback/stats` 返回 401 | 服务端未配置 `REPOGUARD_API_KEY` 或请求 Key 不匹配；反馈 API 即使本机也强制要求配置 |
+| `/review` 返回 413 / 422 | diff 超出 `REPOGUARD_MAX_DIFF_BYTES`/`REPOGUARD_MAX_FILES`，或请求体含多余字段/非法 diff/未知规则；查看错误 `code`，响应不会回显输入或服务器路径 |
+| `repoguard ui` 启动失败或端口变化 | 仅允许回环地址（`127.0.0.1`/`localhost`/`::1`）；端口被占用会自动尝试后续端口，实际地址以终端输出、`.repoguard/run/ui.json` 或 `.repoguard/logs/ui.log` 为准 |
+| 本地工作台页面提示重新建立会话（401） | 重新访问首页 `http://127.0.0.1:<port>/` 刷新会话 Cookie；不要用其他站点页面或旧标签页调用 `/ui/api/*` |
+| 找不到文件夹扫描/IDE/GitHub 扫描入口 | P0 仅开放 diff 与本地 git 范围审查；文件夹、IDE 桥接、公开 GitHub 仓库扫描与 Worker 启停属于 P1/P2/P3，界面已标明未开放 |
+| `/webhooks/github` 返回 503/401/413/204 | 分别检查 `REPOGUARD_GITHUB_WEBHOOK_SECRET`、签名是否用**原始请求体**计算、请求体大小、事件/动作/草稿/allowlist 过滤 |
+| Webhook 202 但一直没评论 | 确认已启动 `repoguard worker`（或 Compose `--profile github`），且 `REPOGUARD_GITHUB_ALLOWED_REPOS`、App 权限与安装正确；Worker 会先核对 PR HEAD，HEAD 已推进则标记 `superseded` |
+| 反馈指令被忽略 | 仅 `issue_comment` 的 `created`、PR issue、`OWNER/MEMBER/COLLABORATOR`、目标 finding 属于该 repo/PR **最新 run** 且指令格式正确才写入 |
+| 评测预算达到后出现失败 case | `--max-cost-cny` 在 case 间检查，达到上限会跳过剩余 case 并记失败；查看 `cost.note` 中的上限、累计成本与跳过数量 |
+| Docker Compose 未实际验证 | 本开发环境无 Docker daemon；请在有 Docker Engine 的机器执行 `docker compose config` / `up -d --build` 与 `/health` 验证 |
+
+## 12. 安全边界与已知局限
+
+- 不执行候选仓库代码、不编译 Java、不自动修复；只读工具只能访问由 diff head 重建的临时隔离 workspace，并受路径 jail、敏感文件拒绝与响应上限约束。
+- 不保存完整 diff、源码快照、评论正文或 Webhook 请求正文；配置值、日志与错误做密钥/凭据脱敏。
+- 不提交 `.env`、`*.db`、`.repoguard/`、`.secrets/`、`*.pem`、真实 API Key 或 GitHub 私钥；若怀疑泄漏，立即轮换相关密钥。
+- 评测基准 v1 的正例仍为受控合成 diff，`real_only` 正向指标为 N/A；offline stub 指标不代表真实 LLM 效果；真实 LLM 召回/F1/误报/P95/成本尚未在本环境留档。
+- 真实 GitHub App 安装与在线 PR 评论、真实 LLM live eval、5 分钟演示视频与 Docker daemon 实际构建需按 [`release-v0.2.0.md`](release-v0.2.0.md) 与 [`deployment.md`](deployment.md) 在个人环境完成。
+
+## 相关文档
+
+- [`README.md`](../README.md)：项目简介、快速开始、评测摘要与已知局限
+- [`architecture.md`](architecture.md)：组件职责、数据流与安全控制
+- [`rules.md`](rules.md)：12 条规则口径与示例
+- [`eval-rubric.md`](eval-rubric.md) / [`eval-report-v2.md`](eval-report-v2.md) / [`dataset.md`](dataset.md)：评测口径、v1 报告与数据集
+- [`github-app.md`](github-app.md)：GitHub App、Webhook、Worker、发布器与反馈细节
+- [`deployment.md`](deployment.md)：Compose、tunnel、VPS、备份与 CI/live eval 配置
+- [`release-v0.2.0.md`](release-v0.2.0.md)：v0.2.0 发布说明与 Gate G5 核对
+- [`adr/0004-local-ui-architecture.md`](adr/0004-local-ui-architecture.md)：P0 本地工作台架构、会话安全与 P1/P2 边界
+- [`demo-script.md`](demo-script.md)：5 分钟演示脚本
+- [`test-coverage.md`](test-coverage.md)：测试结果、模块覆盖率与安全用例矩阵

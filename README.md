@@ -35,7 +35,7 @@ TX-001 HIGH  src/main/java/com/repoguard/shop/order/OrderServiceImpl.java:19-19
 
 ## 快速开始（Quick Start，本地 10 分钟内跑通 `review`）
 
-要求：Python `3.12` 或 `3.13`（`pyproject.toml` 要求 `>=3.12,<3.14`）。以下命令在仓库根目录执行。
+要求：Python `3.12` 或 `3.13`（`pyproject.toml` 要求 `>=3.12,<3.14`）。以下命令在仓库根目录执行。完整操作说明（CLI、配置、评测、API、GitHub App、部署、排错）见 [`docs/user-guide.md`](docs/user-guide.md)。
 
 ```bash
 python -m venv .venv
@@ -75,7 +75,29 @@ repoguard eval --dataset eval/cases_v1.jsonl --split val --mode agent --agent-ba
   --output .repoguard/reports/agent-offline-v1-val.json --markdown-output .repoguard/reports/agent-offline-v1-val.md
 ```
 
-配置变量见 [`.env.example`](.env.example)。程序读取进程环境变量（不捆绑 `.env` 文件）；真实 LLM 需设置 `REPOGUARD_LLM_PROVIDER`、`REPOGUARD_LLM_MODEL`、`REPOGUARD_LLM_API_KEY`（以及可选 `REPOGUARD_LLM_BASE_URL` 等），再使用 `--agent-backend live`。**不要提交真实 `.env` 或 API Key。**
+配置变量见 [`.env.example`](.env.example)。除 `repoguard ui` 启动器外，程序读取进程环境变量（不捆绑 `.env` 文件）；`repoguard ui` / `start.bat` / `start.sh` 会在首次运行时读取或生成仓库根目录 `.env`（优先级：进程环境变量 > `.env` > 默认值，已有 `.env` 不会被覆盖）。真实 LLM 需设置 `REPOGUARD_LLM_PROVIDER`、`REPOGUARD_LLM_MODEL`、`REPOGUARD_LLM_API_KEY`（以及可选 `REPOGUARD_LLM_BASE_URL` 等），再使用 `--agent-backend live`。**不要提交真实 `.env` 或 API Key。**
+
+## 本地图形工作台（P0）
+
+无需记忆命令行参数，可直接启动仅本机回环访问的图形工作台：
+
+```bash
+# Windows：双击仓库根目录 start.bat，或在命令行运行
+start.bat
+
+# macOS / Linux / Git Bash
+./start.sh
+
+# 也可手工启动（与 serve 独立，默认仅绑定 127.0.0.1:8000）
+python -m repoguard ui --host 127.0.0.1 --port 8000
+python -m repoguard ui --no-browser   # 脚本/远程终端不自动打开浏览器
+```
+
+- 启动脚本会检查 Python 3.12/3.13、按需创建 `.venv` / 安装依赖并设置 UTF-8；默认端口被占用时自动尝试后续端口，启动成功并确认 `/health` 就绪后再打开默认浏览器。
+- 首次运行若没有 `.env`，从 `.env.example` 生成并在本地生成随机 `REPOGUARD_API_KEY`（只写文件，不打印/不返回给浏览器）；已有 `.env` 永不覆盖。UI 仅允许回环地址，浏览器通过 `HttpOnly` + `SameSite=Strict` 会话 Cookie、`Host`/`Origin` 与自定义请求头访问 `/ui/api/*`，不持有 API Key；原 `/review` 的 `X-API-Key` 校验保持不变。
+- P0 界面包含：启动中心（服务/模型/存储/GitHub/Worker 状态与脱敏日志）、diff 上传/粘贴与本地 git 提交范围审查、历史记录筛选与分页、报告详情（按严重级别筛选 finding、证据与修复建议）以及 JSON/Markdown 导出。
+- P0 **不包含**：文件夹整体扫描、IDE 桥接/插件、GitHub 仓库在线扫描、Worker 启停、设置编辑（P1/P2/P3 计划项）；界面不会展示不可用的假按钮。
+- 运行时摘要写入 `.repoguard/run/ui.json`，日志写入 `.repoguard/logs/ui.log`（均 gitignore，不含密钥）；完整说明见 [`docs/user-guide.md`](docs/user-guide.md) 与 [`docs/adr/0004-local-ui-architecture.md`](docs/adr/0004-local-ui-architecture.md)。
 
 ## 架构
 
@@ -215,7 +237,7 @@ python -m pytest -q
 python -m pytest -q --cov=repoguard --cov-report=term-missing:skip-covered
 ```
 
-当前结果：**524 passed**，Python 语句覆盖率 **89%**（12184 stmts / 1361 miss）；所有单测与集成测试离线运行（LLM 使用离线 stub/本地 mock，GitHub API 使用 `httpx.MockTransport`）。安全用例覆盖路径穿越、提示注入边界、密钥脱敏、非法 API 请求、Schema 坏输出与降级路径、GitHub App JWT/token 缓存与权限清单、Webhook 验签/超限/重放/allowlist 日志脱敏、SQLite 任务队列并发领取/租约回收/幂等、发布器 HEAD 过期保护/摘要 upsert/422 降级/429/403/5xx 退避与去重、反馈评论指令解析/验签/权限/归属/重放幂等/鉴权 API 与统计、Compose/CI/部署静态校验、live eval 预算上限与 V1 端到端离线联调；本地另用真实 `uvicorn` + `curl` 验证了 Webhook 合法（202）、重放（200）、篡改/缺头（401）、超大（413）与不支持事件（204）。详见 [`docs/test-coverage.md`](docs/test-coverage.md)。
+当前结果：**554 passed, 1 skipped**，Python 语句覆盖率 **89%**（12914 stmts / 1473 miss）；所有单测与集成测试离线运行（LLM 使用离线 stub/本地 mock，GitHub API 使用 `httpx.MockTransport`）。安全用例覆盖路径穿越、提示注入边界、密钥脱敏、非法 API 请求、Schema 坏输出与降级路径、GitHub App JWT/token 缓存与权限清单、Webhook 验签/超限/重放/allowlist 日志脱敏、SQLite 任务队列并发领取/租约回收/幂等、发布器 HEAD 过期保护/摘要 upsert/422 降级/429/403/5xx 退避与去重、反馈评论指令解析/验签/权限/归属/重放幂等/鉴权 API 与统计、Compose/CI/部署静态校验、live eval 预算上限、V1 端到端离线联调，以及 P0 本地图形工作台的 Host/Origin/会话 Cookie/自定义请求头/API 边界、.env 生成与密钥不落日志、diff/Git 范围审查、历史筛选与导出测试；本地另用真实 `uvicorn` + `curl` 验证了 Webhook 合法（202）、重放（200）、篡改/缺头（401）、超大（413）与不支持事件（204），并在隔离目录冒烟验证了 `repoguard ui` 启动、页面/接口鉴权与优雅退出。详见 [`docs/test-coverage.md`](docs/test-coverage.md)。
 
 ## 已知局限
 
