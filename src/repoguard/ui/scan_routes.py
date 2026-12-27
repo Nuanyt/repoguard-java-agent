@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
-from typing import Any, AsyncIterator
+from typing import Any, AsyncIterator, Mapping
 
 from fastapi import Body, FastAPI, Path as PathParam, Query, Request, WebSocket
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -541,23 +541,65 @@ def register_scan_routes(api: FastAPI) -> None:
             )
         return JSONResponse(status_code=200, content=bridge.status(), headers={"Cache-Control": "no-store"})
 
+    def _fallback_jump_details(payload: UIIDEJumpRequest) -> dict[str, str]:
+        copy_text = f"{payload.file_path}:{payload.line_start}"
+        if payload.line_end is not None and payload.line_end != payload.line_start:
+            copy_text = f"{payload.file_path}:{payload.line_start}-{payload.line_end}"
+        return {"fallback": "copy_path_line", "copy_text": copy_text}
+
+    def _try_cli_jump(request: Request, payload: UIIDEJumpRequest) -> dict[str, Any] | None:
+        from .ide_local import open_in_configured_ide
+
+        scan_source: str | None = None
+        manager = getattr(request.app.state, "scan_manager", None)
+        if manager is not None and payload.scan_id:
+            try:
+                scan = manager.get_scan(payload.scan_id)
+            except Exception:  # noqa: BLE001 - 仅用于优先选择 IDE 类型
+                scan = None
+            if isinstance(scan, Mapping):
+                source_value = scan.get("source")
+                if isinstance(source_value, str):
+                    scan_source = source_value
+        return open_in_configured_ide(
+            str(getattr(request.app.state, "project_root", "") or ""),
+            payload.file_path,
+            payload.line_start,
+            payload.line_end,
+            scan_source=scan_source,
+        )
+
     @api.post("/ui/api/ide/jump", response_model=None)
     def ui_ide_jump(payload: UIIDEJumpRequest, request: Request) -> JSONResponse:
         bridge = getattr(request.app.state, "ide_bridge", None)
+        connected = False
+        if bridge is not None:
+            try:
+                connected = bool(bridge.status().get("connected"))
+            except Exception:  # noqa: BLE001
+                connected = False
+        if bridge is not None and connected:
+            try:
+                result = bridge.jump_to(
+                    payload.file_path,
+                    payload.line_start,
+                    payload.line_end,
+                )
+            except ScanError as exc:
+                _raise_api_from_scan(exc)
+            return JSONResponse(status_code=200, content=result, headers={"Cache-Control": "no-store"})
+
+        # 未连接扩展/插件时，若项目已一键配置免插件 IDE，尝试调用 IDE 命令行定位。
+        opened = _try_cli_jump(request, payload)
+        if opened is not None:
+            return JSONResponse(status_code=200, content=opened, headers={"Cache-Control": "no-store"})
+
         if bridge is None:
-            fallback = {
-                "fallback": "copy_path_line",
-                "copy_text": (
-                    f"{payload.file_path}:{payload.line_start}"
-                    if payload.line_end is None or payload.line_end == payload.line_start
-                    else f"{payload.file_path}:{payload.line_start}-{payload.line_end}"
-                ),
-            }
             raise ApiError(
                 409,
                 "IDE_NOT_CONNECTED",
-                "未连接 IntelliJ 插件，仅扫描磁盘文件；请复制文件路径:行号并在 IDE 中打开",
-                details=fallback,
+                "未连接 IntelliJ 插件，且未配置免插件 IDE 定位；请复制文件路径:行号并在 IDE 中打开",
+                details=_fallback_jump_details(payload),
             )
         try:
             result = bridge.jump_to(

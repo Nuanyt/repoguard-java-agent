@@ -61,6 +61,13 @@ feedback_app = typer.Typer(
 )
 app.add_typer(feedback_app, name="feedback")
 
+ide_app = typer.Typer(
+    add_completion=False,
+    no_args_is_help=True,
+    help="IDE 免插件集成：一键配置 VS Code / IntelliJ，或从 IDE 任务触发当前文件/选区扫描。",
+)
+app.add_typer(ide_app, name="ide")
+
 
 @app.callback()
 def _root() -> None:
@@ -471,6 +478,76 @@ def ui_command(
         return
     except Exception as exc:  # noqa: BLE001 - 启动失败转为 CLI 错误码
         _fail(f"本地工作台启动失败: {exc}", 1)
+
+
+@ide_app.command("setup")
+def ide_setup_command(
+    project: Path = typer.Option(
+        Path("."),
+        "--project",
+        help="Java 项目根目录（默认当前目录）。",
+    ),
+    ide: str = typer.Option(
+        "all",
+        "--ide",
+        help="配置目标：all（默认，同时写 VS Code 与 IntelliJ）、vscode 或 intellij。",
+    ),
+) -> None:
+    """一键写入目标项目的 VS Code 任务与 IntelliJ 外部工具（免插件）。"""
+    from .ui.ide_local import IDELocalError, configure_project
+
+    try:
+        summary = configure_project(project, ide=ide)
+    except IDELocalError as exc:
+        _fail(str(exc), 2)
+    typer.echo(f"已写入免插件 IDE 配置：{summary['project_root']}")
+    for item in summary["files"]:
+        typer.echo(f"  - {item}")
+    for name, detail in summary["configured"].items():
+        typer.echo(f"  {name}: {detail.get('shortcut', '')}")
+    typer.echo("下一步：在 Java 项目根目录运行 python -m repoguard ui 启动工作台，然后在 IDE 中触发 RepoGuard 任务/外部工具。")
+
+
+@ide_app.command("scan")
+def ide_scan_command(
+    ide: str = typer.Option(..., "--ide", help="IDE 类型：vscode 或 intellij。"),
+    file: Path = typer.Option(..., "--file", help="当前打开的文件路径。"),
+    project: Path = typer.Option(Path("."), "--project", help="项目根目录（默认当前目录）。"),
+    line_start: Optional[int] = typer.Option(None, "--line-start", help="选区起始行（1 基）。"),
+    line_end: Optional[int] = typer.Option(None, "--line-end", help="选区结束行（1 基）。"),
+    selected_text: Optional[str] = typer.Option(None, "--selected-text", help="VS Code 选区文本。"),
+    cursor_line: Optional[int] = typer.Option(None, "--cursor-line", help="VS Code 光标所在行（1 基）。"),
+    mode: str = typer.Option("rules_fast", "--mode", help="扫描模式：rules_fast 或 agent_review。"),
+    max_findings: int = typer.Option(20, "--max-findings", help="最大发现数（1-100）。"),
+    rules: Optional[str] = typer.Option(None, "--rules", help="可选：逗号分隔的规则 ID。"),
+    no_open: bool = typer.Option(False, "--no-open", help="不自动打开浏览器结果页。"),
+    timeout: float = typer.Option(10.0, "--timeout", help="等待本地工作台请求超时秒数。"),
+) -> None:
+    """读取当前文件并通过本地工作台发起 IDE 来源扫描（通常由 IDE 任务自动调用）。"""
+    from .ui.ide_local import IDELocalError, run_scan
+
+    try:
+        result = run_scan(
+            ide=ide,
+            file=file,
+            project=project,
+            line_start=line_start,
+            line_end=line_end,
+            selected_text=selected_text,
+            cursor_line=cursor_line,
+            mode=mode,
+            max_findings=max_findings,
+            rules=[item.strip() for item in rules.split(",") if item.strip()] if rules else None,
+            no_open=no_open,
+            timeout=timeout,
+        )
+    except IDELocalError as exc:
+        _fail(str(exc), 2)
+    location = result["file_path"]
+    if result.get("selection"):
+        location += f":{result['selection'][0]}-{result['selection'][1]}"
+    typer.echo(f"已提交扫描：{result['scan_id']}（{result['source']} · {location}）")
+    typer.echo(f"结果页面：{result['url']}")
 
 
 @app.command("worker")

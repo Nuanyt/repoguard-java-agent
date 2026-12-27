@@ -234,6 +234,10 @@ __marimo__/
 *.sqlite3-wal
 *.sqlite3-shm
 
+# Optional IntelliJ plugin local build caches (not part of the repository)
+ide/intellij/.gradle/
+ide/intellij/.idea/
+
 # GitHub App private keys and local secret material (never committed)
 *.pem
 *.private-key
