@@ -1,0 +1,87 @@
+{
+  "name": "repoguard-local-bridge",
+  "displayName": "RepoGuard Local Bridge",
+  "description": "将 VS Code 当前 Java/XML 文档（含未保存内容，仅在显式触发时）通过本机回环 IDE Bridge 提供给 RepoGuard 本地工作台扫描与定位。",
+  "version": "0.1.0",
+  "publisher": "repoguard-local",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Linters",
+    "Other"
+  ],
+  "keywords": [
+    "repoguard",
+    "java",
+    "spring",
+    "review"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished",
+    "onCommand:repoguard.connect",
+    "onCommand:repoguard.scanCurrentFile",
+    "onCommand:repoguard.scanSelection"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "repoguard.connect",
+        "title": "RepoGuard: 连接状态 / 重新连接本地工作台"
+      },
+      {
+        "command": "repoguard.scanCurrentFile",
+        "title": "RepoGuard: 扫描当前文件"
+      },
+      {
+        "command": "repoguard.scanSelection",
+        "title": "RepoGuard: 扫描选区"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "repoguard.scanCurrentFile",
+          "when": "resourceLangId == java || resourceExtname == .xml",
+          "group": "navigation@90"
+        },
+        {
+          "command": "repoguard.scanSelection",
+          "when": "resourceLangId == java || resourceExtname == .xml",
+          "group": "navigation@91"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "repoguard.scanCurrentFile",
+          "when": "editorLangId == java || resourceExtname == .xml"
+        },
+        {
+          "command": "repoguard.scanSelection",
+          "when": "editorLangId == java || resourceExtname == .xml"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "RepoGuard Local Bridge",
+      "properties": {
+        "repoguard.bridgeFile": {
+          "type": "string",
+          "default": "",
+          "description": "可选：本地 IDE Bridge 运行描述文件路径（相对工作区或绝对路径）。留空时自动查找各工作区的 .repoguard/run/ide-bridge.json。"
+        },
+        "repoguard.autoConnect": {
+          "type": "boolean",
+          "default": true,
+          "description": "检测到本地运行描述文件时自动连接回环 IDE Bridge（仅元数据与显式扫描）。不发送遥测。"
+        }
+      }
+    }
+  },
+  "dependencies": {},
+  "scripts": {
+    "lint": "node --check extension.js && node --check ws-client.js"
+  }
+}
