@@ -8,6 +8,9 @@ const VIEW_TITLES = {
   index: ["索引任务", "仓库只读索引任务、增量/强制重建与统计"],
   mcp: ["MCP 配置", "生成 stdio 客户端配置并执行只读自检"],
   settings: ["设置与模型", "本地 .env 配置脱敏编辑与 LLM 连通性测试"],
+  skills: ["能力中心", "内置能力清单、覆盖规则与启用开关（P3）"],
+  quality: ["质量看板", "历史扫描、反馈统计与离线/live 评测汇总（P3）"],
+  docker: ["部署与 Docker", "可选 Docker Compose 只读状态与脱敏日志（P3）"],
   history: ["历史记录", "查看已保存的审查报告摘要"],
   report: ["报告详情", "完整发现、证据与导出"],
 };
@@ -85,6 +88,12 @@ const state = {
   mcpConfig: null,
   settingsSnapshot: null,
   settingsBusy: false,
+  skillsCatalog: [],
+  skillsRejected: [],
+  skillsSummary: null,
+  skillsBusy: false,
+  qualityData: null,
+  dockerStatus: null,
   wbCode: {
     scanId: "",
     filePath: "",
@@ -320,6 +329,12 @@ function setView(view) {
     loadMcpPage();
   } else if (view === "settings") {
     loadSettingsPage();
+  } else if (view === "skills") {
+    loadSkillsCatalog();
+  } else if (view === "quality") {
+    loadQualityDashboard();
+  } else if (view === "docker") {
+    loadDockerPage();
   }
 }
 
@@ -332,9 +347,11 @@ async function fetchStatus() {
     renderRules(data.rules || []);
     updateLlmHint();
     updateWbLiveWarning();
+    updateDeepScanAvailability();
     renderGithubAuthControls();
     updateEvalLiveHint();
     if (data.ide) renderIdeStatus(data.ide);
+    loadSkillsCatalog({ silent: true });
   } catch (error) {
     renderStatusError(error);
   }
@@ -502,7 +519,23 @@ function renderStatusCards(status) {
       details: [
         `统一扫描：本地文件（${features.folder_scan ? "可用" : "不可用"}）、IDE Bridge（${features.ide_bridge ? "可用" : "不可用"}）、GitHub 仓库（${features.github_repo_scan ? "可用" : "不可用"}）。`,
         `新增：Worker 界面管理（${features.worker_control ? "可用" : "不可用"}）、配置编辑（${features.settings_edit ? "可用" : "不可用"}）、私有仓库认证（${features.github_private_repo ? "可用" : "不可用"}）、评测任务（${features.eval_tasks ? "可用" : "不可用"}）、索引任务（${features.index_tasks ? "可用" : "不可用"}）、MCP 配置（${features.mcp_config ? "可用" : "不可用"}）。`,
-        "不开放：桌面安装器、内部 skills 注册表、逐行 LLM 深度审计、自动修复、执行仓库代码/构建（P3+）。",
+      ],
+    }),
+  );
+  const skills = status.skills || {};
+  const experimental = status.experimental || {};
+  const deepScan = experimental.deep_scan || {};
+  cards.append(
+    createCard({
+      title: "P3 增强与实验",
+      badgeText: "P3",
+      badgeClass: "badge-warn",
+      value: `能力中心 ${skills.enabled ?? 0}/${skills.total ?? 0} 启用 · 实验深审默认关闭`,
+      details: [
+        `能力中心（${features.skills ? "可用" : "不可用"}）：${skills.total ?? 0} 个内置能力，拒绝清单 ${skills.rejected_count ?? 0} 个；只包装既有规则/工具/Prompt。`,
+        `全行 LLM 深审实验（${deepScan.enabled ? "已开启" : "默认关闭"}）：上限 ${deepScan.max_target_lines ?? 200} 行 / ${deepScan.max_blocks ?? 8} 批 / 单次 ${deepScan.per_call_timeout_s ?? 20}s / 默认成本 ${deepScan.default_max_cost_cny ?? 0.5} CNY；真实 live 指标待实测。`,
+        `只读部署页（${features.docker_page ? "可用" : "不可用"}）与质量看板（${features.quality_dashboard ? "可用" : "不可用"}）；不自动暴露公网、不自动修改规则。`,
+        "不包含：桌面壳/安装包交付（仅评估文档）、执行仓库代码、自动修复。",
       ],
     }),
   );
@@ -533,6 +566,7 @@ function renderRules(rules) {
   renderRuleCheckboxes($("rules-list"), rules, "rules");
   renderRuleCheckboxes($("wb-rules-list"), rules, "wb-rules");
   state.wbRulesDefault = Array.isArray(rules) ? rules.length : 0;
+  renderWbSkillOptions();
 }
 
 function updateLlmHint() {
@@ -1096,6 +1130,9 @@ function backendKindLabel(scan) {
   if (mode === "rules_fast" || kind === "rules") {
     return "规则快扫（确定性规则，未调用 LLM）";
   }
+  if (mode === "deep_scan") {
+    return "实验：全行 LLM 深审（按行块限预算/超时，降级可见）";
+  }
   if (kind === "offline_stub") {
     return "离线 stub（非真实模型，不发起外部请求）";
   }
@@ -1110,6 +1147,7 @@ function timelineModeLabel(scan) {
   const mode = String(scan.mode || "");
   const kind = String(scan.backend_kind || "");
   if (mode === "rules_fast" || kind === "rules") return "仅规则快扫 · 未调用 LLM";
+  if (mode === "deep_scan") return "实验：全行 LLM 深审（行块预算/降级可见）";
   if (kind === "offline_stub") return "离线 stub（非真实模型，不发起外部请求）";
   if (kind === "live") return scan.llm_called ? "真实 LLM 复核（已调用）" : "真实 LLM 后端（本次未实际调用）";
   return "规则 + Agent 复核";
@@ -1155,20 +1193,51 @@ function setWbSource(source) {
   hideWbError();
 }
 
+function updateDeepScanAvailability() {
+  const option = $("wb-mode-deep");
+  const experimental = (state.status && state.status.experimental && state.status.experimental.deep_scan) || {};
+  const enabled = Boolean(experimental.enabled || (state.status && state.status.features && state.status.features.deep_scan));
+  if (option) {
+    option.disabled = !enabled;
+    option.textContent = enabled
+      ? "实验：全行 LLM 深审（已开启，需显式确认）"
+      : "实验：全行 LLM 深审（默认关闭，需 REPOGUARD_ENABLE_DEEP_SCAN=true）";
+  }
+  const mode = $("wb-mode") ? $("wb-mode").value : "rules_fast";
+  if (!enabled && mode === "deep_scan" && $("wb-mode")) {
+    $("wb-mode").value = "rules_fast";
+  }
+  updateWbLiveWarning();
+}
+
 function updateWbLiveWarning() {
   const node = $("wb-live-warning");
+  const panel = $("wb-deep-scan-panel");
   if (!node) return;
   const mode = $("wb-mode") ? $("wb-mode").value : "rules_fast";
   const backend = $("wb-agent-backend") ? $("wb-agent-backend").value : "offline";
   const live = Boolean(state.status && state.status.scans && state.status.scans.live_configured);
+  const deepInfo = (state.status && state.status.experimental && state.status.experimental.deep_scan) || {};
   let text = "";
-  if (mode === "agent_review") {
-    if (backend === "live") {
-      text = live
-        ? "将调用真实 LLM 复核；会在 Reviewer 批次边界检查预算（最大成本/调用次数），超出后降级并说明原因。"
-        : "当前未检测到完整真实 LLM 配置；直接开始会返回 LLM_NOT_CONFIGURED 错误。请配置环境变量，或改用离线 stub。";
-    } else {
-      text = "离线 stub（非真实模型）：不会调用真实模型或发起外部请求，仅用于离线流程演示/复核。";
+  if (mode === "deep_scan") {
+    if (panel) show(panel, true);
+    const maxLines = deepInfo.max_target_lines || 200;
+    const maxBlocks = deepInfo.max_blocks || 8;
+    const maxCost = deepInfo.default_max_cost_cny || 0.5;
+    text = `实验模式（默认关闭）：按行块分批调用模型，目标行数上限 ${maxLines}、最大批次 ${maxBlocks}、单次超时 ${deepInfo.per_call_timeout_s || 20}s、默认成本上限 ${maxCost} CNY（硬上限 ${deepInfo.max_cost_cap_cny || 5} CNY）；超限会降级并停止后续调用，不会自动继续消耗费用。`;
+    if (backend === "live" && !live) {
+      text += " 当前未检测到完整真实 LLM 配置；请配置环境变量或改用离线 stub。";
+    }
+  } else {
+    if (panel) show(panel, false);
+    if (mode === "agent_review") {
+      if (backend === "live") {
+        text = live
+          ? "将调用真实 LLM 复核；会在 Reviewer 批次边界检查预算（最大成本/调用次数），超出后降级并说明原因。"
+          : "当前未检测到完整真实 LLM 配置；直接开始会返回 LLM_NOT_CONFIGURED 错误。请配置环境变量，或改用离线 stub。";
+      } else {
+        text = "离线 stub（非真实模型）：不会调用真实模型或发起外部请求，仅用于离线流程演示/复核。";
+      }
     }
   }
   if (text) {
@@ -1195,6 +1264,9 @@ function buildWbOptions() {
   }
   const mode = $("wb-mode") ? $("wb-mode").value : "rules_fast";
   const agentBackend = $("wb-agent-backend") ? $("wb-agent-backend").value : "offline";
+  if (mode === "deep_scan" && !($("wb-deep-confirm") && $("wb-deep-confirm").checked)) {
+    throw new Error("全行 LLM 深审为实验功能，请先勾选确认费用/时间风险与预算上限。");
+  }
   const maxFindingsRaw = $("wb-max-findings") ? $("wb-max-findings").value.trim() : "20";
   const maxFindings = Number(maxFindingsRaw);
   if (!Number.isInteger(maxFindings) || maxFindings < 1 || maxFindings > 100) {
@@ -1206,6 +1278,20 @@ function buildWbOptions() {
     max_findings: maxFindings,
     agent_backend: agentBackend,
   };
+  if (mode === "deep_scan") options.confirm_deep_scan = true;
+  const skill = $("wb-skill-select") ? $("wb-skill-select").value : "";
+  if (skill) {
+    const entry = (state.skillsCatalog || []).find((item) => item && item.id === skill);
+    if (!entry) throw new Error("未知技能，请刷新能力中心后重试。");
+    if (!entry.enabled) throw new Error("该技能已在能力中心禁用，请启用后再扫描。");
+    const skillRules = Array.isArray(entry.rule_ids) ? entry.rule_ids : [];
+    const selectedSorted = [...rules].sort().join(",");
+    const skillSorted = [...skillRules].sort().join(",");
+    if (selectedSorted !== skillSorted) {
+      throw new Error("所选技能与当前勾选规则不一致；请重新选择技能或将技能改回“自定义 / 全部规则”。");
+    }
+    options.skill = skill;
+  }
   const costInput = $("wb-max-cost-cny") ? $("wb-max-cost-cny").value.trim() : "";
   if (costInput !== "") {
     const cost = Number(costInput);
@@ -2609,8 +2695,8 @@ function renderWbMeta(payload) {
   container.append(
     createCard({
       title: "模式 / 模型",
-      badgeText: payload.mode === "rules_fast" ? "规则快扫" : "Agent 复核",
-      badgeClass: payload.mode === "rules_fast" ? "badge-grey" : "badge-info",
+      badgeText: payload.mode === "rules_fast" ? "规则快扫" : (payload.mode === "deep_scan" ? "实验深审" : "Agent 复核"),
+      badgeClass: payload.mode === "rules_fast" ? "badge-grey" : (payload.mode === "deep_scan" ? "badge-warn" : "badge-info"),
       value: backendKindLabel(payload),
       details: [
         `模型：${modelSummary}`,
@@ -2973,6 +3059,8 @@ function stepLabel(step) {
     tool_call: "工具调用",
     verifier: "Verifier 校验",
     reporter: "Reporter 汇总",
+    deep_scan_block: "深审行块（实验）",
+    deep_scan: "深审汇总（实验）",
   };
   return labels[String(step || "")] || String(step || "步骤");
 }
@@ -3044,6 +3132,16 @@ function timelineEntrySummary(entry) {
     add("超上限省略", entry.omitted_by_max_findings);
     add("截断", entry.truncated === true ? "是" : null);
     add("最终发现", entry.final_finding_count);
+  } else if (step === "deep_scan" || step === "deep_scan_block") {
+    add("实验", entry.experimental === true ? "是" : null);
+    add("批次", entry.total_blocks !== undefined ? `${entry.block_index || 0}/${entry.total_blocks}` : entry.blocks_run !== undefined ? `${entry.blocks_run}/${entry.blocks_planned}` : null);
+    add("文件", entry.file_path);
+    add("行块", entry.line_start !== undefined ? `${entry.line_start}-${entry.line_end}` : null);
+    add("产出", entry.accepted_count !== undefined ? `${entry.accepted_count}/${entry.raw_findings ?? entry.accepted_count + (entry.dropped_count || 0)}` : null);
+    add("LLM 调用", entry.llm_calls);
+    if (entry.token_in !== undefined || entry.token_out !== undefined) add("tokens(in/out)", `${entry.token_in ?? 0}/${entry.token_out ?? 0}`);
+    add("成本(CNY)", entry.cost_cny !== undefined ? formatMoney(entry.cost_cny) : null);
+    add("降级", entry.degrade_reason || entry.reason);
   } else {
     add("状态", entry.status);
     add("错误", entry.error_code);
@@ -4192,6 +4290,318 @@ async function testSettingsLlm() {
   }
 }
 
+function renderWbSkillOptions() {
+  const select = $("wb-skill-select");
+  if (!select) return;
+  const previous = select.value;
+  select.replaceChildren();
+  const custom = document.createElement("option");
+  custom.value = "";
+  custom.textContent = "自定义 / 全部规则";
+  select.append(custom);
+  const skills = (state.skillsCatalog || []).filter((item) => item && item.category === "rule-pack");
+  for (const skill of skills) {
+    const option = document.createElement("option");
+    option.value = skill.id;
+    option.disabled = !skill.enabled;
+    option.textContent = `${skill.name || skill.id}（${(skill.rule_ids || []).join(",")}）${skill.enabled ? "" : " · 已在能力中心禁用"}`;
+    select.append(option);
+  }
+  if (previous && Array.from(select.options).some((option) => option.value === previous && !option.disabled)) {
+    select.value = previous;
+  } else {
+    select.value = "";
+  }
+}
+
+function applySkillToRuleCheckboxes(skillId) {
+  if (!skillId) return;
+  const skill = (state.skillsCatalog || []).find((item) => item && item.id === skillId);
+  if (!skill || !skill.enabled) return;
+  const ruleIds = new Set(skill.rule_ids || []);
+  for (const input of document.querySelectorAll('#wb-rules-list input[name="wb-rules"]')) {
+    input.checked = ruleIds.has(input.value);
+  }
+}
+
+async function loadSkillsCatalog(options = {}) {
+  const silent = Boolean(options && options.silent);
+  if (state.skillsBusy) return;
+  state.skillsBusy = true;
+  try {
+    const data = await apiFetch("/ui/api/skills");
+    state.skillsCatalog = Array.isArray(data.skills) ? data.skills : [];
+    state.skillsRejected = Array.isArray(data.rejected) ? data.rejected : [];
+    state.skillsSummary = data.summary || null;
+    renderWbSkillOptions();
+    renderSkillsPage();
+    if (!silent) toast("能力清单已刷新");
+  } catch (error) {
+    setError($("skills-error"), `读取能力清单失败：${error.message || "未知错误"}`);
+  } finally {
+    state.skillsBusy = false;
+  }
+}
+
+function renderSkillsPage() {
+  const list = $("skills-list");
+  if (!list) return;
+  const summary = state.skillsSummary || {};
+  const summaryNode = $("skills-summary");
+  if (summaryNode) {
+    summaryNode.textContent = `共 ${summary.total ?? (state.skillsCatalog || []).length} 个能力：${summary.enabled ?? 0} 个启用 · 规则组 ${summary.rule_packs ?? 0} 个 · 能力描述 ${summary.capabilities ?? 0} 个 · 拒绝清单 ${state.skillsRejected.length} 个（不自动修改规则）`;
+  }
+  list.replaceChildren();
+  for (const skill of state.skillsCatalog || []) {
+    const card = el("div", "card");
+    const head = el("div", "card-head");
+    head.append(el("div", "card-title", skill.name || skill.id));
+    head.append(makeBadge(skill.category === "rule-pack" ? "规则组" : "能力描述", skill.category === "rule-pack" ? "badge-info" : "badge-grey"));
+    if (skill.experimental) head.append(makeBadge("实验", "badge-warn"));
+    card.append(head);
+    card.append(el("div", "card-value", skill.id));
+    card.append(el("div", "card-detail", skill.description || ""));
+    const ruleText = Array.isArray(skill.rules) && skill.rules.length
+      ? skill.rules.map((rule) => `${rule.id}(${rule.category}/${rule.severity})`).join("、")
+      : "不覆盖规则（仅能力描述）";
+    card.append(el("div", "card-detail", `覆盖规则：${ruleText}`));
+    card.append(el("div", "card-detail", `只读工具：${(skill.tools || []).join("、") || "无"} · Prompt 引用：${(skill.prompts || []).join("、") || "无"}`));
+    const toggleLabel = el("label", "field-inline-label");
+    const toggle = document.createElement("input");
+    toggle.type = "checkbox";
+    toggle.checked = Boolean(skill.enabled);
+    toggle.dataset.skillToggle = skill.id;
+    toggle.addEventListener("change", () => updateSkillEnabled(skill.id, toggle.checked));
+    toggleLabel.append(toggle);
+    toggleLabel.append(el("span", "", skill.enabled ? "已启用（可用于扫描/展示）" : "已禁用"));
+    card.append(toggleLabel);
+    list.append(card);
+  }
+  const rejected = $("skills-rejected");
+  if (rejected) {
+    rejected.replaceChildren();
+    if (!state.skillsRejected.length) {
+      rejected.append(el("div", "muted", "没有被拒绝的内置清单。"));
+    } else {
+      for (const item of state.skillsRejected) {
+        rejected.append(el("div", "p2-list-item", `${item.file || "-"} · ${item.code || "INVALID"}：${item.reason || "清单无效"}`));
+      }
+    }
+  }
+}
+
+async function updateSkillEnabled(skillId, enabled) {
+  const errorNode = $("skills-error");
+  setError(errorNode, "");
+  try {
+    const data = await apiFetch(`/ui/api/skills/${encodeURIComponent(skillId)}`, {
+      method: "PUT",
+      body: JSON.stringify({ enabled: Boolean(enabled) }),
+    });
+    state.skillsCatalog = Array.isArray(data.skills) ? data.skills : state.skillsCatalog;
+    state.skillsRejected = Array.isArray(data.rejected) ? data.rejected : state.skillsRejected;
+    state.skillsSummary = data.summary || state.skillsSummary;
+    renderWbSkillOptions();
+    renderSkillsPage();
+    toast(enabled ? "能力已启用" : "能力已禁用");
+  } catch (error) {
+    setError(errorNode, `更新能力开关失败：${error.message || "未知错误"}`);
+    renderSkillsPage();
+  }
+}
+
+function renderQualityDashboard(data) {
+  const meta = $("quality-meta");
+  if (!meta) return;
+  meta.replaceChildren();
+  const scans = data.scans || {};
+  const feedback = data.feedback || {};
+  const evals = data.evaluations || {};
+  const offline = evals.offline || { task_count: 0, tasks: [] };
+  const live = evals.live || { task_count: 0, tasks: [] };
+  const range = data.time_range || {};
+  meta.append(createCard({
+    title: "时间范围",
+    badgeText: "样本范围",
+    badgeClass: "badge-grey",
+    value: range.from || range.to ? `${range.from || "-"} ~ ${range.to || "-"}` : "暂无扫描记录",
+    details: [`生成时间：${data.generated_at || "-"}`, "仅统计当前本地 SQLite/内存可见数据"],
+  }));
+  meta.append(createCard({
+    title: "历史扫描",
+    badgeText: `${scans.total ?? 0} 次`,
+    badgeClass: "badge-info",
+    value: `确认 finding ${scans.confirmed_findings ?? 0} · 候选 ${scans.candidates ?? 0}`,
+    details: [
+      `状态：${Object.entries(scans.by_status || {}).map(([k, v]) => `${k}=${v}`).join("、") || "-"}`,
+      `来源：${Object.entries(scans.by_source || {}).map(([k, v]) => `${k}=${v}`).join("、") || "-"}`,
+      `模式：${Object.entries(scans.by_mode || {}).map(([k, v]) => `${k}=${v}`).join("、") || "-"}`,
+    ],
+  }));
+  meta.append(createCard({
+    title: "反馈统计",
+    badgeText: "不改规则",
+    badgeClass: "badge-grey",
+    value: `共 ${feedback.total_feedback ?? 0} 条反馈`,
+    details: [
+      `accepted=${(feedback.by_action || {}).accepted ?? 0} · false_positive=${(feedback.by_action || {}).false_positive ?? 0} · ignored=${(feedback.by_action || {}).ignored ?? 0}`,
+      `auto_rule_changes=${Boolean(feedback.auto_rule_changes)}`,
+    ],
+  }));
+  meta.append(createCard({
+    title: "评测（离线 / live 分开）",
+    badgeText: "离线 stub 不代表真实模型",
+    badgeClass: "badge-warn",
+    value: `离线任务 ${offline.task_count ?? 0} · live 任务 ${live.task_count ?? 0}`,
+    details: ["离线 stub / 规则基线单独展示", "live 指标需真实配置与评测留档，未实测不伪造"],
+  }));
+  const scanNode = $("quality-scan-summary");
+  if (scanNode) {
+    scanNode.replaceChildren();
+    if (!scans.available) {
+      scanNode.append(el("div", "muted", scans.note || "历史扫描统计不可用（当前非 SQLite 存储或读取失败）。"));
+    } else {
+      const list = el("ul", "p2-list");
+      list.append(el("li", "", `样本量：${scans.total ?? 0} 次扫描；确认 ${scans.confirmed_findings ?? 0} 个 finding。`));
+      list.append(el("li", "", `按状态：${Object.entries(scans.by_status || {}).map(([k, v]) => `${k}=${v}`).join("、") || "无"}`));
+      list.append(el("li", "", `按来源：${Object.entries(scans.by_source || {}).map(([k, v]) => `${k}=${v}`).join("、") || "无"}`));
+      list.append(el("li", "", `按模式：${Object.entries(scans.by_mode || {}).map(([k, v]) => `${k}=${v}`).join("、") || "无"}`));
+      scanNode.append(list);
+    }
+  }
+  const feedbackNode = $("quality-feedback");
+  if (feedbackNode) {
+    feedbackNode.replaceChildren();
+    if (!feedback.available) {
+      feedbackNode.append(el("div", "muted", feedback.note || "反馈统计不可用。"));
+    } else if (!Array.isArray(feedback.rules) || !feedback.rules.length) {
+      feedbackNode.append(el("div", "muted", "暂无按规则的反馈记录。"));
+    } else {
+      const list = el("ul", "p2-list");
+      for (const row of feedback.rules) {
+        list.append(el("li", "", `${row.rule_id}：total=${row.total} · accepted=${row.accepted} · false_positive=${row.false_positive} · ignored=${row.ignored}`));
+      }
+      feedbackNode.append(list);
+    }
+  }
+  const renderEvalList = (containerId, group, emptyText) => {
+    const container = $(containerId);
+    if (!container) return;
+    container.replaceChildren();
+    const tasks = Array.isArray(group.tasks) ? group.tasks : [];
+    if (!tasks.length) {
+      container.append(el("div", "muted", emptyText));
+      return;
+    }
+    for (const task of tasks) {
+      const item = el("div", "history-item p2-job-item");
+      const head = el("div", "history-item-head");
+      head.append(el("span", "history-repo", `${task.task_id || "-"} · ${task.status || "-"}`));
+      head.append(makeBadge(task.is_live ? "live 真实模型" : "离线 stub（非真实模型）", task.is_live ? "badge-warn" : "badge-grey"));
+      if (task.test_holdout) head.append(makeBadge("test 冻结集", "badge-warn"));
+      item.append(head);
+      const metrics = task.metrics || {};
+      const metricText = Object.keys(metrics).length ? Object.entries(metrics).map(([k, v]) => `${k}=${v === null ? "N/A" : v}`).join(" · ") : "暂无指标摘要";
+      item.append(el("div", "history-meta", `mode=${task.mode || "-"} · backend=${task.agent_backend || "-"} · split=${task.split || "-"} · 样本 ${task.case_count ?? 0} 例 · 失败 ${task.failed_cases ?? 0} · 跳过 ${task.skipped_cases ?? 0} · 成本 ${formatMoney(task.total_cost_cny)} CNY`));
+      item.append(el("div", "history-meta", metricText));
+      container.append(item);
+    }
+  };
+  renderEvalList("quality-eval-offline", offline, "暂无离线/规则评测任务。");
+  renderEvalList("quality-eval-live", live, "暂无 live 评测任务；真实 LLM 质量/成本/延迟待实测。");
+  const limitations = $("quality-limitations");
+  if (limitations) {
+    limitations.replaceChildren();
+    for (const text of Array.isArray(data.limitations) ? data.limitations : []) {
+      limitations.append(el("li", "", text));
+    }
+  }
+}
+
+async function loadQualityDashboard() {
+  setError($("quality-error"), "");
+  try {
+    const data = await apiFetch("/ui/api/dashboard");
+    state.qualityData = data;
+    renderQualityDashboard(data);
+  } catch (error) {
+    setError($("quality-error"), `读取质量看板失败：${error.message || "未知错误"}`);
+  }
+}
+
+async function loadDockerPage(options = {}) {
+  const silent = Boolean(options && options.silent);
+  setError($("docker-error"), "");
+  const summary = $("docker-status-summary");
+  const servicesNode = $("docker-services");
+  const logsNode = $("docker-logs-output");
+  try {
+    const data = await apiFetch("/ui/api/docker/status");
+    state.dockerStatus = data;
+    if (summary) {
+      summary.textContent = data.available
+        ? `Docker 可用 · Compose 状态：${data.state || "unknown"} · ${data.message || ""}`
+        : `Docker 不可用：${data.message || "未检测到 Docker"}`;
+    }
+    if (servicesNode) {
+      servicesNode.replaceChildren();
+      if (!data.available) {
+        servicesNode.append(createCard({
+          title: "Docker 不可用",
+          badgeText: "未检测",
+          badgeClass: "badge-grey",
+          value: "docs/deployment.md",
+          details: [data.message || "", "本页不自动启动容器、不自动暴露公网端口或创建隧道。"],
+        }));
+      } else if (!Array.isArray(data.services) || !data.services.length) {
+        servicesNode.append(createCard({
+          title: "Compose 状态",
+          badgeText: data.state || "unknown",
+          badgeClass: "badge-grey",
+          value: data.compose_file_present ? "未发现运行中的服务" : "未配置 docker-compose.yml",
+          details: [data.message || "", `部署说明：${data.deployment_doc || "docs/deployment.md"}`],
+        }));
+      } else {
+        for (const service of data.services) {
+          servicesNode.append(createCard({
+            title: service.service || service.name || "service",
+            badgeText: service.state || "unknown",
+            badgeClass: service.state === "running" ? "badge-ok" : "badge-grey",
+            value: service.name || service.service || "-",
+            details: [service.status || "", `只读展示；部署说明：${data.deployment_doc || "docs/deployment.md"}`],
+          }));
+        }
+      }
+    }
+    if (logsNode) {
+      const tail = $("docker-logs-tail") ? $("docker-logs-tail").value : "200";
+      const logs = await apiFetch(`/ui/api/docker/logs?tail=${encodeURIComponent(tail)}`);
+      logsNode.textContent = logs.available && Array.isArray(logs.lines) && logs.lines.length
+        ? logs.lines.join("\n")
+        : (logs.message || "暂无可展示的 Docker 日志。");
+    }
+    if (!silent) toast("Docker 状态已刷新");
+  } catch (error) {
+    if (logsNode) logsNode.textContent = "等待 Docker 检测...";
+    setError($("docker-error"), `读取 Docker 状态失败：${error.message || "未知错误"}`);
+  }
+}
+
+function bindP3Events() {
+  if ($("skills-refresh-btn")) $("skills-refresh-btn").addEventListener("click", () => loadSkillsCatalog());
+  if ($("quality-refresh-btn")) $("quality-refresh-btn").addEventListener("click", () => loadQualityDashboard());
+  if ($("docker-refresh-btn")) $("docker-refresh-btn").addEventListener("click", () => loadDockerPage());
+  if ($("docker-logs-refresh-btn")) $("docker-logs-refresh-btn").addEventListener("click", () => loadDockerPage());
+  if ($("docker-logs-tail")) $("docker-logs-tail").addEventListener("change", () => loadDockerPage());
+  if ($("wb-skill-select")) {
+    $("wb-skill-select").addEventListener("change", () => {
+      applySkillToRuleCheckboxes($("wb-skill-select").value);
+      hideWbError();
+    });
+  }
+  if ($("wb-deep-confirm")) $("wb-deep-confirm").addEventListener("change", hideWbError);
+}
+
 function bindP2Events() {
   if ($("gh-refresh-btn")) {
     $("gh-refresh-btn").addEventListener("click", async () => {
@@ -4397,6 +4807,7 @@ function init() {
   bindEvents();
   bindWorkbenchEvents();
   bindP2Events();
+  bindP3Events();
   setScanMode("diff");
   setWbSource("ide");
   updateEvalTestWarning();

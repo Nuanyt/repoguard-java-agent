@@ -26,6 +26,9 @@
         <button type="button" class="nav-item" data-view="index">索引任务</button>
         <button type="button" class="nav-item" data-view="mcp">MCP 配置</button>
         <button type="button" class="nav-item" data-view="settings">设置与模型</button>
+        <button type="button" class="nav-item" data-view="skills">能力中心</button>
+        <button type="button" class="nav-item" data-view="quality">质量看板</button>
+        <button type="button" class="nav-item" data-view="docker">部署与 Docker</button>
         <button type="button" class="nav-item" data-view="history">历史记录</button>
       </nav>
       <div class="sidebar-note">
@@ -35,7 +38,7 @@
       <div class="sidebar-footer">
         <span id="sidebar-version">版本 -</span>
         <span class="dot" aria-hidden="true"></span>
-        <span>P2</span>
+        <span>P3</span>
       </div>
     </aside>
 
@@ -305,11 +308,24 @@
               <div class="section-head compact">
                 <div>
                   <h3>规则范围</h3>
-                  <p class="panel-sub">默认所有规则；可按需勾选。规则未命中只表示未命中当前规则，不代表代码绝对安全。</p>
+                  <p class="panel-sub">默认所有规则；可按技能选择对应规则组，或按需手动勾选。规则未命中只表示未命中当前规则，不代表代码绝对安全。</p>
                 </div>
                 <div class="inline-actions">
                   <button type="button" id="wb-rules-select-all" class="btn btn-ghost btn-small">全选</button>
                   <button type="button" id="wb-rules-select-none" class="btn btn-ghost btn-small">清空</button>
+                </div>
+              </div>
+              <div class="field-row two-col">
+                <label class="field">
+                  <span class="field-label">按内置技能选择规则组（可选）</span>
+                  <select id="wb-skill-select">
+                    <option value="">自定义 / 全部规则</option>
+                  </select>
+                  <span class="field-help">来自能力中心的内置清单（只引用既有规则/工具/Prompt，不执行脚本）；禁用技能不可用于扫描。</span>
+                </label>
+                <div class="field">
+                  <span class="field-label">能力中心</span>
+                  <button type="button" class="btn btn-ghost btn-small" data-goto="skills">打开能力中心</button>
                 </div>
               </div>
               <div id="wb-rules-list" class="rules-grid" role="group" aria-label="统一扫描规则">
@@ -324,6 +340,7 @@
                   <select id="wb-mode">
                     <option value="rules_fast">规则快扫（确定性规则，未调用 LLM）</option>
                     <option value="agent_review">规则 + Agent 复核</option>
+                    <option value="deep_scan" id="wb-mode-deep" disabled>实验：全行 LLM 深审（默认关闭，需显式确认）</option>
                   </select>
                 </label>
                 <label class="field">
@@ -350,6 +367,14 @@
                 </label>
               </div>
               <div id="wb-live-warning" class="alert alert-warn is-hidden"></div>
+              <div id="wb-deep-scan-panel" class="alert alert-warn is-hidden" role="alert">
+                <strong>实验功能：全行 LLM 深审（默认关闭）</strong>
+                <span>按行块分批调用模型并受目标行数、最大批次、单次/总超时与成本上限约束；超限会降级并停止后续调用，不会自动继续消耗费用。仅归入现有 12 条规则分类，真实 live 质量/成本/延迟待实测。</span>
+                <label class="field-inline-label">
+                  <input id="wb-deep-confirm" type="checkbox">
+                  <span>我已了解实验性费用/时间风险并同意在预算上限内运行</span>
+                </label>
+              </div>
               <div id="wb-error" class="alert alert-error is-hidden" role="alert"></div>
               <div class="form-actions">
                 <button type="submit" id="wb-scan-submit" class="btn btn-primary">
@@ -760,6 +785,144 @@
               </div>
             </div>
             <div id="settings-service-fields" class="settings-grid"></div>
+          </div>
+        </section>
+
+        <section id="view-skills" class="view is-hidden" aria-label="能力中心">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">P3 · 内部 skill 适配层</div>
+              <h2>能力中心</h2>
+              <p>内置能力描述与配置层：只包装既有 12 条规则、5 个只读工具与 Prompt 引用，不执行清单脚本，不自动修改规则；无效清单会被拒绝并显示原因。</p>
+            </div>
+            <div class="inline-actions">
+              <button type="button" id="skills-refresh-btn" class="btn btn-small">刷新能力清单</button>
+              <button type="button" class="btn btn-small" data-goto="workbench">按技能扫描</button>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>已加载能力</h3>
+                <p id="skills-summary" class="panel-sub">正在加载内置 skill 清单...</p>
+              </div>
+            </div>
+            <div id="skills-error" class="alert alert-error is-hidden" role="alert"></div>
+            <div id="skills-list" class="card-grid" aria-live="polite"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>被拒绝的清单</h3>
+                <p class="panel-sub">未知/无效、schema 不合法、引用不存在或重复 id 的内置清单不会生效</p>
+              </div>
+            </div>
+            <div id="skills-rejected" class="p2-list"></div>
+          </div>
+          <p class="notice">技能开关保存在本地 .repoguard/skills.json；禁用后扫描页不可选择对应规则组，不会修改代码中的规则实现。</p>
+        </section>
+
+        <section id="view-quality" class="view is-hidden" aria-label="质量看板">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">P3 · 质量看板</div>
+              <h2>历史扫描、反馈与评测汇总</h2>
+              <p>汇总历史扫描元数据、反馈统计与 eval 结果；离线 stub/规则结果与 live 结果分开展示，明确样本量、时间范围与限制。</p>
+            </div>
+            <div class="inline-actions">
+              <button type="button" id="quality-refresh-btn" class="btn btn-small">刷新看板</button>
+            </div>
+          </div>
+          <div id="quality-error" class="alert alert-error is-hidden" role="alert"></div>
+          <div id="quality-meta" class="card-grid"></div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>历史扫描</h3>
+                <p class="panel-sub">口径：仅统计 scan_runs 元数据摘要素材；不读取源码或 diff</p>
+              </div>
+            </div>
+            <div id="quality-scan-summary"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>反馈统计</h3>
+                <p class="panel-sub">仅记录 accepted / false_positive / ignored，不自动修改规则（auto_rule_changes=false）</p>
+              </div>
+            </div>
+            <div id="quality-feedback"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>评测结果（离线 stub / 规则）</h3>
+                <p class="panel-sub">离线 stub 与规则基线不代表真实 LLM 效果；test 为冻结留出集</p>
+              </div>
+            </div>
+            <div id="quality-eval-offline" class="history-list"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>评测结果（live 真实 LLM）</h3>
+                <p class="panel-sub">需完整配置并显式运行 live 任务；未实测指标不伪造</p>
+              </div>
+            </div>
+            <div id="quality-eval-live" class="history-list"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>口径与限制</h3>
+                <p class="panel-sub">看板只读展示，不自动调整规则或阈值</p>
+              </div>
+            </div>
+            <ul id="quality-limitations" class="p2-list"></ul>
+          </div>
+        </section>
+
+        <section id="view-docker" class="view is-hidden" aria-label="部署与 Docker">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">P3 · 可选部署增强</div>
+              <h2>Docker 管理（只读）</h2>
+              <p>仅在检测到 Docker 可用时展示 Compose 状态与日志；不自动启动容器、不自动暴露端口、不创建公网隧道。Docker 不可用时会明确提示并指向 <code>docs/deployment.md</code>。</p>
+            </div>
+            <div class="inline-actions">
+              <button type="button" id="docker-refresh-btn" class="btn btn-small">刷新 Docker 状态</button>
+            </div>
+          </div>
+          <div id="docker-error" class="alert alert-error is-hidden" role="alert"></div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>Compose 状态</h3>
+                <p id="docker-status-summary" class="panel-sub">正在检测本机 Docker...</p>
+              </div>
+            </div>
+            <div id="docker-services" class="card-grid"></div>
+            <p id="docker-note" class="notice">本页只读：不会自动执行 docker compose up/down，也不会修改 .env 或公网暴露配置；部署说明见 docs/deployment.md。</p>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>Compose 日志（脱敏）</h3>
+                <p class="panel-sub">仅在 Docker/Compose 可用时读取固定命令日志；逐行脱敏且不返回环境变量</p>
+              </div>
+              <div class="inline-actions">
+                <label class="field field-inline-label">
+                  <span class="field-label">尾部行数</span>
+                  <select id="docker-logs-tail">
+                    <option value="100">100</option>
+                    <option value="200" selected>200</option>
+                    <option value="500">500</option>
+                  </select>
+                </label>
+                <button type="button" id="docker-logs-refresh-btn" class="btn btn-ghost btn-small">刷新日志</button>
+              </div>
+            </div>
+            <pre id="docker-logs-output" class="log-output">正在读取 Docker 日志...</pre>
           </div>
         </section>
 
