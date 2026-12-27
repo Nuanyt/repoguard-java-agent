@@ -1,5 +1,7 @@
 # RepoGuard Local Bridge（VS Code 扩展）
 
+> 推荐先使用**免插件方式**（无需安装/构建扩展或插件）：运行 `setup-ide.bat` 或 `python -m repoguard ide setup --project <Java项目目录>`，然后使用 IDE 内置任务/外部工具扫描，详见 [`docs/ide-zero-plugin.md`](../../docs/ide-zero-plugin.md)。本扩展/插件为可选方式，安装失败不影响免插件流程。
+
 这是 RepoGuard P1 的轻量级 VS Code 扩展：仅通过本机回环 WebSocket 与 RepoGuard 本地工作台通信，不包含远程遥测、不复制报告界面，也不自动后台扫描。
 
 ## 功能

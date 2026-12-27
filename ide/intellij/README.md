@@ -1,5 +1,7 @@
 # RepoGuard Local Bridge（IntelliJ IDEA 插件）
 
+> 推荐先使用**免插件方式**（无需安装/构建扩展或插件）：运行 `setup-ide.bat` 或 `python -m repoguard ide setup --project <Java项目目录>`，然后使用 IDE 内置任务/外部工具扫描，详见 [`docs/ide-zero-plugin.md`](../../docs/ide-zero-plugin.md)。本扩展/插件为可选方式，安装失败不影响免插件流程。
+
 这是 RepoGuard P2 的轻量级 IntelliJ IDEA 插件：仅通过本机回环 WebSocket 连接 RepoGuard 本地工作台，支持连接/扫描当前文件/扫描选区/状态查看与工作台 `jump_to` 定位。
 
 ## 功能

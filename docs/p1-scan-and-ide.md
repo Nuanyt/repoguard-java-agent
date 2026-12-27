@@ -23,11 +23,21 @@ python -m repoguard ui --host 127.0.0.1 --port 8000
 
 ## 2. 三种扫描来源
 
-### 2.1 IDE 当前文件 / 选区（VS Code 扩展 + 本地 IDE Bridge）
+### 2.1 IDE 当前文件 / 选区（推荐免插件任务；可选扩展/插件 Bridge）
+
+#### 推荐：免插件一键配置（无需安装扩展/插件）
+
+1. 在 RepoGuard 仓库根目录运行过 `start.bat` 完成环境初始化后，双击 `setup-ide.bat`（或执行 `.venv\Scripts\python.exe -m repoguard ide setup --project <Java项目目录>`）；脚本写入目标项目的 `.vscode/tasks.json`、`.vscode/settings.json`（`task.saveBeforeRun=always`）、`.idea/tools/External Tools.xml` 与 `.repoguard/ide-setup.json`，保留既有任务/设置/外部工具。
+2. 在 Java 项目根目录启动工作台：`python -m repoguard ui`（会写 `.repoguard/run/ui.json`，任务脚本据此发现工作台；也兼容 RepoGuard 目录的运行文件与默认 8000–8002 端口）。
+3. 在 VS Code 打开项目：按 `Ctrl+Shift+B` 扫描当前文件，或 `Ctrl+Shift+P → Tasks: Run Task → RepoGuard: 扫描选区`；在 IntelliJ 打开项目：`Tools → External Tools → RepoGuard: 扫描当前文件 / 扫描选区`（或编辑器右键 `External Tools`）。
+4. 任务调用 `ide/repoguard_task.py`，读取已保存的磁盘文件（VS Code 运行任务前自动保存；IntelliJ 请 `Ctrl+S` 或开启自动保存），经回环工作台 `POST /ui/api/scans` 创建 `ide_vscode` / `ide_intellij` 来源扫描，并用浏览器自动打开 `/?view=workbench&scan=<扫描ID>`；工作台前端新增深链解析。
+5. 免插件模式下“在 IDE 中定位”会按项目配置与扫描来源尝试调用 `code --goto` / `idea64 --line`（可用 `REPOGUARD_VSCODE_BIN` / `REPOGUARD_IDEA_BIN` 指定可执行文件），失败回退到复制 `文件路径:行号`。完整说明见 [`ide-zero-plugin.md`](ide-zero-plugin.md)。
+
+> 免插件方式读取已保存的磁盘文件，不读取编辑器未保存缓冲区；原扩展/插件仍作为可选能力保留，支持未保存内容与 `protocol_version=1` Bridge。
 
 本地工作台启动时会在仓库根目录写入运行描述文件 `.repoguard/run/ide-bridge.json`（已 gitignore）：包含 `protocol_version=1`、`bridge_id=repoguard-local`、回环 `host`/`port`、`ws_url`、一次性会话 `token`、`pid`、`created_at`。文件尝试设置为仅当前用户可读写（`0600`），退出时只在 PID 匹配时清理；token 不写入日志、`ui.json`、页面或 `/ui/api/status`。
 
-VS Code 扩展位于 [`ide/vscode/`](../ide/vscode/README.md)，纯 JavaScript、零第三方运行时依赖、MIT：
+**可选：** VS Code 扩展位于 [`ide/vscode/`](../ide/vscode/README.md)，纯 JavaScript、零第三方运行时依赖、MIT（安装失败时使用上面的免插件方式即可）：
 
 1. 用 VS Code 打开 `ide/vscode`，按 `F5`（Extension Development Host），或复制目录到本机 VS Code 扩展目录；
 2. 在新窗口打开已启动 RepoGuard 的项目文件夹，确认 `.repoguard/run/ide-bridge.json` 存在；
@@ -137,7 +147,7 @@ IDE Bridge 协议摘要（`protocol_version=1`）：
 
 1. 启动本地工作台，确认「逐行扫描」可选三种来源，状态接口显示 `folder_scan/ide_bridge/github_repo_scan=true`。
 2. 本地文件夹：对含 Java、MyBatis XML、`.env`、`pom.xml` 的测试目录扫描，确认 `.env` 显示 `sensitive` 且响应/事件不包含其内容，报告与逐行状态正确，代码查看器分块加载。
-3. IDE 未保存：按 `ide/vscode/README.md` 启动扩展，修改 Java 文件但不保存，执行“扫描当前文件/扫描选区”，确认 `is_dirty=true`、未保存内容参与扫描、选区只标记选区内行；再修改编辑器，确认旧扫描提示已过期且不会自动重扫。
+3. 免插件 IDE：执行 `python -m repoguard ide setup --project <Java项目>`（或 `setup-ide.bat`），确认生成 `.vscode/tasks.json`、`.vscode/settings.json`、`.idea/tools/External Tools.xml` 与 `.repoguard/ide-setup.json`；在项目根目录启动工作台后，分别用 VS Code 任务与 IntelliJ 外部工具触发扫描，确认自动打开 `/?view=workbench&scan=...`、来源为 `ide_vscode`/`ide_intellij`、选区行号正确，未安装插件时点击“在 IDE 中定位”可调用 IDE 命令行或回退复制。可选插件验证：按 `ide/vscode/README.md` 启动扩展，修改 Java 文件但不保存执行扫描，确认 `is_dirty=true`、未保存内容参与扫描、旧扫描提示已过期且不会自动重扫。
 4. 跳转与降级：点击 finding 跳转，确认 VS Code 打开并定位；断开扩展后再次跳转，确认返回可复制 `文件路径:行号`。
 5. GitHub 公开仓库：先用检查按钮查看元数据和文件树（不下载源码），再扫描；确认 `revision` 为 commit SHA、敏感/不支持文件跳过、报告和事件不含完整源码与密钥；网络断开/不存在仓库/异常输入显示明确错误。
 6. 任务控制与恢复：取消长任务、设置很短的超时、验证降级预算/候选上限提示；刷新页面和服务重启后回查历史扫描，确认报告与元数据仍在、源码不可用。
@@ -146,7 +156,7 @@ IDE Bridge 协议摘要（`protocol_version=1`）：
 
 ## 7. 当前未在真实环境验证的项目
 
-- 真实 VS Code 扩展宿主中的 UI 交互（连接状态栏、右键菜单、跳转定位）未在本开发环境实际启动验证；仅通过协议/桥接单测与 JS 语法检查验证。
+- 真实 VS Code / IntelliJ 宿主中的任务/外部工具菜单交互、IDE 命令行跳转未在本开发环境实际启动验证；免插件脚本与前端深链由单测、模拟 Popen/which 与静态检查覆盖，可选扩展/插件宿主交互仅通过协议/桥接单测验证。
 - 真实 GitHub 网络访问、限流与真实公开仓库归档未在线验证；测试使用 `httpx.MockTransport` 覆盖仓库、归档、错误与安全边界。
 - 真实 LLM live 模式需要配置 `REPOGUARD_LLM_*` 后另行验证；当前离线模式仅验证链路与 Schema。
 - 本环境无浏览器/jsdom/Playwright，前端页面仅做静态约束（DOM 引用、端点和禁用危险 API）与 Node 语法检查，未进行真实浏览器 DOM 交互自动化冒烟；建议按第 6 节在目标机器手工走一遍。
