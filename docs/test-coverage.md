@@ -1,6 +1,6 @@
-# 测试与覆盖率报告（T4-5 / T5-1 ～ T5-8）
+# 测试与覆盖率报告（T4-5 / T5-1 ～ T5-8 / P0 / P1）
 
-- 统计日期：2026-12-21
+- 统计日期：2026-12-27
 - 环境：Windows 10/11，Python 3.13.0，项目虚拟环境 `.venv`
 - 执行命令：
 
@@ -12,15 +12,16 @@ PYTHONUTF8=1 PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe \
 ## 总体结果
 
 ```text
-524 passed in 49.68s
-TOTAL  Stmts 12184  Miss 1361  Cover 89%
+635 passed, 2 skipped in 50.08s
+TOTAL  Stmts 16517  Miss 2064  Cover 88%
 ```
 
-- 所有单元/集成测试均为离线执行：LLM 使用本地 `OfflineStubBackend` 或脚本化桩，GitHub API/JWT 使用本地 mock RSA 密钥与 `httpx.MockTransport`，不调用真实网络与真实模型；SQLite 队列/发布状态使用临时文件库或内存库。
-- 测试过程中无失败、无 `ResourceWarning`（SQLite 连接已在 `tests/unit/test_storage_t4.py` 等测试中显式关闭）。
+- 所有单元/集成测试均为离线执行：LLM 使用本地 `OfflineStubBackend` 或脚本化桩，GitHub API/JWT 使用本地 mock RSA 密钥与 `httpx.MockTransport`，不调用真实网络与真实模型；SQLite 队列/发布状态/扫描元数据使用临时文件库或内存库。
+- P1 新增 `tests/unit/test_scan_models.py`、`test_scan_events.py`、`test_scan_rules.py`、`test_scan_local.py`、`test_scan_github_repo.py`、`test_ui_scan_api.py`、`test_ui_github_scan_api.py`、`test_ide_bridge.py`、`test_ui_p1_static.py`；覆盖统一快照/事件脱敏、规则快扫与逐行状态、本地跳过原因与上限、GitHub SHA 固定/归档安全/错误映射、扫描 API/SSE/取消/超时/过期/恢复/反馈、IDE Bridge 握手/token/未保存/选区/过期/跳转与前端静态约束。
+- 测试过程无失败且已清理测试侧 SQLite 连接，无 `ResourceWarning`；真实 VS Code 宿主、真实 GitHub 网络/限流、live LLM 与真实浏览器 DOM 交互不在离线测试覆盖范围，需按 [`p1-scan-and-ide.md`](p1-scan-and-ide.md) 手工验收。
 - 全部核心业务模块覆盖率均不低于 70%；仅 `src/repoguard/__main__.py`（3 行入口转发）未纳入统计覆盖。
-- `pytest-cov` 的 `skip-covered` 省略了 17 个 100% 覆盖文件，其中包含 `src/repoguard/tools/mcp_server.py`。
-- 本统计不包含本地 `uvicorn` + `curl` 冒烟脚本；该冒烟另验证了 Webhook 合法（202）、重放（200 duplicate）、篡改/缺签名头（401）、超大（413）、不支持事件（204）及日志不含 secret/签名/请求体正文。
+- `pytest-cov` 的 `skip-covered` 省略了 23 个 100% 覆盖文件。
+- 本统计不包含本地 `uvicorn` + `curl` 冒烟脚本；该冒烟另验证了 Webhook 合法（202）、重放（200 duplicate）、篡改/缺签名头（401）、超大（413）、不支持事件（204）及日志不含 secret/签名/请求体正文；另做过 `repoguard ui` 启动/鉴权与 P1 API/IDE Bridge 隔离冒烟。
 
 ## 核心模块覆盖率
 
@@ -33,12 +34,12 @@ TOTAL  Stmts 12184  Miss 1361  Cover 89%
 | `agents/prompts.py` | 58 | 6 | 90% |
 | `agents/reporter.py` | 239 | 20 | 92% |
 | `agents/reviewer.py` | 428 | 30 | 93% |
-| `agents/verifier.py` | 640 | 101 | 84% |
-| `api/app.py` | 211 | 13 | 94% |
+| `agents/verifier.py` | 640 | 99 | 85% |
+| `api/app.py` | 236 | 15 | 94% |
 | `api/config.py` | 210 | 11 | 95% |
 | `api/schemas.py` | 65 | 4 | 94% |
-| `api/store.py` | 64 | 4 | 94% |
-| `cli.py` | 451 | 98 | 78% |
+| `api/store.py` | 91 | 4 | 96% |
+| `cli.py` | 463 | 102 | 78% |
 | `eval/dataset.py` | 275 | 19 | 93% |
 | `eval/matcher.py` | 247 | 9 | 96% |
 | `eval/report.py` | 330 | 32 | 90% |
@@ -51,22 +52,33 @@ TOTAL  Stmts 12184  Miss 1361  Cover 89%
 | `index/repository.py` | 251 | 33 | 87% |
 | `index/xml.py` | 87 | 4 | 95% |
 | `ingest/diff_parser.py` | 501 | 70 | 86% |
-| `ingest/git.py` | 39 | 8 | 79% |
+| `ingest/git.py` | 39 | 6 | 85% |
 | `ingest/guards.py` | 69 | 2 | 97% |
 | `retrieval/benchmark.py` | 139 | 25 | 82% |
 | `retrieval/bm25.py` | 200 | 20 | 90% |
 | `retrieval/context_packer.py` | 158 | 18 | 89% |
 | `retrieval/retriever.py` | 134 | 12 | 91% |
-| `rules/base.py` | 234 | 24 | 90% |
+| `rules/base.py` | 234 | 23 | 90% |
 | `rules/cache.py` | 152 | 11 | 93% |
 | `rules/concurrency.py` | 109 | 9 | 92% |
-| `rules/engine.py` | 34 | 2 | 94% |
+| `rules/engine.py` | 39 | 2 | 95% |
 | `rules/lock_mq.py` | 123 | 6 | 95% |
 | `rules/mybatis.py` | 138 | 10 | 93% |
 | `rules/serialization.py` | 98 | 16 | 84% |
 | `rules/transaction.py` | 154 | 20 | 87% |
 | `storage/db.py` | 80 | 10 | 88% |
-| `storage/repository.py` | 338 | 79 | 77% |
+| `storage/repository.py` | 487 | 127 | 74% |
+| `integrations/github_repo.py` | 488 | 69 | 86% |
+| `scan/events.py` | 118 | 2 | 98% |
+| `scan/manager.py` | 787 | 121 | 85% |
+| `scan/scanner.py` | 430 | 54 | 87% |
+| `scan/sources/common.py` | 74 | 11 | 85% |
+| `scan/sources/local.py` | 209 | 52 | 75% |
+| `ui/ide_bridge.py` | 523 | 109 | 79% |
+| `ui/launcher.py` | 218 | 62 | 72% |
+| `ui/router.py` | 144 | 13 | 91% |
+| `ui/scan_routes.py` | 254 | 65 | 74% |
+| `ui/schemas.py` | 414 | 64 | 85% |
 | `tools/audit.py` | 74 | 7 | 91% |
 | `tools/mcp_server.py` | 51 | 0 | 100% |
 | `tools/repo_tools.py` | 678 | 94 | 86% |
