@@ -50,6 +50,12 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _normalized_text_sha256(data: bytes) -> str:
+    """按 LF 规范化文本计算缓存键，使 CRLF/LF 文件与扫描快照哈希一致，便于跨工具复用缓存。"""
+    text = data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def _discover_files(root: Path) -> list[tuple[str, Path]]:
     discovered: list[tuple[str, Path]] = []
     root_resolved = root.resolve()
@@ -364,7 +370,7 @@ def build_index(
             continue
         if len(data) > MAX_INDEX_FILE_BYTES:
             continue
-        digest = _sha256(data)
+        digest = _normalized_text_sha256(data)
         cached = previous.get(path)
         suffix = full_path.suffix.lower()
 

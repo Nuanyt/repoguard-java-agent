@@ -1,0 +1,213 @@
+{
+  "schema_version": "scale-benchmark-0.1",
+  "generated_at": "2026-12-29T03:34:48Z",
+  "environment": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.0",
+    "cpu_count": 16
+  },
+  "repos": [
+    {
+      "name": "sky-take-out",
+      "source_path": "C:\\Users\\zhangsy\\Desktop\\waimai\\program\\sky-take-out",
+      "git_head": "a2ba223de4b3c4e5f461ae3508209d17f41f97d1",
+      "limits": {
+        "max_files": 200,
+        "max_file_bytes": 512000,
+        "max_total_lines": 50000,
+        "max_candidates": 500
+      },
+      "rules_fast": {
+        "runs_ms": [
+          716.81,
+          779.26,
+          818.74
+        ],
+        "median_wall_ms": 779.26,
+        "status": "completed",
+        "stats": {
+          "total_files": 167,
+          "supported_files": 155,
+          "skipped_files": 12,
+          "total_lines": 8853,
+          "target_lines": 8853,
+          "checked_lines": 8853,
+          "candidates": 50,
+          "confirmed": 50,
+          "rejected": 0
+        },
+        "skip_reasons": {
+          "generated": 1,
+          "unsupported": 11
+        },
+        "skip_reason_labels": {
+          "generated": "生成/构建产物，已跳过",
+          "unsupported": "暂不支持的文件类型（当前仅检查 .java 与 MyBatis Mapper .xml）"
+        },
+        "findings_returned": 50,
+        "python_peak_mb": 11.56,
+        "rss_mb": null,
+        "budget": {
+          "max_cost_cny": null,
+          "max_llm_calls": null,
+          "cost_cny": 0.0,
+          "llm_calls": 0,
+          "exceeded": false
+        }
+      },
+      "agent_review_cache": {
+        "cold_no_cache": {
+          "wall_ms": 5199.4,
+          "python_peak_mb": 17.14,
+          "rss_mb": null,
+          "status": "degraded",
+          "retrieval_index": {
+            "files": 155,
+            "reused_files": 0,
+            "rebuilt_files": 155,
+            "elapsed_ms": 564.34,
+            "cache_reused": false
+          },
+          "budget": {
+            "max_cost_cny": null,
+            "max_llm_calls": 100,
+            "cost_cny": 0.0,
+            "llm_calls": 0,
+            "exceeded": false
+          }
+        },
+        "index_task_build_ms": 436.8,
+        "warm_prebuilt_cache": {
+          "wall_ms": 5097.2,
+          "python_peak_mb": 17.13,
+          "rss_mb": null,
+          "status": "degraded",
+          "retrieval_index": {
+            "files": 155,
+            "reused_files": 130,
+            "rebuilt_files": 25,
+            "elapsed_ms": 384.03,
+            "cache_reused": true
+          },
+          "budget": {
+            "max_cost_cny": null,
+            "max_llm_calls": 100,
+            "cost_cny": 0.0,
+            "llm_calls": 0,
+            "exceeded": false
+          }
+        },
+        "improvement": {
+          "index_cold_ms": 564.34,
+          "index_warm_ms": 384.03,
+          "index_saved_ms": 180.31,
+          "index_speedup_pct": 32.0,
+          "scan_cold_wall_ms": 5199.4,
+          "scan_warm_wall_ms": 5097.2,
+          "scan_saved_ms": 102.2
+        }
+      }
+    },
+    {
+      "name": "spring-petclinic",
+      "source_path": "D:\\repoguard-java-agent\\repoguard-java-agent\\.repoguard\\bench\\spring-petclinic",
+      "git_head": "3be767b4d6ebde5e331302c546d31a3e6884737c",
+      "limits": {
+        "max_files": 200,
+        "max_file_bytes": 512000,
+        "max_total_lines": 50000,
+        "max_candidates": 500
+      },
+      "rules_fast": {
+        "runs_ms": [
+          479.08,
+          456.27,
+          468.79
+        ],
+        "median_wall_ms": 468.79,
+        "status": "completed",
+        "stats": {
+          "total_files": 134,
+          "supported_files": 50,
+          "skipped_files": 84,
+          "total_lines": 4324,
+          "target_lines": 4324,
+          "checked_lines": 4324,
+          "candidates": 3,
+          "confirmed": 3,
+          "rejected": 0
+        },
+        "skip_reasons": {
+          "generated": 1,
+          "unsupported": 83
+        },
+        "skip_reason_labels": {
+          "generated": "生成/构建产物，已跳过",
+          "unsupported": "暂不支持的文件类型（当前仅检查 .java 与 MyBatis Mapper .xml）"
+        },
+        "findings_returned": 3,
+        "python_peak_mb": 6.14,
+        "rss_mb": null,
+        "budget": {
+          "max_cost_cny": null,
+          "max_llm_calls": null,
+          "cost_cny": 0.0,
+          "llm_calls": 0,
+          "exceeded": false
+        }
+      },
+      "agent_review_cache": {
+        "cold_no_cache": {
+          "wall_ms": 2492.51,
+          "python_peak_mb": 9.59,
+          "rss_mb": null,
+          "status": "completed",
+          "retrieval_index": {
+            "files": 50,
+            "reused_files": 0,
+            "rebuilt_files": 50,
+            "elapsed_ms": 214.85,
+            "cache_reused": false
+          },
+          "budget": {
+            "max_cost_cny": null,
+            "max_llm_calls": 100,
+            "cost_cny": 0.0,
+            "llm_calls": 3,
+            "exceeded": false
+          }
+        },
+        "index_task_build_ms": 230.07,
+        "warm_prebuilt_cache": {
+          "wall_ms": 2309.85,
+          "python_peak_mb": 9.36,
+          "rss_mb": null,
+          "status": "completed",
+          "retrieval_index": {
+            "files": 50,
+            "reused_files": 50,
+            "rebuilt_files": 0,
+            "elapsed_ms": 122.03,
+            "cache_reused": true
+          },
+          "budget": {
+            "max_cost_cny": null,
+            "max_llm_calls": 100,
+            "cost_cny": 0.0,
+            "llm_calls": 3,
+            "exceeded": false
+          }
+        },
+        "improvement": {
+          "index_cold_ms": 214.85,
+          "index_warm_ms": 122.03,
+          "index_saved_ms": 92.82,
+          "index_speedup_pct": 43.2,
+          "scan_cold_wall_ms": 2492.51,
+          "scan_warm_wall_ms": 2309.85,
+          "scan_saved_ms": 182.66
+        }
+      }
+    }
+  ]
+}

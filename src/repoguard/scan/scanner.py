@@ -1256,6 +1256,7 @@ def scan_snapshot(
                             "files": len(tools.index.paths),
                             "reused_files": int(index_stats.get("reused_files", 0) or 0),
                             "rebuilt_files": int(index_stats.get("rebuilt_files", 0) or 0),
+                            "elapsed_ms": round(float(index_stats.get("elapsed_ms", 0.0) or 0.0), 2),
                             "cache_reused": cache_reused,
                         },
                         "budget_tokens": 1200,
