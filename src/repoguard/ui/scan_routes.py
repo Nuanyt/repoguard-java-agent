@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Mapping
 
 from fastapi import Body, FastAPI, Path as PathParam, Query, Request, WebSocket
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from ..api.app import ApiError
 from ..integrations.github_auth import build_repo_auth_provider, normalize_repo_auth_mode
@@ -473,6 +473,34 @@ def register_scan_routes(api: FastAPI) -> None:
             raise ApiError(500, "FEEDBACK_STATS_FAILED", "读取反馈统计失败") from exc
         report["auto_rule_changes"] = False
         return JSONResponse(status_code=200, content=report, headers={"Cache-Control": "no-store"})
+
+    @api.get("/ui/api/feedback/regression", response_model=None)
+    def ui_feedback_regression(
+        request: Request,
+        download: bool = Query(default=False),
+    ) -> Any:
+        """导出反馈回归候选：仅元数据，不自动改规则/评测集，不包含源码或 diff。"""
+        repository = getattr(request.app.state.store, "repository", None)
+        if repository is None or not callable(getattr(repository, "feedback_regression_candidates", None)):
+            raise ApiError(503, "FEEDBACK_STORE_UNAVAILABLE", "反馈回归导出需要 SQLite 持久化存储")
+        try:
+            payload = repository.feedback_regression_candidates()
+        except StorageError as exc:
+            raise ApiError(500, "FEEDBACK_REGRESSION_FAILED", "读取反馈回归候选失败") from exc
+        if download:
+            lines = "".join(
+                json.dumps(record, ensure_ascii=False) + "\n"
+                for record in payload.get("records", [])
+            )
+            return Response(
+                content=lines,
+                media_type="application/x-ndjson; charset=utf-8",
+                headers={
+                    "Content-Disposition": 'attachment; filename="feedback-regression-candidates.jsonl"',
+                    "Cache-Control": "no-store",
+                },
+            )
+        return JSONResponse(status_code=200, content=payload, headers={"Cache-Control": "no-store"})
 
     @api.post("/ui/api/github/repo/inspect", response_model=None)
     def ui_github_inspect(payload: UIGitHubInspectRequest, request: Request) -> JSONResponse:

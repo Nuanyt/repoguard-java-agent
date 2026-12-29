@@ -1089,6 +1089,87 @@ def feedback_stats_command(
                 pass
 
 
+@feedback_app.command("export-regression")
+def feedback_export_regression_command(
+    db_path: Optional[Path] = typer.Option(
+        None,
+        "--db",
+        help="SQLite 数据库路径（默认 REPOGUARD_DB_PATH 或 .repoguard/repoguard.db）。",
+    ),
+    actions: str = typer.Option(
+        "false_positive,accepted",
+        "--actions",
+        help="逗号分隔的反馈动作：false_positive / accepted / ignored。",
+    ),
+    output_format: str = typer.Option(
+        "jsonl",
+        "--format",
+        help="输出格式：jsonl（每行一个回归候选）或 json（汇总对象）。",
+    ),
+    output: Optional[Path] = typer.Option(
+        None,
+        "--output",
+        help="输出文件路径；省略时打印到 stdout。",
+    ),
+) -> None:
+    """将反馈沉淀为回归候选 JSONL（仅元数据，不自动修改规则或评测集）。"""
+    from .api import ApiSettingsError, load_api_settings
+    from .storage import StorageError
+    from .storage.repository import FEEDBACK_ACTIONS, ReviewRepository
+
+    normalized_format = output_format.strip().lower()
+    if normalized_format not in ("jsonl", "json"):
+        _fail(f"未知输出格式 {output_format!r}；可选 jsonl 或 json。", 2)
+    requested = tuple(
+        action.strip().lower() for action in actions.split(",") if action.strip()
+    )
+    if not requested:
+        _fail("--actions 不能为空。", 2)
+    invalid = [action for action in requested if action not in FEEDBACK_ACTIONS]
+    if invalid:
+        _fail(f"未知反馈动作: {', '.join(invalid)}；可选 {', '.join(FEEDBACK_ACTIONS)}。", 2)
+    if db_path is not None:
+        resolved_db = str(db_path)
+    else:
+        try:
+            settings = load_api_settings()
+        except ApiSettingsError as exc:
+            _fail(str(exc), 2)
+        resolved_db = settings.db_path
+
+    repository = None
+    try:
+        repository = ReviewRepository(resolved_db)
+        payload = repository.feedback_regression_candidates(actions=tuple(dict.fromkeys(requested)))
+        if normalized_format == "json":
+            text = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+        else:
+            text = "".join(
+                json.dumps(record, ensure_ascii=False) + "\n" for record in payload["records"]
+            )
+        if output is not None:
+            try:
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_text(text, encoding="utf-8", newline="\n")
+            except OSError as exc:
+                _fail(f"无法写入反馈回归文件 {output}: {exc}", 1)
+            typer.echo(
+                f"Feedback regression candidates written to {output} "
+                f"(total={payload['total']}, counts={payload['counts']}, auto_rule_changes=false)",
+                err=True,
+            )
+        else:
+            sys.stdout.write(text)
+    except StorageError as exc:
+        _fail(f"导出反馈回归候选失败: {exc}", 1)
+    finally:
+        if repository is not None:
+            try:
+                repository.close()
+            except Exception:  # noqa: BLE001 - 关闭失败不覆盖主结果
+                pass
+
+
 @app.command("index")
 def index_command(
     repo: Path = typer.Option(

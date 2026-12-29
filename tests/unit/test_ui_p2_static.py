@@ -236,5 +236,22 @@ def test_ide_zero_plugin_llm_controls_and_quality_eval_layout_static():
     assert "submitIdeDiskScan" in js and "wb-ide-disk-box" in html
     assert "LLM_TEMPLATES" in js and "applyLlmTemplate" in js
     assert "GITHUB_TLS_ERROR" in js and "GITHUB_PROXY_ERROR" in js
+
+
+def test_agent_flow_and_feedback_regression_ui_static():
+    """Agent 四阶段摘要、检索/模型适配时间线标签与反馈回归导出入口存在。"""
+    html, js, css = _static_texts()
+    assert 'id="wb-agent-flow"' in html
+    assert 'id="quality-export-feedback-btn"' in html
+    for token in ("renderAgentFlow", "agent_summary", "model_policy", "retrieval_context", "flowStatusLabel"):
+        assert token in js, token
+    assert "/ui/api/feedback/regression?download=1" in js
+    for token in ("/ui/api/feedback/regression", "feedback_regression_candidates"):
+        assert token in Path(
+            Path(__file__).resolve().parents[2] / "src" / "repoguard"
+        ).joinpath("ui", "scan_routes.py").read_text(encoding="utf-8") or token in Path(
+            Path(__file__).resolve().parents[2] / "src" / "repoguard"
+        ).joinpath("storage", "repository.py").read_text(encoding="utf-8")
+    assert ".wb-agent-flow {" in css and ".wb-agent-flow-grid {" in css
     assert "quality-eval-item" in js and ".quality-eval-item" in css
     assert "REPOGUARD_CA_BUNDLE" in js

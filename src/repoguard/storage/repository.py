@@ -1051,6 +1051,90 @@ class ReviewRepository:
         }
 
 
+    def feedback_regression_candidates(
+        self,
+        *,
+        actions: tuple[str, ...] = ("false_positive", "accepted"),
+    ) -> dict[str, Any]:
+        """导出反馈回归候选元数据（不自动修改规则、不包含源码/diff）。
+
+        - ``false_positive`` -> 可用于构造规则 hard-negative 回归样本；
+        - ``accepted`` -> 可用于构造正样本/人工复核候选；
+        - 仅导出已映射 finding 的反馈；需人工确认后再合入评测集。
+        """
+        allowed = tuple(action for action in actions if action in FEEDBACK_ACTIONS)
+        if not allowed:
+            return {
+                "schema_version": "feedback-regression-0.1",
+                "generated_at": _utc_now(),
+                "actions": [],
+                "total": 0,
+                "counts": {},
+                "records": [],
+                "auto_rule_changes": False,
+                "requires_manual_curation": True,
+                "note": "仅记录并导出反馈候选，不自动修改规则或评测集。",
+            }
+        placeholders = ",".join("?" for _ in allowed)
+        try:
+            with self.database.connection() as connection:
+                rows = connection.execute(
+                    f"""
+                    SELECT fb.id AS feedback_id, fb.action AS action, fb.actor AS actor,
+                           fb.comment AS comment, fb.created_at AS feedback_created_at,
+                           f.id AS finding_id, f.run_id AS run_id, f.finding_index AS finding_index,
+                           f.fingerprint AS fingerprint, f.rule_id AS rule_id,
+                           f.category AS category, f.severity AS severity,
+                           f.file_path AS file_path, f.line_start AS line_start,
+                           f.line_end AS line_end, f.title AS title, f.evidence AS evidence,
+                           f.suggestion AS suggestion, f.confidence AS confidence, f.source AS source,
+                           r.repo AS repo, r.pr_number AS pr_number,
+                           r.base_sha AS base_sha, r.head_sha AS head_sha,
+                           r.created_at AS run_created_at
+                    FROM feedback AS fb
+                    JOIN findings AS f ON f.id = fb.finding_id
+                    JOIN review_runs AS r ON r.id = f.run_id
+                    WHERE fb.action IN ({placeholders})
+                    ORDER BY fb.id ASC
+                    """,
+                    allowed,
+                ).fetchall()
+        except sqlite3.Error as exc:
+            raise StorageError(f"导出反馈回归候选失败: {exc}") from exc
+
+        kind_by_action = {
+            "false_positive": "hard_negative_candidate",
+            "accepted": "positive_candidate",
+            "ignored": "excluded",
+        }
+        counts: dict[str, int] = {action: 0 for action in allowed}
+        records: list[dict[str, Any]] = []
+        for row in rows:
+            data = dict(row)
+            action = str(data.get("action") or "")
+            counts[action] = counts.get(action, 0) + 1
+            records.append(
+                {
+                    **data,
+                    "suggested_case_kind": kind_by_action.get(action, "candidate"),
+                    "regression_eligible": action in ("false_positive", "accepted"),
+                    "requires_manual_curation": True,
+                    "auto_rule_changes": False,
+                }
+            )
+        return {
+            "schema_version": "feedback-regression-0.1",
+            "generated_at": _utc_now(),
+            "actions": list(allowed),
+            "total": len(records),
+            "counts": counts,
+            "records": records,
+            "auto_rule_changes": False,
+            "requires_manual_curation": True,
+            "note": "仅导出反馈候选元数据（不含源码/diff），需人工确认后合入回归集；不会自动修改规则或评测集。",
+        }
+
+
 __all__ = [
     "FEEDBACK_ACTIONS",
     "FEEDBACK_SOURCES",

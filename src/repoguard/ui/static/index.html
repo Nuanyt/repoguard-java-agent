@@ -484,6 +484,7 @@
                   </div>
                 </div>
                 <div id="wb-findings-list" class="findings-list wb-findings"></div>
+                <div id="wb-agent-flow" class="wb-agent-flow is-hidden"></div>
                 <div class="wb-timeline-section">
                   <div class="panel-head">
                     <div>
@@ -941,6 +942,7 @@
             <p class="page-lead">汇总历史扫描元数据、反馈统计与 eval 结果；离线 stub/规则结果与 live 结果分开展示，明确样本量、时间范围与限制。</p>
             <div class="inline-actions">
               <button type="button" id="quality-refresh-btn" class="btn btn-small">刷新看板</button>
+              <button type="button" id="quality-export-feedback-btn" class="btn btn-small" title="仅导出反馈回归候选元数据（不含源码/diff），不自动修改规则">导出反馈回归候选</button>
             </div>
           </div>
           <div id="quality-error" class="alert alert-error is-hidden" role="alert"></div>

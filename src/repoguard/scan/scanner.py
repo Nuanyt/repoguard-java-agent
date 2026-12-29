@@ -1261,6 +1261,33 @@ def scan_snapshot(
                         "budget_tokens": 1200,
                     },
                 )
+                adapter_info = (
+                    dict(model.get("adapter"))
+                    if isinstance(model, dict) and isinstance(model.get("adapter"), dict)
+                    else {
+                        "tier": "offline_stub" if backend_kind == "offline_stub" else "unknown",
+                        "adapter": "offline_stub" if backend_kind == "offline_stub" else "unknown",
+                        "thinking_disabled": False,
+                        "max_retries": 0,
+                        "concurrency_limit": None,
+                        "decision_reason": "离线确定性 stub（或规则降级）：不发起外部模型请求",
+                    }
+                )
+                _timeline_append(
+                    timeline,
+                    emit,
+                    {
+                        "step": "model_policy",
+                        "status": "completed",
+                        "tier": adapter_info.get("tier"),
+                        "adapter": adapter_info.get("adapter"),
+                        "thinking_disabled": bool(adapter_info.get("thinking_disabled", False)),
+                        "json_mode": adapter_info.get("json_mode"),
+                        "max_retries": adapter_info.get("max_retries"),
+                        "concurrency_limit": adapter_info.get("concurrency_limit"),
+                        "decision_reason": adapter_info.get("decision_reason") or "",
+                    },
+                )
                 planner = Planner(backend)
                 usage_before_plan = _usage_snapshot(backend)
                 if cancel_check is not None:
@@ -1481,6 +1508,99 @@ def scan_snapshot(
                     "dropped_count": len(dropped_list),
                     "reason_codes": sorted(dropped_codes),
                     "reason_counts": dict(sorted(dropped_codes.items())),
+                },
+            )
+            batch_outcomes = list(getattr(run_result, "batches", ()) or ())
+            tool_calls_count = sum(
+                len(getattr(batch, "tool_calls", ()) or ()) for batch in batch_outcomes
+            )
+            reflection_rounds = sum(
+                max(0, int(getattr(batch, "attempts", 0) or 0) - 1) for batch in batch_outcomes
+            )
+            reviewer_retrieval_stats: dict[str, Any] = {}
+            if "inner_reviewer" in locals():
+                raw_stats = getattr(inner_reviewer, "retrieval_stats", None)
+                if isinstance(raw_stats, dict):
+                    reviewer_retrieval_stats = dict(raw_stats)
+            retrieval_blocks = int(reviewer_retrieval_stats.get("blocks_injected", 0) or 0)
+            adapter_summary = (
+                dict(merged_model.get("adapter"))
+                if isinstance(merged_model, dict) and isinstance(merged_model.get("adapter"), dict)
+                else {}
+            )
+            if not adapter_summary:
+                adapter_summary = {
+                    "tier": "offline_stub" if backend_kind == "offline_stub" else "unknown",
+                    "adapter": "offline_stub" if backend_kind == "offline_stub" else "unknown",
+                    "decision_reason": "离线确定性 stub（或规则降级）：不发起外部模型请求",
+                }
+            adapter_brief = (
+                f"{adapter_summary.get('tier', 'unknown')} / {adapter_summary.get('adapter', 'unknown')}"
+                + (" · 已关闭思考" if adapter_summary.get("thinking_disabled") else "")
+            )
+            phases = [
+                {
+                    "id": "task_decomposition",
+                    "label": "任务拆解",
+                    "role": "Planner",
+                    "status": "degraded" if plan_result.degraded else "completed",
+                    "detail": (
+                        f"候选 {len(kept_candidates)} 个 → 规划 {len(plan_result.groups)} 组 / "
+                        f"{plan_result.planned_candidate_count}/{plan_result.candidate_count} 个候选；"
+                        f"来源 {plan_result.source}"
+                        + (f"；降级：{plan_result.reason}" if plan_result.degraded and plan_result.reason else "")
+                    ),
+                },
+                {
+                    "id": "model_adaptation",
+                    "label": "模型适配决策",
+                    "role": "ModelAdaptationPolicy",
+                    "status": "completed",
+                    "detail": adapter_brief + (f"；{adapter_summary.get('decision_reason')}" if adapter_summary.get("decision_reason") else ""),
+                },
+                {
+                    "id": "execution",
+                    "label": "执行推进",
+                    "role": "Reviewer + 只读工具",
+                    "status": "degraded" if run_result.degraded or run_result.used_fallback else "completed",
+                    "detail": (
+                        f"批次 {len(batch_outcomes)} 个 · LLM 调用 {int(metrics.get('llm_calls', 0))} 次 · "
+                        f"工具调用 {tool_calls_count} 次 · 反思/证据补全重试 {reflection_rounds} 轮 · "
+                        f"检索上下文 {retrieval_blocks} 块"
+                    ),
+                },
+                {
+                    "id": "validation",
+                    "label": "结果校验",
+                    "role": "EvidenceVerifier + Reporter",
+                    "status": "completed",
+                    "detail": (
+                        f"确认 {len(accepted)} · 丢弃 {len(dropped_list)} · "
+                        f"Schema 失败 {int(metrics.get('schema_failures', 0))} · "
+                        "路径/行号/引文均经服务端复核"
+                    ),
+                },
+            ]
+            _timeline_append(
+                timeline,
+                emit,
+                {
+                    "step": "agent_summary",
+                    "status": effective_status,
+                    "phases": phases,
+                    "degrade_path": f"已降级：{effective_reason}" if effective_degraded else "无降级；完整执行",
+                    "evidence": {
+                        "candidates": len(kept_candidates),
+                        "groups": len(plan_result.groups),
+                        "batches": len(batch_outcomes),
+                        "llm_calls": int(metrics.get("llm_calls", 0)),
+                        "tool_calls": tool_calls_count,
+                        "reflection_rounds": reflection_rounds,
+                        "retrieval_blocks": retrieval_blocks,
+                        "accepted": len(accepted),
+                        "dropped": len(dropped_list),
+                        "schema_failures": int(metrics.get("schema_failures", 0)),
+                    },
                 },
             )
             reporter = Reporter(max_findings=max_findings)

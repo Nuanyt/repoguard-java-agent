@@ -3465,11 +3465,14 @@ function renderWbFindings(payload) {
 function stepLabel(step) {
   const labels = {
     rules: "规则引擎",
-    planner: "Planner",
+    planner: "Planner · 任务拆解",
+    model_policy: "模型适配决策",
+    retrieval_context: "索引检索上下文",
     reviewer_batch: "Reviewer 批次",
     tool_call: "工具调用",
     verifier: "Verifier 校验",
     reporter: "Reporter 汇总",
+    agent_summary: "Agent 摘要",
     deep_scan_block: "深审行块（实验）",
     deep_scan: "深审汇总（实验）",
   };
@@ -3505,10 +3508,32 @@ function timelineEntrySummary(entry) {
     add("降级", entry.degrade_reason);
     add("错误", entry.error_code);
     add("LLM 调用", entry.llm_calls);
+  } else if (step === "model_policy") {
+    add("档位", modelTierLabel(entry.tier));
+    add("适配器", entry.adapter);
+    add("关闭思考", entry.thinking_disabled === true ? "是" : null);
+    add("重试上限", entry.max_retries);
+    add("并发限制", entry.concurrency_limit);
+    add("决策原因", entry.decision_reason);
+  } else if (step === "retrieval_context") {
+    add("启用", entry.enabled === true ? "是" : "否");
+    add("阶段", entry.phase);
+    add("索引文件", entry.index?.files);
+    add("缓存复用", entry.index?.cache_reused === true ? `是（复用 ${entry.index?.reused_files ?? 0} 个文件）` : entry.index?.cache_reused === false ? "否" : null);
+    add("注入块", entry.blocks_injected);
+    add("tokens", entry.tokens_used);
+    add("批次", entry.batches);
+    add("截断", entry.truncated === true ? "是" : null);
+    add("原因", entry.reason === "disabled_by_env" ? "已通过环境变量关闭" : entry.reason);
+  } else if (step === "agent_summary") {
+    if (Array.isArray(entry.phases)) {
+      add("阶段", entry.phases.map((phase) => `${phase.label}:${flowStatusLabel(phase.status)}`).join(" / "));
+    }
+    add("降级路径", entry.degrade_path);
   } else if (step === "reviewer_batch") {
     add("批次", entry.batch_id);
     add("文件", entry.file_path);
-    add("尝试", entry.attempt);
+    add("尝试", entry.attempt > 1 ? `第 ${entry.attempt} 轮（证据补全/反思重试）` : `第 ${entry.attempt ?? 1} 轮`);
     add("候选", entry.candidate_count);
     add("产出", entry.findings_count);
     if (Array.isArray(entry.tool_names) && entry.tool_names.length) add("工具", entry.tool_names.join(","));
@@ -3561,21 +3586,70 @@ function timelineEntrySummary(entry) {
   return parts.join(" · ");
 }
 
+function flowStatusLabel(status) {
+  const key = String(status || "").toLowerCase();
+  if (key === "completed" || key === "ok" || key === "success") return "已完成";
+  if (key === "degraded" || key === "partial" || key === "skipped") return "降级/跳过";
+  if (key === "failed" || key === "error") return "失败";
+  if (key === "running" || key === "started") return "进行中";
+  return key || "-";
+}
+
+function renderAgentFlow(payload) {
+  const container = $("wb-agent-flow");
+  if (!container) return;
+  const timeline = Array.isArray(payload && payload.timeline) ? payload.timeline : [];
+  const summary = [...timeline].reverse().find((entry) => entry && entry.step === "agent_summary");
+  if (!summary || !Array.isArray(summary.phases) || !summary.phases.length) {
+    container.replaceChildren();
+    show(container, false);
+    return;
+  }
+  container.replaceChildren();
+  show(container, true);
+  const head = el("div", "wb-agent-flow-head");
+  head.append(el("strong", "", "Agent 执行摘要（任务拆解 → 模型适配决策 → 执行推进 → 结果校验）"));
+  head.append(makeBadge(flowStatusLabel(summary.status), stepBadgeClass(summary.status)));
+  container.append(head);
+  const grid = el("div", "wb-agent-flow-grid");
+  for (const phase of summary.phases) {
+    const card = el("div", `wb-agent-phase ${stepBadgeClass(phase.status).replace("badge-", "is-")}`);
+    const top = el("div", "wb-agent-phase-top");
+    top.append(el("span", "wb-agent-phase-label", String(phase.label || phase.id || "-")));
+    top.append(makeBadge(flowStatusLabel(phase.status), stepBadgeClass(phase.status)));
+    card.append(top);
+    if (phase.role) card.append(el("div", "wb-agent-phase-role", String(phase.role)));
+    card.append(el("div", "wb-agent-phase-detail", String(phase.detail || "")));
+    grid.append(card);
+  }
+  container.append(grid);
+  if (summary.degrade_path) {
+    container.append(
+      el(
+        "div",
+        summary.status === "degraded" || summary.status === "failed" ? "wb-agent-flow-degrade is-warn" : "wb-agent-flow-degrade",
+        String(summary.degrade_path),
+      ),
+    );
+  }
+}
+
 function renderWbTimeline(payload) {
   const label = $("wb-timeline-label");
   const container = $("wb-timeline");
   if (!container) return;
+  renderAgentFlow(payload);
   if (label) label.textContent = timelineModeLabel(payload);
   container.replaceChildren();
   const timeline = Array.isArray(payload.timeline) ? payload.timeline : [];
-  if (!timeline.length) {
+  const visibleTimeline = timeline.filter((entry) => entry && entry.step !== "agent_summary");
+  if (!visibleTimeline.length) {
     container.append(
       el("div", "wb-empty-timeline", payload.mode === "rules_fast" ? "仅规则快扫/未调用 LLM，等待规则与汇总步骤..." : "等待 Agent 步骤记录..."),
     );
     return;
   }
-  for (const entry of timeline) {
-    if (!entry || typeof entry !== "object") continue;
+  for (const entry of visibleTimeline) {
     const item = el("div", "wb-timeline-item");
     const head = el("div", "wb-timeline-head");
     head.append(makeBadge(stepLabel(entry.step), stepBadgeClass(entry.status)));
@@ -5155,6 +5229,16 @@ async function loadDockerPage(options = {}) {
 function bindP3Events() {
   if ($("skills-refresh-btn")) $("skills-refresh-btn").addEventListener("click", () => loadSkillsCatalog());
   if ($("quality-refresh-btn")) $("quality-refresh-btn").addEventListener("click", () => loadQualityDashboard());
+  if ($("quality-export-feedback-btn")) {
+    $("quality-export-feedback-btn").addEventListener("click", async () => {
+      try {
+        await apiDownload("/ui/api/feedback/regression?download=1", "feedback-regression-candidates.jsonl");
+        toast("已导出反馈回归候选（仅元数据，不自动修改规则）");
+      } catch (error) {
+        toast(`导出失败：${error.message || "未知错误"}`);
+      }
+    });
+  }
   if ($("docker-refresh-btn")) $("docker-refresh-btn").addEventListener("click", () => loadDockerPage());
   if ($("docker-logs-refresh-btn")) $("docker-logs-refresh-btn").addEventListener("click", () => loadDockerPage());
   if ($("docker-logs-tail")) $("docker-logs-tail").addEventListener("change", () => loadDockerPage());
