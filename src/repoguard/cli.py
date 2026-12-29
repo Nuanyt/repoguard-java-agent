@@ -24,7 +24,13 @@ from .agents import (
     materialize_workspace,
     run_agent_review,
 )
-from .eval.dataset import SPLITS, DatasetError, load_dataset
+from .eval.dataset import SPLITS, Dataset, DatasetError, load_dataset
+from .eval.live_compare import (
+    build_live_comparison,
+    comparison_to_json,
+    describe_live_model,
+    render_live_comparison_markdown,
+)
 from .eval.report import render_markdown
 from .eval.runner import (
     RunnerError,
@@ -845,6 +851,170 @@ def eval_command(
             except OSError as exc:
                 _fail(f"无法写入 Markdown 报告 {markdown_output}: {exc}", 1)
             typer.echo(f"Markdown report written to {markdown_output}", err=True)
+
+
+@app.command("eval-compare")
+def eval_compare_command(
+    dataset: Path = typer.Option(
+        Path("eval/cases_v1.jsonl"),
+        "--dataset",
+        help="JSONL 评测数据集路径（默认 eval/cases_v1.jsonl）。",
+    ),
+    split: str = typer.Option(
+        "val",
+        "--split",
+        help="评测 split：dev / val / test（建议使用 val；test 为冻结留出集）。",
+    ),
+    limit: Optional[int] = typer.Option(
+        None,
+        "--limit",
+        help="可选：仅取前 N 个 case 做快速冒烟（正式报告请留空跑完整 split）。",
+    ),
+    max_findings: Optional[int] = typer.Option(
+        None,
+        "--max-findings",
+        help="agent 模式报告最多保留的 findings 数（省略时使用 Reporter 默认 10）。",
+    ),
+    max_cost_cny: Optional[float] = typer.Option(
+        None,
+        "--max-cost-cny",
+        help="agent 模式评测预算上限（CNY，非负）；在 case 之间检查累计成本，达到后跳过剩余 case。",
+    ),
+    output_dir: Path = typer.Option(
+        Path("eval/reports/live-compare"),
+        "--output-dir",
+        help="对比报告输出目录（写入 comparison.json 与 comparison.md 以及子报告）。",
+    ),
+) -> None:
+    """同一 split 依次运行纯规则基线与真实 LLM Agent 全链路，输出可复核 Live 对比报告。"""
+    if split not in SPLITS:
+        _fail(f"未知 split {split!r}；可选 {', '.join(SPLITS)}。", 2)
+    if not dataset.is_file():
+        _fail(f"数据集文件不存在: {dataset}", 2)
+    if limit is not None and limit < 1:
+        _fail("--limit 必须为正整数。", 2)
+    if max_findings is not None and max_findings < 1:
+        _fail("--max-findings 必须为正整数。", 2)
+    if max_cost_cny is not None and (not math.isfinite(max_cost_cny) or max_cost_cny < 0):
+        _fail("--max-cost-cny 必须为有限非负数。", 2)
+    try:
+        loaded_dataset = load_dataset(dataset)
+    except DatasetError as exc:
+        _fail(str(exc), 1)
+    selected = loaded_dataset.cases_for_split(split)
+    if not selected:
+        _fail(f"split {split!r} 不包含任何 case。", 1)
+    if limit is not None:
+        selected = selected[:limit]
+        run_dataset = Dataset(
+            path=loaded_dataset.path,
+            cases=tuple(selected),
+            sha256=loaded_dataset.sha256,
+        )
+    else:
+        run_dataset = loaded_dataset
+
+    code_version = detect_code_version()
+    try:
+        rules_report = run_rules_eval(
+            run_dataset,
+            split,
+            rule_producer=_rule_producer,
+            mode="rules",
+            code_version=code_version,
+        )
+    except RunnerError as exc:
+        _fail(f"规则基线评测失败: {exc}", 1)
+
+    try:
+        from .ui.settings import SettingsError, SettingsManager
+
+        try:
+            effective_env = SettingsManager(Path.cwd(), environ=dict(os.environ)).effective_env()
+        except SettingsError as exc:
+            _fail(f"读取本地 .env 配置失败: {exc.message}", 2)
+        backend = None
+        try:
+            try:
+                backend = create_llm_backend_from_env(effective_env)
+            except LLMConfigError as exc:
+                _fail(
+                    f"live agent 后端配置错误（请先在设置页或 .env 配置模型与 API Key）: {exc}",
+                    2,
+                )
+            price_env_keys = (
+                "REPOGUARD_LLM_INPUT_CNY_PER_1K",
+                "REPOGUARD_LLM_OUTPUT_CNY_PER_1K",
+            )
+            price_table_version = (
+                "env-configured"
+                if any(str(effective_env.get(key, "")).strip() for key in price_env_keys)
+                else None
+            )
+            agent_note = (
+                "真实 LLM Agent 全链路（规则候选→Planner→Reviewer/Verifier→Reporter）；"
+                "结果受模型版本、思考参数、限流与网络影响；degraded 表示规则兜底而非真实模型收益。"
+            )
+            agent_report = run_agent_eval(
+                run_dataset,
+                split,
+                agent_runner=_build_agent_case_runner(backend, max_findings=max_findings),
+                prediction_source="agent_live",
+                price_table_version=price_table_version,
+                code_version=code_version,
+                agent_note=agent_note,
+                max_cost_cny=max_cost_cny,
+            )
+        except RunnerError as exc:
+            _fail(f"live agent 评测失败: {exc}", 1)
+        finally:
+            if backend is not None:
+                try:
+                    backend.close()
+                except Exception:  # noqa: BLE001 - 关闭失败不覆盖主结果
+                    pass
+    except typer.Exit:
+        raise
+
+    comparison = build_live_comparison(
+        rules_report=rules_report,
+        agent_report=agent_report,
+        model=describe_live_model(effective_env),
+        dataset_label=str(dataset),
+    )
+    try:
+        output_dir.mkdir(parents=True, exist_ok=True)
+        (output_dir / "comparison.json").write_text(
+            comparison_to_json(comparison), encoding="utf-8", newline="\n"
+        )
+        (output_dir / "comparison.md").write_text(
+            render_live_comparison_markdown(comparison), encoding="utf-8", newline="\n"
+        )
+        (output_dir / "rules-report.json").write_text(
+            report_to_json(rules_report), encoding="utf-8", newline="\n"
+        )
+        (output_dir / "agent-live-report.json").write_text(
+            report_to_json(agent_report), encoding="utf-8", newline="\n"
+        )
+    except OSError as exc:
+        _fail(f"无法写入 Live 对比报告 {output_dir}: {exc}", 1)
+    typer.echo(f"Live comparison written to {output_dir / 'comparison.md'} and comparison.json", err=True)
+    typer.echo(
+        json.dumps(
+            {
+                "split": split,
+                "cases": comparison.get("sample_count"),
+                "model": comparison.get("model"),
+                "rules": {k: comparison["rules"].get(k) for k in ("f1", "recall", "precision", "fp")},
+                "agent_live": {
+                    k: comparison["agent_live"].get(k)
+                    for k in ("f1", "recall", "precision", "fp", "degraded_runs", "schema_valid_rate_final", "llm_calls")
+                },
+            },
+            ensure_ascii=False,
+        ),
+        err=True,
+    )
 
 
 @feedback_app.command("stats")

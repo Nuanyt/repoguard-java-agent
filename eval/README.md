@@ -33,7 +33,14 @@ PYTHONUTF8=1 .venv/Scripts/python.exe -m repoguard eval \
 PYTHONUTF8=1 .venv/Scripts/python.exe -m repoguard eval \
   --dataset eval/cases_v1.jsonl --split val --mode agent --agent-backend offline \
   --output eval/reports/agent-offline-v1-val.json --markdown-output eval/reports/agent-offline-v1-val.md
+
+# Live 对比：同一 split 依次跑规则基线与真实 LLM Agent（需要 .env 中配置真实模型与 API Key）
+PYTHONUTF8=1 .venv/Scripts/python.exe -m repoguard eval-compare \
+  --dataset eval/cases_v1.jsonl --split val --max-findings 10 \
+  --max-cost-cny 1 --output-dir eval/reports/live-compare
 ```
+
+- Live 报告与口径说明见 [`docs/live-eval-v1.md`](../docs/live-eval-v1.md)；`eval-compare` 同时输出 `comparison.{json,md}`、`rules-report.json` 与 `agent-live-report.json`，所有指标可追溯到原始子报告。
 
 ## v0 历史记录（T1-2 ~ T1-5，Phase 2 T2-1 ~ T2-4，Phase 3 T3-1 ~ T3-6，T5-5 前）
 
