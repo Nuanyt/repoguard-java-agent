@@ -52,11 +52,11 @@ class _NoStoreStaticFiles(StaticFiles):
 
 
 def _asset_version() -> str:
-    """用静态资源最新 mtime 作为版本号，修改后自动破坏浏览器缓存。"""
+    """用静态资源（含 modules/ 子目录）最新 mtime 作为版本号，修改后自动破坏浏览器缓存。"""
     latest = 0
-    for name in ("app.js", "styles.css"):
+    for path in [*_STATIC_DIR.glob("*.js"), *_STATIC_DIR.glob("*.css"), *_STATIC_DIR.glob("modules/*.js"), *_STATIC_DIR.glob("modules/*.css")]:
         try:
-            latest = max(latest, int((_STATIC_DIR / name).stat().st_mtime))
+            latest = max(latest, int(path.stat().st_mtime))
         except OSError:
             continue
     return str(latest or 1)

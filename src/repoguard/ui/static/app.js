@@ -1,3 +1,5 @@
+import { flowStatusLabel, modelAdapterBrief, modelTierLabel, modelTierShort } from "./modules/ui-shared.js";
+import { summarizeAgentFlow } from "./modules/agent-flow.js";
 const UI_HEADER = { "X-RepoGuard-UI": "1" };
 const VIEW_TITLES = {
   dashboard: ["启动中心", "先扫描、看结果、再复盘；查看运行状态与常用入口"],
@@ -411,31 +413,6 @@ function renderStatusError(error) {
   card.append(el("div", "card-title", "无法读取服务状态"));
   card.append(el("div", "card-detail", error.message || "未知错误"));
   cards.append(card);
-}
-
-function modelTierLabel(tier) {
-  return ({
-    free_api: "免费 API",
-    paid_api: "付费 API",
-    local: "本地模型",
-    offline_stub: "离线 stub",
-    unknown: "未知档位",
-  })[String(tier || "unknown")] || "未知档位";
-}
-
-function modelTierShort(tier) {
-  return ({ free_api: "免费", paid_api: "付费", local: "本地", offline_stub: "离线" })[String(tier || "")] || "";
-}
-
-function modelAdapterBrief(adapter) {
-  const info = adapter && typeof adapter === "object" ? adapter : {};
-  const parts = [];
-  if (info.tier) parts.push(modelTierLabel(info.tier));
-  if (info.adapter) parts.push(`适配 ${info.adapter}`);
-  if (info.thinking_disabled) parts.push("已关闭思考");
-  if (info.max_retries != null) parts.push(`重试 ${info.max_retries} 次`);
-  if (info.concurrency_limit) parts.push(`并发 ${info.concurrency_limit}`);
-  return parts.join(" · ");
 }
 
 function renderHeader(status) {
@@ -3586,21 +3563,11 @@ function timelineEntrySummary(entry) {
   return parts.join(" · ");
 }
 
-function flowStatusLabel(status) {
-  const key = String(status || "").toLowerCase();
-  if (key === "completed" || key === "ok" || key === "success") return "已完成";
-  if (key === "degraded" || key === "partial" || key === "skipped") return "降级/跳过";
-  if (key === "failed" || key === "error") return "失败";
-  if (key === "running" || key === "started") return "进行中";
-  return key || "-";
-}
-
 function renderAgentFlow(payload) {
   const container = $("wb-agent-flow");
   if (!container) return;
-  const timeline = Array.isArray(payload && payload.timeline) ? payload.timeline : [];
-  const summary = [...timeline].reverse().find((entry) => entry && entry.step === "agent_summary");
-  if (!summary || !Array.isArray(summary.phases) || !summary.phases.length) {
+  const summary = summarizeAgentFlow(payload);
+  if (!summary) {
     container.replaceChildren();
     show(container, false);
     return;
@@ -3615,20 +3582,20 @@ function renderAgentFlow(payload) {
   for (const phase of summary.phases) {
     const card = el("div", `wb-agent-phase ${stepBadgeClass(phase.status).replace("badge-", "is-")}`);
     const top = el("div", "wb-agent-phase-top");
-    top.append(el("span", "wb-agent-phase-label", String(phase.label || phase.id || "-")));
+    top.append(el("span", "wb-agent-phase-label", phase.label));
     top.append(makeBadge(flowStatusLabel(phase.status), stepBadgeClass(phase.status)));
     card.append(top);
-    if (phase.role) card.append(el("div", "wb-agent-phase-role", String(phase.role)));
-    card.append(el("div", "wb-agent-phase-detail", String(phase.detail || "")));
+    if (phase.role) card.append(el("div", "wb-agent-phase-role", phase.role));
+    card.append(el("div", "wb-agent-phase-detail", phase.detail));
     grid.append(card);
   }
   container.append(grid);
-  if (summary.degrade_path) {
+  if (summary.degradePath) {
     container.append(
       el(
         "div",
         summary.status === "degraded" || summary.status === "failed" ? "wb-agent-flow-degrade is-warn" : "wb-agent-flow-degrade",
-        String(summary.degrade_path),
+        summary.degradePath,
       ),
     );
   }
