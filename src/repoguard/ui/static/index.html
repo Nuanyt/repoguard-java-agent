@@ -509,6 +509,7 @@
         <section id="view-github" class="view is-hidden" aria-label="GitHub 与 Worker">
           <nav class="subnav" aria-label="高级与实验室">
             <button type="button" class="subnav-item" data-view="settings">设置与模型</button>
+            <button type="button" class="subnav-item" data-view="diagnostics">环境自检</button>
             <button type="button" class="subnav-item" data-view="skills">能力中心</button>
             <button type="button" class="subnav-item" data-view="eval">评测任务</button>
             <button type="button" class="subnav-item" data-view="index">索引任务</button>
@@ -619,6 +620,7 @@
         <section id="view-eval" class="view is-hidden" aria-label="评测任务">
           <nav class="subnav" aria-label="高级与实验室">
             <button type="button" class="subnav-item" data-view="settings">设置与模型</button>
+            <button type="button" class="subnav-item" data-view="diagnostics">环境自检</button>
             <button type="button" class="subnav-item" data-view="skills">能力中心</button>
             <button type="button" class="subnav-item is-active" data-view="eval">评测任务</button>
             <button type="button" class="subnav-item" data-view="index">索引任务</button>
@@ -698,6 +700,7 @@
         <section id="view-index" class="view is-hidden" aria-label="索引任务">
           <nav class="subnav" aria-label="高级与实验室">
             <button type="button" class="subnav-item" data-view="settings">设置与模型</button>
+            <button type="button" class="subnav-item" data-view="diagnostics">环境自检</button>
             <button type="button" class="subnav-item" data-view="skills">能力中心</button>
             <button type="button" class="subnav-item" data-view="eval">评测任务</button>
             <button type="button" class="subnav-item is-active" data-view="index">索引任务</button>
@@ -758,6 +761,7 @@
         <section id="view-mcp" class="view is-hidden" aria-label="MCP 配置">
           <nav class="subnav" aria-label="高级与实验室">
             <button type="button" class="subnav-item" data-view="settings">设置与模型</button>
+            <button type="button" class="subnav-item" data-view="diagnostics">环境自检</button>
             <button type="button" class="subnav-item" data-view="skills">能力中心</button>
             <button type="button" class="subnav-item" data-view="eval">评测任务</button>
             <button type="button" class="subnav-item" data-view="index">索引任务</button>
@@ -816,6 +820,7 @@
         <section id="view-settings" class="view is-hidden" aria-label="设置与模型">
           <nav class="subnav" aria-label="高级与实验室">
             <button type="button" class="subnav-item is-active" data-view="settings">设置与模型</button>
+            <button type="button" class="subnav-item" data-view="diagnostics">环境自检</button>
             <button type="button" class="subnav-item" data-view="skills">能力中心</button>
             <button type="button" class="subnav-item" data-view="eval">评测任务</button>
             <button type="button" class="subnav-item" data-view="index">索引任务</button>
@@ -894,9 +899,45 @@
           </div>
         </section>
 
+        <section id="view-diagnostics" class="view is-hidden" aria-label="环境自检">
+          <nav class="subnav" aria-label="高级与实验室">
+            <button type="button" class="subnav-item" data-view="settings">设置与模型</button>
+            <button type="button" class="subnav-item is-active" data-view="diagnostics">环境自检</button>
+            <button type="button" class="subnav-item" data-view="skills">能力中心</button>
+            <button type="button" class="subnav-item" data-view="eval">评测任务</button>
+            <button type="button" class="subnav-item" data-view="index">索引任务</button>
+            <button type="button" class="subnav-item" data-view="github">GitHub 与 Worker</button>
+            <button type="button" class="subnav-item" data-view="mcp">MCP 配置</button>
+            <button type="button" class="subnav-item" data-view="docker">部署与 Docker</button>
+          </nav>
+          <div class="section-head page-lead-row">
+            <p class="page-lead">检查本地运行环境：端口监听、代理环境变量、TLS/CA 证书与模型配置/连接状态；自检只读、不返回密钥，TLS 探测只做握手不发送业务请求。</p>
+            <div class="inline-actions">
+              <button type="button" id="diag-refresh-btn" class="btn btn-small">刷新本地检查</button>
+              <button type="button" id="diag-probe-btn" class="btn btn-primary btn-small">运行自检（含 TLS 探测）</button>
+              <button type="button" id="diag-to-settings-btn" class="btn btn-small" data-goto="settings">前往设置与模型</button>
+            </div>
+          </div>
+          <div id="diag-error" class="alert alert-error is-hidden" role="alert"></div>
+          <div id="diagnostics-summary" class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>自检摘要</h3>
+                <p id="diagnostics-summary-text" class="panel-sub">正在读取环境自检结果...</p>
+              </div>
+              <span id="diagnostics-overall" class="badge badge-grey">待检查</span>
+            </div>
+            <p class="notice">提示：模型真实连通性测试请在「设置与模型」点击“测试 LLM 连接”；TLS 探测默认目标为 api.github.com:443，可在代理/加速工具调整后反复运行。</p>
+          </div>
+          <div id="diagnostics-grid" class="card-grid diagnostics-grid">
+            <div class="card skeleton-card">正在读取环境自检结果...</div>
+          </div>
+        </section>
+
         <section id="view-skills" class="view is-hidden" aria-label="能力中心">
           <nav class="subnav" aria-label="高级与实验室">
             <button type="button" class="subnav-item" data-view="settings">设置与模型</button>
+            <button type="button" class="subnav-item" data-view="diagnostics">环境自检</button>
             <button type="button" class="subnav-item is-active" data-view="skills">能力中心</button>
             <button type="button" class="subnav-item" data-view="eval">评测任务</button>
             <button type="button" class="subnav-item" data-view="index">索引任务</button>
@@ -997,6 +1038,7 @@
         <section id="view-docker" class="view is-hidden" aria-label="部署与 Docker">
           <nav class="subnav" aria-label="高级与实验室">
             <button type="button" class="subnav-item" data-view="settings">设置与模型</button>
+            <button type="button" class="subnav-item" data-view="diagnostics">环境自检</button>
             <button type="button" class="subnav-item" data-view="skills">能力中心</button>
             <button type="button" class="subnav-item" data-view="eval">评测任务</button>
             <button type="button" class="subnav-item" data-view="index">索引任务</button>

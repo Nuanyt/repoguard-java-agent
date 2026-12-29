@@ -10,6 +10,7 @@ const VIEW_TITLES = {
   index: ["索引任务（实验室）", "低频可选：仓库只读索引构建与上下文检索缓存"],
   mcp: ["MCP 配置（集成）", "生成 stdio 客户端配置、查看工具并执行只读自检"],
   settings: ["设置与模型", "常用配置优先；付费/免费/本地模型适配与连接状态"],
+  diagnostics: ["环境自检", "端口、代理、TLS 证书与模型配置/连接状态自检"],
   skills: ["能力中心（实验室）", "内置能力清单、覆盖规则与启用开关"],
   quality: ["质量看板", "历史扫描、反馈统计与离线/live 评测汇总"],
   docker: ["部署与 Docker（可选）", "Docker Compose 只读状态与脱敏日志"],
@@ -20,7 +21,7 @@ const VIEW_GROUPS = {
   dashboard: { nav: "dashboard", views: ["dashboard"] },
   scan: { nav: "scan", views: ["scan", "workbench"] },
   history: { nav: "history", views: ["history", "quality"] },
-  advanced: { nav: "advanced", views: ["settings", "skills", "eval", "index", "github", "mcp", "docker"] },
+  advanced: { nav: "advanced", views: ["settings", "diagnostics", "skills", "eval", "index", "github", "mcp", "docker"] },
 };
 const VIEW_NAV = {
   dashboard: "dashboard",
@@ -29,6 +30,7 @@ const VIEW_NAV = {
   history: "history",
   quality: "history",
   settings: "advanced",
+  diagnostics: "advanced",
   skills: "advanced",
   eval: "advanced",
   index: "advanced",
@@ -374,6 +376,8 @@ function setView(view) {
     loadMcpPage();
   } else if (view === "settings") {
     loadSettingsPage();
+  } else if (view === "diagnostics") {
+    loadDiagnostics(false);
   } else if (view === "skills") {
     loadSkillsCatalog();
   } else if (view === "quality") {
@@ -4781,6 +4785,84 @@ function renderSettingsPage(data) {
   renderSettingsSection("settings-service-fields", data, "service");
 }
 
+async function loadDiagnostics(probe) {
+  setError($("diag-error"), "");
+  const summaryText = $("diagnostics-summary-text");
+  if (summaryText) summaryText.textContent = probe ? "正在运行 TLS 探测与环境自检..." : "正在读取本地环境自检结果...";
+  try {
+    const data = await apiFetch(`/ui/api/diagnostics${probe ? "?probe=1" : ""}`);
+    renderDiagnostics(data);
+  } catch (error) {
+    setError($("diag-error"), `环境自检失败：${error.message || "未知错误"}`);
+    if (summaryText) summaryText.textContent = "自检失败，请查看错误信息后重试。";
+  }
+}
+
+function diagStatusLabel(status) {
+  return ({ ok: "正常", warn: "建议关注", error: "异常" })[String(status || "")] || String(status || "-");
+}
+
+function renderDiagnostics(data) {
+  const summaryNode = $("diagnostics-summary");
+  const summaryText = $("diagnostics-summary-text");
+  const overallBadge = $("diagnostics-overall");
+  const grid = $("diagnostics-grid");
+  if (!data || !grid) return;
+  const overall = String(data.overall || "warn");
+  if (overallBadge) {
+    overallBadge.textContent = diagStatusLabel(overall);
+    overallBadge.className = `badge ${overall === "ok" ? "badge-ok" : overall === "error" ? "badge-danger" : "badge-warn"}`;
+  }
+  if (summaryText) {
+    const runtime = data.runtime || {};
+    const service = data.service || {};
+    const probe = data.tls_probe;
+    const generated = data.generated_at ? ` · 生成时间 ${formatTime(data.generated_at)}` : "";
+    summaryText.textContent = [
+      `总体：${diagStatusLabel(overall)}`,
+      `Python ${runtime.python || "-"}`,
+      `项目根 ${runtime.project_root || "-"}`,
+      `.env ${runtime.env_file_exists ? "存在" : "未创建"}`,
+      `监听 ${service.host || "-"}:${service.runtime_port ?? "-"}`,
+      probe ? `TLS 探测：${probe.ok ? `通过（${probe.latency_ms ?? "-"} ms）` : `失败 ${probe.error_code || ""}`}` : "TLS 探测：未执行（点击“运行自检（含 TLS 探测）”）",
+      generated.trim(),
+    ].filter(Boolean).join(" · ");
+  }
+  grid.replaceChildren();
+  for (const check of Array.isArray(data.checks) ? data.checks : []) {
+    const status = String(check.status || "warn");
+    const badgeClass = status === "ok" ? "badge-ok" : status === "error" ? "badge-danger" : "badge-warn";
+    const card = el("div", `card diag-card diag-${status}`);
+    const head = el("div", "card-head");
+    head.append(el("span", "card-title", check.title || check.id || "-"));
+    head.append(makeBadge(diagStatusLabel(status), badgeClass));
+    card.append(head);
+    card.append(el("div", "card-detail", String(check.detail || "")));
+    if (check.hint) card.append(el("div", "field-help diag-hint", String(check.hint)));
+    grid.append(card);
+  }
+  if (!grid.children.length) {
+    grid.append(el("div", "card skeleton-card", "没有可展示的自检项"));
+  }
+  if (summaryNode && !summaryNode.querySelector(".diag-policy")) {
+    const model = data.model || {};
+    const adapter = model.adapter_detail || {};
+    const note = el("p", "field-help diag-policy");
+    note.textContent = `模型适配策略：${modelProviderLabel(model)} / ${adapter.adapter || "-"}${adapter.decision_reason ? ` · ${adapter.decision_reason}` : ""}`;
+    summaryNode.append(note);
+  } else if (summaryNode) {
+    const model = data.model || {};
+    const adapter = model.adapter_detail || {};
+    const note = summaryNode.querySelector(".diag-policy");
+    if (note) note.textContent = `模型适配策略：${modelProviderLabel(model)} / ${adapter.adapter || "-"}${adapter.decision_reason ? ` · ${adapter.decision_reason}` : ""}`;
+  }
+}
+
+function modelProviderLabel(model) {
+  const info = model || {};
+  return `${info.provider || "-"} / ${info.model || "-"}`;
+}
+
 async function loadSettingsPage() {
   setError($("settings-error"), "");
   try {
@@ -5196,6 +5278,8 @@ async function loadDockerPage(options = {}) {
 function bindP3Events() {
   if ($("skills-refresh-btn")) $("skills-refresh-btn").addEventListener("click", () => loadSkillsCatalog());
   if ($("quality-refresh-btn")) $("quality-refresh-btn").addEventListener("click", () => loadQualityDashboard());
+  if ($("diag-refresh-btn")) $("diag-refresh-btn").addEventListener("click", () => loadDiagnostics(false));
+  if ($("diag-probe-btn")) $("diag-probe-btn").addEventListener("click", () => loadDiagnostics(true));
   if ($("quality-export-feedback-btn")) {
     $("quality-export-feedback-btn").addEventListener("click", async () => {
       try {

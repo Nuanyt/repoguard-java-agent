@@ -106,7 +106,7 @@ def test_dashboard_navigation_groups_and_tabs(page, ui_server):
     page.locator('.nav-item[data-nav="advanced"]').click()
     page.wait_for_function("() => document.getElementById('top-title').textContent.includes('设置与模型')")
     advanced_tabs = page.locator('#view-settings .subnav-item').all_inner_texts()
-    assert advanced_tabs == ["设置与模型", "能力中心", "评测任务", "索引任务", "GitHub 与 Worker", "MCP 配置", "部署与 Docker"]
+    assert advanced_tabs == ["设置与模型", "环境自检", "能力中心", "评测任务", "索引任务", "GitHub 与 Worker", "MCP 配置", "部署与 Docker"]
     page.locator('#view-settings .subnav-item[data-view="eval"]').click()
     page.wait_for_function("() => document.getElementById('top-title').textContent.includes('评测任务')")
     page.locator('.nav-item[data-nav="history"]').click()
@@ -168,6 +168,29 @@ def test_settings_templates_and_active_model_card(page, ui_server):
     assert page.locator('.settings-input[data-env-key="REPOGUARD_LLM_PROVIDER"]').input_value() == "openai-compatible"
     assert "open.bigmodel.cn/api/paas/v4" in page.locator('.settings-input[data-env-key="REPOGUARD_LLM_BASE_URL"]').input_value()
     assert page.locator('[data-llm-template="deepseek"]').inner_text().find("付费") >= 0
+
+
+def test_diagnostics_page_runs_local_checks_and_tls_probe(page, ui_server):
+    _goto(page, ui_server, "?view=diagnostics")
+    page.wait_for_function(
+        "() => !document.getElementById('diagnostics-summary-text').textContent.includes('正在读取')",
+        timeout=15000,
+    )
+    page.wait_for_selector("#diagnostics-grid .diag-card", timeout=10000)
+    titles = page.locator("#diagnostics-grid .diag-card .card-title").all_inner_texts()
+    assert "本地端口与监听" in titles
+    assert "代理环境变量" in titles
+    assert "TLS 与 CA 证书" in titles
+    assert "模型配置与连通性" in titles
+    assert page.locator("#diagnostics-overall").inner_text() in ("正常", "建议关注", "异常")
+    page.locator("#diag-probe-btn").click()
+    page.wait_for_function(
+        "() => { const t = document.getElementById('diagnostics-summary-text').textContent; return !t.includes('正在运行') && t.includes('TLS 探测：'); }",
+        timeout=20000,
+    )
+    summary = page.locator("#diagnostics-summary-text").inner_text()
+    assert "TLS 探测：通过" in summary or "TLS 探测：失败" in summary
+    assert page.locator("#diagnostics-grid .diag-card").count() >= 4
 
 
 def test_quality_dashboard_and_feedback_regression_download(page, ui_server):

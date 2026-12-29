@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
 from typing import Any, AsyncIterator, Mapping
 
@@ -461,6 +462,23 @@ def register_scan_routes(api: FastAPI) -> None:
         payload: UIScanFeedbackRequest,
     ) -> JSONResponse:
         return _feedback_response(request, scan_id, payload)
+
+    @api.get("/ui/api/diagnostics", response_model=None)
+    def ui_diagnostics(
+        request: Request,
+        probe: bool = Query(default=False),
+    ) -> JSONResponse:
+        """环境自检：端口、代理、TLS/CA、模型状态；probe=1 时执行只读 TLS 握手探测。"""
+        from .diagnostics import collect_diagnostics
+
+        payload = collect_diagnostics(
+            settings_manager=getattr(request.app.state, "settings_manager", None),
+            settings=getattr(request.app.state, "settings", None),
+            port=request.url.port,
+            environ=dict(os.environ),
+            probe_network=bool(probe),
+        )
+        return JSONResponse(status_code=200, content=payload, headers={"Cache-Control": "no-store"})
 
     @api.get("/ui/api/feedback/stats", response_model=None)
     def ui_feedback_stats(request: Request) -> JSONResponse:

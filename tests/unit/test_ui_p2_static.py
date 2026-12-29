@@ -207,11 +207,11 @@ def test_grouped_navigation_and_simplified_layout_static():
         assert f'data-nav="{nav}"' in html, nav
     for old_nav in ("tasks", "integrations", "config"):
         assert f'data-nav="{old_nav}"' not in html, old_nav
-    for view in ("scan", "workbench", "history", "quality", "eval", "index", "github", "mcp", "docker", "skills", "settings"):
+    for view in ("scan", "workbench", "history", "quality", "eval", "index", "github", "mcp", "docker", "skills", "settings", "diagnostics"):
         assert f'data-view="{view}"' in html, view
-    assert html.count('class="subnav-item') >= 11
+    assert html.count('class="subnav-item') >= 12
     assert "VIEW_GROUPS" in js and "groupLastView" in js
-    assert 'advanced: { nav: "advanced", views: ["settings", "skills", "eval", "index", "github", "mcp", "docker"] }' in js
+    assert 'advanced: { nav: "advanced", views: ["settings", "diagnostics", "skills", "eval", "index", "github", "mcp", "docker"] }' in js
     assert "SETTINGS_CORE_FIELDS" in js and "settings-advanced" in js and "changedOnly" in js
     assert "mcp-layout" in html and "mcp-tool-card" in js
     assert ".subnav {" in css and ".settings-advanced {" in css and ".mcp-layout {" in css
@@ -253,5 +253,17 @@ def test_agent_flow_and_feedback_regression_ui_static():
             Path(__file__).resolve().parents[2] / "src" / "repoguard"
         ).joinpath("storage", "repository.py").read_text(encoding="utf-8")
     assert ".wb-agent-flow {" in css and ".wb-agent-flow-grid {" in css
+
+
+def test_diagnostics_page_and_api_static():
+    html, js, css = _static_texts()
+    for required in ("view-diagnostics", "diagnostics-summary", "diagnostics-grid", "diag-probe-btn", "diag-refresh-btn"):
+        assert required in html, required
+    assert "loadDiagnostics" in js and "/ui/api/diagnostics" in js and "renderDiagnostics" in js
+    assert ".diagnostics-grid {" in css
+    routes = (
+        Path(__file__).resolve().parents[2] / "src" / "repoguard" / "ui" / "scan_routes.py"
+    ).read_text(encoding="utf-8")
+    assert "/ui/api/diagnostics" in routes and "collect_diagnostics" in routes
     assert "quality-eval-item" in js and ".quality-eval-item" in css
     assert "REPOGUARD_CA_BUNDLE" in js

@@ -4355,6 +4355,39 @@ input[type="file"]::file-selector-button:hover {
 }
 
 /* --------------------------------------------------------------------------
+   Environment diagnostics page
+   -------------------------------------------------------------------------- */
+.diagnostics-grid {
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+}
+
+.diag-card {
+  border-left: 3px solid var(--primary);
+}
+
+.diag-card.diag-ok {
+  border-left-color: #16a34a;
+}
+
+.diag-card.diag-warn {
+  border-left-color: #d97706;
+}
+
+.diag-card.diag-error {
+  border-left-color: #dc2626;
+}
+
+.diag-hint {
+  display: block;
+  margin-top: 6px;
+  line-height: 1.55;
+}
+
+.diag-policy {
+  margin: 8px 0 0;
+}
+
+/* --------------------------------------------------------------------------
    Reduced motion: skip enter/transition animations
    -------------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
