@@ -279,6 +279,7 @@ class ScanSnapshot:
     expires_at: str = ""
     limits: ScanLimits = field(default_factory=ScanLimits)
     warnings: tuple[str, ...] = ()
+    index_cache_file: str = ""
 
     def file_map(self) -> dict[str, SnapshotFile]:
         return {item.file_path: item for item in self.files}

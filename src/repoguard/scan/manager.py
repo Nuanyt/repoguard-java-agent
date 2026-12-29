@@ -691,6 +691,14 @@ class ScanManager:
         is_dir = bool(getattr(source, "is_directory", False))
         scope = "selection" if selection is not None else ("folder" if is_dir else "file")
         target_scope = "selection" if selection is not None else ("folder" if is_dir else "whole_file")
+        index_cache_file = ""
+        if is_dir:
+            try:
+                candidate_cache = Path(raw_path).expanduser().resolve() / ".repoguard" / "index" / "index.json"
+                if candidate_cache.is_file():
+                    index_cache_file = str(candidate_cache)
+            except OSError:
+                index_cache_file = ""
         scan_id = self._new_scan_id()
         snapshot = ScanSnapshot(
             scan_id=scan_id,
@@ -707,6 +715,7 @@ class ScanManager:
             expires_at=iso_after(self.limits.source_cache_ttl_s),
             limits=self.limits,
             warnings=source.warnings,
+            index_cache_file=index_cache_file,
         )
         record = self._prepare_record(
             source=snapshot.source,

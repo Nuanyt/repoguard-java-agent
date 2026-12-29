@@ -1,7 +1,7 @@
 {
   "schema_version": "eval-report-0.1",
-  "run_id": "20261229T030912Z-val-agent-d384104d",
-  "created_at": "2026-12-29T03:09:12Z",
+  "run_id": "20261229T032400Z-val-agent-c0e46060",
+  "created_at": "2026-12-29T03:24:00Z",
   "metadata": {
     "mode": "agent",
     "scorer_version": "eval-rubric-v0.1",
@@ -10,7 +10,7 @@
     "dataset_hash": "sha256:256e92090215a5c86018f57a9d21abb2cf0dc2fde5a4220d4ca97cfcd715ae52",
     "split": "val",
     "split_manifest_hash": "sha256:0b7f9e89a216051f604151923c56c62bc530f342610dc6bd9e56040898621bbd",
-    "code_version": "706ca47d647e4feb8e8caa669ae86c7b4ba2fff9+dirty",
+    "code_version": "342c7961276ec2e609e1072fb3530e53e89f97aa+dirty",
     "prediction_source": "agent_live",
     "annotation_versions": [
       "benchmark-v1.0"
@@ -20,9 +20,9 @@
       "provider": "openai-compatible",
       "name": "glm-4.7-flash",
       "temperature": 0.0,
-      "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b"
+      "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef"
     },
-    "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+    "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
     "temperature": 0.0,
     "price_table_version": "env-configured"
   },
@@ -354,8 +354,8 @@
         "macro_f1": 0.9722222222222222,
         "macro_f1_rule_count": 12,
         "severe_label_count": 12,
-        "severe_tp": 11,
-        "severe_recall": 0.9166666666666666,
+        "severe_tp": 12,
+        "severe_recall": 1.0,
         "fp_ratio": 0.0,
         "negative_cases_count": 10,
         "negative_triggered_cases": 0,
@@ -365,7 +365,7 @@
         "hard_negative_trigger_rate": 0.0,
         "invalid_predictions": 0,
         "dedup_dropped": 0,
-        "schema_valid_rate": 0.9285714285714286
+        "schema_valid_rate": 0.9642857142857143
       },
       "by_rule": [
         {
@@ -543,15 +543,15 @@
           "category": "concurrency",
           "default_severity": "HIGH",
           "label_count": 2,
-          "tp": 1,
+          "tp": 2,
           "fp": 0,
-          "fn": 1,
+          "fn": 0,
           "precision": 1.0,
-          "recall": 0.5,
-          "f1": 0.6666666666666666,
+          "recall": 1.0,
+          "f1": 1.0,
           "severe_label_count": 2,
-          "severe_tp": 1,
-          "severe_recall": 0.5,
+          "severe_tp": 2,
+          "severe_recall": 1.0,
           "macro_included": true,
           "negative_fp_findings": 0
         },
@@ -560,12 +560,12 @@
           "category": "serialization",
           "default_severity": "MEDIUM",
           "label_count": 2,
-          "tp": 2,
+          "tp": 1,
           "fp": 0,
-          "fn": 0,
+          "fn": 1,
           "precision": 1.0,
-          "recall": 1.0,
-          "f1": 1.0,
+          "recall": 0.5,
+          "f1": 0.6666666666666666,
           "severe_label_count": 0,
           "severe_tp": 0,
           "severe_recall": null,
@@ -600,7 +600,7 @@
     "p95_latency_ms": {
       "comparator": "<=",
       "threshold": 30000,
-      "actual": 16702.242099912837,
+      "actual": 16767.155200010166,
       "met": true,
       "scope": "real_only"
     },
@@ -614,7 +614,7 @@
     "schema_valid_rate_final": {
       "comparator": ">=",
       "threshold": 0.99,
-      "actual": 0.9285714285714286,
+      "actual": 0.9642857142857143,
       "met": false,
       "scope": "all_structured_tasks"
     },
@@ -625,54 +625,61 @@
     "failed_cases": [],
     "degraded_runs": 5,
     "degraded_reasons": {
-      "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied": 3,
-      "planner_degraded: llm_error(LLM_TRANSIENT_ERROR): openai-compatible HTTP 429": 2
+      "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied": 4,
+      "planner_degraded: llm_error(LLM_TRANSIENT_ERROR): openai-compatible HTTP 429": 1
     },
     "degraded_reason_categories": {
-      "batch_failed": 3,
-      "llm_error": 2
+      "batch_failed": 4,
+      "llm_error": 1
     },
     "degraded_typical": [
       {
+        "case_id": "v-pos-03",
+        "status": "degraded",
+        "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
+      },
+      {
         "case_id": "v-pos-04",
         "status": "degraded",
         "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
       },
       {
-        "case_id": "v-pos-06",
+        "case_id": "v-pos-09",
         "status": "degraded",
-        "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
+        "degrade_reason": "planner_degraded: llm_error(LLM_TRANSIENT_ERROR): openai-compatible HTTP 429"
       },
       {
         "case_id": "v-pos-11",
         "status": "degraded",
-        "degrade_reason": "planner_degraded: llm_error(LLM_TRANSIENT_ERROR): openai-compatible HTTP 429"
+        "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
       },
       {
         "case_id": "v-pos-13",
         "status": "degraded",
         "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
-      },
-      {
-        "case_id": "v-pos-14",
-        "status": "degraded",
-        "degrade_reason": "planner_degraded: llm_error(LLM_TRANSIENT_ERROR): openai-compatible HTTP 429"
       }
     ],
-    "planner_degraded_runs": 2,
+    "planner_degraded_runs": 1,
     "planner_sources": {
       "empty": 10,
-      "heuristic": 2,
-      "llm": 12
+      "heuristic": 1,
+      "llm": 13
     },
-    "used_fallback_runs": 3,
+    "used_fallback_runs": 4,
     "timeout_or_budget_runs": 5,
     "timeout_or_budget_reasons": {
-      "batch_or_planner_failed": 3,
-      "planner_error": 2
+      "batch_or_planner_failed": 4,
+      "planner_error": 1
     },
     "timeout_or_budget_typical": [
       {
+        "case_id": "v-pos-03",
+        "timeout_or_budget_reasons": [
+          "batch_or_planner_failed"
+        ],
+        "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
+      },
+      {
         "case_id": "v-pos-04",
         "timeout_or_budget_reasons": [
           "batch_or_planner_failed"
@@ -680,18 +687,18 @@
         "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
       },
       {
-        "case_id": "v-pos-06",
-        "timeout_or_budget_reasons": [
-          "batch_or_planner_failed"
-        ],
-        "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
-      },
-      {
-        "case_id": "v-pos-11",
+        "case_id": "v-pos-09",
         "timeout_or_budget_reasons": [
           "planner_error"
         ],
         "degrade_reason": "planner_degraded: llm_error(LLM_TRANSIENT_ERROR): openai-compatible HTTP 429"
+      },
+      {
+        "case_id": "v-pos-11",
+        "timeout_or_budget_reasons": [
+          "batch_or_planner_failed"
+        ],
+        "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
       },
       {
         "case_id": "v-pos-13",
@@ -699,19 +706,12 @@
           "batch_or_planner_failed"
         ],
         "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
-      },
-      {
-        "case_id": "v-pos-14",
-        "timeout_or_budget_reasons": [
-          "planner_error"
-        ],
-        "degrade_reason": "planner_degraded: llm_error(LLM_TRANSIENT_ERROR): openai-compatible HTTP 429"
       }
     ],
     "harness_failed_cases": 0,
-    "dropped_by_verifier": 4,
+    "dropped_by_verifier": 6,
     "dropped_by_verifier_reasons": {
-      "evidence_quote_mismatch": 4
+      "evidence_quote_mismatch": 6
     },
     "dropped_by_verifier_typical": [
       {
@@ -719,19 +719,38 @@
         "index": 0,
         "rule_id": "CC-002",
         "file_path": "src/main/java/com/repoguard/shop/stock/StockDeductService.java",
-        "line_start": 19,
-        "line_end": 23,
+        "line_start": 20,
+        "line_end": 22,
         "reasons": [
           {
             "code": "evidence_quote_mismatch",
-            "message": "evidence_refs[0].quote does not occur in src/main/java/com/repoguard/shop/stock/StockDeductService.java:19-23",
+            "message": "evidence_refs[0].quote does not occur in src/main/java/com/repoguard/shop/stock/StockDeductService.java:20-22",
             "path": "evidence_refs[0].quote"
           }
         ],
         "reason_codes": [
           "evidence_quote_mismatch"
         ],
-        "attempt": 1
+        "attempt": 2
+      },
+      {
+        "case_id": "v-pos-03",
+        "index": 1,
+        "rule_id": "CC-002",
+        "file_path": "src/main/java/com/repoguard/shop/stock/StockDeductService.java",
+        "line_start": 28,
+        "line_end": 30,
+        "reasons": [
+          {
+            "code": "evidence_quote_mismatch",
+            "message": "evidence_refs[0].quote does not occur in src/main/java/com/repoguard/shop/stock/StockDeductService.java:28-30",
+            "path": "evidence_refs[0].quote"
+          }
+        ],
+        "reason_codes": [
+          "evidence_quote_mismatch"
+        ],
+        "attempt": 2
       },
       {
         "case_id": "v-pos-04",
@@ -753,16 +772,35 @@
         "attempt": 2
       },
       {
-        "case_id": "v-pos-06",
+        "case_id": "v-pos-11",
         "index": 0,
         "rule_id": "CA-001",
-        "file_path": "src/main/java/com/repoguard/shop/product/ProductQueryService.java",
+        "file_path": "src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java",
         "line_start": 24,
-        "line_end": 41,
+        "line_end": 26,
         "reasons": [
           {
             "code": "evidence_quote_mismatch",
-            "message": "evidence_refs[0].quote does not occur in src/main/java/com/repoguard/shop/product/ProductQueryService.java:24-41",
+            "message": "evidence_refs[0].quote does not occur in src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java:24-26",
+            "path": "evidence_refs[0].quote"
+          }
+        ],
+        "reason_codes": [
+          "evidence_quote_mismatch"
+        ],
+        "attempt": 2
+      },
+      {
+        "case_id": "v-pos-11",
+        "index": 1,
+        "rule_id": "CA-002",
+        "file_path": "src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java",
+        "line_start": 24,
+        "line_end": 26,
+        "reasons": [
+          {
+            "code": "evidence_quote_mismatch",
+            "message": "evidence_refs[0].quote does not occur in src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java:24-26",
             "path": "evidence_refs[0].quote"
           }
         ],
@@ -799,19 +837,19 @@
     "dedup_dropped": [],
     "schema_applicable": true,
     "structured_tasks": 28,
-    "structured_first_pass_legal": 25,
-    "structured_final_legal": 26,
+    "structured_first_pass_legal": 26,
+    "structured_final_legal": 27,
     "structured_retry_legal": 1,
-    "structured_finally_illegal": 2,
-    "schema_valid_rate_first": 0.8928571428571429,
-    "schema_valid_rate_final": 0.9285714285714286,
+    "structured_finally_illegal": 1,
+    "schema_valid_rate_first": 0.9285714285714286,
+    "schema_valid_rate_final": 0.9642857142857143,
     "schema_failure_reasons": {
-      "transport_error": 2
+      "transport_error": 1
     },
     "schema_failure_reasons_top": [
       {
         "reason": "transport_error",
-        "count": 2
+        "count": 1
       }
     ],
     "schema_note": "真实 LLM Agent 全链路（规则候选→Planner→Reviewer/Verifier→Reporter）；结果受模型版本、思考参数、限流与网络影响；degraded 表示规则兜底而非真实模型收益。 Schema 合法率按任务级统计（Planner 与每个 Reviewer 批次各计 1 个任务，最多 1 次重试）。"
@@ -819,37 +857,37 @@
   "latency": {
     "measurement_scope": "逐 case 计时（agent 全链路：规则候选 + Planner + Reviewer/Verifier + Reporter，含结构化重试；不含数据集加载与报告写出）。",
     "samples_ms": [
-      195.3757000155747,
-      176.6359000466764,
-      183.9522998780012,
-      200.91330003924668,
-      183.47729998640716,
-      172.39359999075532,
-      202.75779999792576,
-      177.6262999046594,
-      182.91130010038614,
-      213.59540009871125,
-      9209.463500184938,
-      10735.786100151017,
-      16956.554000033066,
-      14944.655800005421,
-      6898.779799928889,
-      13597.441699821502,
-      7382.680400041863,
-      13076.015699887648,
-      12107.999600004405,
-      4551.750599872321,
-      16521.523399977013,
-      4366.524300072342,
-      16702.242099912837,
-      10725.825800094754
+      277.35230000689626,
+      234.88020012155175,
+      224.11569999530911,
+      261.71180000528693,
+      255.06009999662638,
+      235.53659999743104,
+      225.98899994045496,
+      233.82469988428056,
+      214.8271999321878,
+      301.14250001497567,
+      5776.9036998506635,
+      5917.715599993244,
+      15941.217900021002,
+      16767.155200010166,
+      6320.873299846426,
+      6347.283500013873,
+      13854.144399985671,
+      6932.532799895853,
+      12145.268199965358,
+      18649.72299989313,
+      16535.2978000883,
+      6216.763899894431,
+      13205.946000060067,
+      6161.084200022742
     ],
     "sample_count": 24,
-    "p50_ms": 4551.750599872321,
-    "p95_ms": 16702.242099912837,
+    "p50_ms": 5917.715599993244,
+    "p95_ms": 16767.155200010166,
     "failed_case_count": 0,
     "failed_case_samples_ms": [],
-    "wall_ms": 159666.94179992191,
+    "wall_ms": 153236.42009985633,
     "failure_rate": 0.0,
     "survivorship_bias_warning": false
   },
@@ -860,26 +898,26 @@
     "max_cost_per_case_cny": 0.0,
     "avg_cost_per_pr_cny": 0.0,
     "max_cost_per_pr_cny": 0.0,
-    "token_in": 39095,
-    "token_out": 8298,
-    "llm_calls": 48,
+    "token_in": 62091,
+    "token_out": 9221,
+    "llm_calls": 41,
     "price_table_version": "env-configured",
     "note": "按 Planner + Reviewer（含重试）实际 LLM 调用 token 与配置单价估算；本次设置评测预算上限 max_cost_cny=1，累计成本 0.0 CNY，因预算上限跳过 0 个 case（预算在 case 间检查，单个 case 可能小幅超出上限）。"
   },
   "failure_analysis": {
     "fn_by_rule": {
-      "CC-002": 1
+      "SE-001": 1
     },
     "fp_by_reason": {},
     "invalid_prediction_reasons": {},
     "typical_fn_cases": [
       {
-        "case_id": "v-pos-03",
-        "rule_id": "CC-002",
-        "label_id": "v-pos-03:L001",
-        "file_path": "src/main/java/com/repoguard/shop/stock/StockDeductService.java",
-        "line_start": 20,
-        "line_end": 22
+        "case_id": "v-pos-05",
+        "rule_id": "SE-001",
+        "label_id": "v-pos-05:L002",
+        "file_path": "src/main/java/com/repoguard/shop/order/vo/OrderVO.java",
+        "line_start": 6,
+        "line_end": 6
       }
     ],
     "typical_fp_cases": [],
@@ -891,19 +929,38 @@
         "index": 0,
         "rule_id": "CC-002",
         "file_path": "src/main/java/com/repoguard/shop/stock/StockDeductService.java",
-        "line_start": 19,
-        "line_end": 23,
+        "line_start": 20,
+        "line_end": 22,
         "reasons": [
           {
             "code": "evidence_quote_mismatch",
-            "message": "evidence_refs[0].quote does not occur in src/main/java/com/repoguard/shop/stock/StockDeductService.java:19-23",
+            "message": "evidence_refs[0].quote does not occur in src/main/java/com/repoguard/shop/stock/StockDeductService.java:20-22",
             "path": "evidence_refs[0].quote"
           }
         ],
         "reason_codes": [
           "evidence_quote_mismatch"
         ],
-        "attempt": 1
+        "attempt": 2
+      },
+      {
+        "case_id": "v-pos-03",
+        "index": 1,
+        "rule_id": "CC-002",
+        "file_path": "src/main/java/com/repoguard/shop/stock/StockDeductService.java",
+        "line_start": 28,
+        "line_end": 30,
+        "reasons": [
+          {
+            "code": "evidence_quote_mismatch",
+            "message": "evidence_refs[0].quote does not occur in src/main/java/com/repoguard/shop/stock/StockDeductService.java:28-30",
+            "path": "evidence_refs[0].quote"
+          }
+        ],
+        "reason_codes": [
+          "evidence_quote_mismatch"
+        ],
+        "attempt": 2
       },
       {
         "case_id": "v-pos-04",
@@ -925,16 +982,35 @@
         "attempt": 2
       },
       {
-        "case_id": "v-pos-06",
+        "case_id": "v-pos-11",
         "index": 0,
         "rule_id": "CA-001",
-        "file_path": "src/main/java/com/repoguard/shop/product/ProductQueryService.java",
+        "file_path": "src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java",
         "line_start": 24,
-        "line_end": 41,
+        "line_end": 26,
         "reasons": [
           {
             "code": "evidence_quote_mismatch",
-            "message": "evidence_refs[0].quote does not occur in src/main/java/com/repoguard/shop/product/ProductQueryService.java:24-41",
+            "message": "evidence_refs[0].quote does not occur in src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java:24-26",
+            "path": "evidence_refs[0].quote"
+          }
+        ],
+        "reason_codes": [
+          "evidence_quote_mismatch"
+        ],
+        "attempt": 2
+      },
+      {
+        "case_id": "v-pos-11",
+        "index": 1,
+        "rule_id": "CA-002",
+        "file_path": "src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java",
+        "line_start": 24,
+        "line_end": 26,
+        "reasons": [
+          {
+            "code": "evidence_quote_mismatch",
+            "message": "evidence_refs[0].quote does not occur in src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java:24-26",
             "path": "evidence_refs[0].quote"
           }
         ],
@@ -965,6 +1041,13 @@
     ],
     "timeout_or_budget_typical": [
       {
+        "case_id": "v-pos-03",
+        "timeout_or_budget_reasons": [
+          "batch_or_planner_failed"
+        ],
+        "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
+      },
+      {
         "case_id": "v-pos-04",
         "timeout_or_budget_reasons": [
           "batch_or_planner_failed"
@@ -972,18 +1055,18 @@
         "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
       },
       {
-        "case_id": "v-pos-06",
-        "timeout_or_budget_reasons": [
-          "batch_or_planner_failed"
-        ],
-        "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
-      },
-      {
-        "case_id": "v-pos-11",
+        "case_id": "v-pos-09",
         "timeout_or_budget_reasons": [
           "planner_error"
         ],
         "degrade_reason": "planner_degraded: llm_error(LLM_TRANSIENT_ERROR): openai-compatible HTTP 429"
+      },
+      {
+        "case_id": "v-pos-11",
+        "timeout_or_budget_reasons": [
+          "batch_or_planner_failed"
+        ],
+        "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
       },
       {
         "case_id": "v-pos-13",
@@ -991,54 +1074,47 @@
           "batch_or_planner_failed"
         ],
         "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
-      },
-      {
-        "case_id": "v-pos-14",
-        "timeout_or_budget_reasons": [
-          "planner_error"
-        ],
-        "degrade_reason": "planner_degraded: llm_error(LLM_TRANSIENT_ERROR): openai-compatible HTTP 429"
       }
     ],
     "degraded_reason_categories": {
-      "batch_failed": 3,
-      "llm_error": 2
+      "batch_failed": 4,
+      "llm_error": 1
     },
     "degraded_typical": [
+      {
+        "case_id": "v-pos-03",
+        "status": "degraded",
+        "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
+      },
       {
         "case_id": "v-pos-04",
         "status": "degraded",
         "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
       },
       {
-        "case_id": "v-pos-06",
+        "case_id": "v-pos-09",
         "status": "degraded",
-        "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
+        "degrade_reason": "planner_degraded: llm_error(LLM_TRANSIENT_ERROR): openai-compatible HTTP 429"
       },
       {
         "case_id": "v-pos-11",
         "status": "degraded",
-        "degrade_reason": "planner_degraded: llm_error(LLM_TRANSIENT_ERROR): openai-compatible HTTP 429"
+        "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
       },
       {
         "case_id": "v-pos-13",
         "status": "degraded",
         "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied"
-      },
-      {
-        "case_id": "v-pos-14",
-        "status": "degraded",
-        "degrade_reason": "planner_degraded: llm_error(LLM_TRANSIENT_ERROR): openai-compatible HTTP 429"
       }
     ],
-    "planner_degraded_runs": 2,
-    "used_fallback_runs": 3,
-    "dropped_by_verifier": 4,
+    "planner_degraded_runs": 1,
+    "used_fallback_runs": 4,
+    "dropped_by_verifier": 6,
     "dropped_by_verifier_reasons": {
-      "evidence_quote_mismatch": 4
+      "evidence_quote_mismatch": 6
     },
     "schema_failure_reasons": {
-      "transport_error": 2
+      "transport_error": 1
     },
     "harness_failed_cases": 0
   },
@@ -1073,10 +1149,10 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 195.3757000155747,
+      "latency_ms": 277.35230000689626,
       "agent_stats": {
         "case_id": "v-neg-01",
-        "report_run_id": "rg-20261229T030912Z-af17a3f6",
+        "report_run_id": "rg-20261229T032401Z-2e73ba25",
         "findings_count": 0,
         "status": "completed",
         "degraded": false,
@@ -1120,7 +1196,7 @@
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": false,
         "timeout_or_budget_reasons": [],
         "reporter_audit": {
@@ -1165,10 +1241,10 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 176.6359000466764,
+      "latency_ms": 234.88020012155175,
       "agent_stats": {
         "case_id": "v-neg-02",
-        "report_run_id": "rg-20261229T030912Z-d6b6a436",
+        "report_run_id": "rg-20261229T032401Z-b85a7d52",
         "findings_count": 0,
         "status": "completed",
         "degraded": false,
@@ -1206,13 +1282,13 @@
           "token_out": 0,
           "cost_cny": 0.0
         },
-        "latency_ms": 0,
+        "latency_ms": 1,
         "model": {
           "provider": "openai-compatible",
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": false,
         "timeout_or_budget_reasons": [],
         "reporter_audit": {
@@ -1257,10 +1333,10 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 183.9522998780012,
+      "latency_ms": 224.11569999530911,
       "agent_stats": {
         "case_id": "v-neg-03",
-        "report_run_id": "rg-20261229T030912Z-71ccd919",
+        "report_run_id": "rg-20261229T032401Z-dc71fd5a",
         "findings_count": 0,
         "status": "completed",
         "degraded": false,
@@ -1304,7 +1380,7 @@
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": false,
         "timeout_or_budget_reasons": [],
         "reporter_audit": {
@@ -1349,10 +1425,10 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 200.91330003924668,
+      "latency_ms": 261.71180000528693,
       "agent_stats": {
         "case_id": "v-neg-04",
-        "report_run_id": "rg-20261229T030913Z-53625bf2",
+        "report_run_id": "rg-20261229T032401Z-3af21371",
         "findings_count": 0,
         "status": "completed",
         "degraded": false,
@@ -1390,13 +1466,13 @@
           "token_out": 0,
           "cost_cny": 0.0
         },
-        "latency_ms": 0,
+        "latency_ms": 2,
         "model": {
           "provider": "openai-compatible",
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": false,
         "timeout_or_budget_reasons": [],
         "reporter_audit": {
@@ -1442,10 +1518,10 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 183.47729998640716,
+      "latency_ms": 255.06009999662638,
       "agent_stats": {
         "case_id": "v-neg-05",
-        "report_run_id": "rg-20261229T030913Z-a48f8c5e",
+        "report_run_id": "rg-20261229T032402Z-f0922b00",
         "findings_count": 0,
         "status": "completed",
         "degraded": false,
@@ -1483,13 +1559,13 @@
           "token_out": 0,
           "cost_cny": 0.0
         },
-        "latency_ms": 2,
+        "latency_ms": 1,
         "model": {
           "provider": "openai-compatible",
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": false,
         "timeout_or_budget_reasons": [],
         "reporter_audit": {
@@ -1534,10 +1610,10 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 172.39359999075532,
+      "latency_ms": 235.53659999743104,
       "agent_stats": {
         "case_id": "v-neg-06",
-        "report_run_id": "rg-20261229T030913Z-328a69bf",
+        "report_run_id": "rg-20261229T032402Z-2c05f369",
         "findings_count": 0,
         "status": "completed",
         "degraded": false,
@@ -1581,7 +1657,7 @@
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": false,
         "timeout_or_budget_reasons": [],
         "reporter_audit": {
@@ -1626,10 +1702,10 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 202.75779999792576,
+      "latency_ms": 225.98899994045496,
       "agent_stats": {
         "case_id": "v-neg-07",
-        "report_run_id": "rg-20261229T030913Z-6d075809",
+        "report_run_id": "rg-20261229T032402Z-3931426d",
         "findings_count": 0,
         "status": "completed",
         "degraded": false,
@@ -1673,7 +1749,7 @@
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": false,
         "timeout_or_budget_reasons": [],
         "reporter_audit": {
@@ -1718,10 +1794,10 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 177.6262999046594,
+      "latency_ms": 233.82469988428056,
       "agent_stats": {
         "case_id": "v-neg-08",
-        "report_run_id": "rg-20261229T030913Z-12e6c916",
+        "report_run_id": "rg-20261229T032402Z-a6ba6fac",
         "findings_count": 0,
         "status": "completed",
         "degraded": false,
@@ -1759,13 +1835,13 @@
           "token_out": 0,
           "cost_cny": 0.0
         },
-        "latency_ms": 0,
+        "latency_ms": 1,
         "model": {
           "provider": "openai-compatible",
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": false,
         "timeout_or_budget_reasons": [],
         "reporter_audit": {
@@ -1810,10 +1886,10 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 182.91130010038614,
+      "latency_ms": 214.8271999321878,
       "agent_stats": {
         "case_id": "v-neg-09",
-        "report_run_id": "rg-20261229T030914Z-9d07e298",
+        "report_run_id": "rg-20261229T032403Z-cba227cf",
         "findings_count": 0,
         "status": "completed",
         "degraded": false,
@@ -1857,7 +1933,7 @@
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": false,
         "timeout_or_budget_reasons": [],
         "reporter_audit": {
@@ -1902,10 +1978,10 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 213.59540009871125,
+      "latency_ms": 301.14250001497567,
       "agent_stats": {
         "case_id": "v-neg-10",
-        "report_run_id": "rg-20261229T030914Z-638a16d6",
+        "report_run_id": "rg-20261229T032403Z-6f95cdc3",
         "findings_count": 0,
         "status": "completed",
         "degraded": false,
@@ -1943,13 +2019,13 @@
           "token_out": 0,
           "cost_cny": 0.0
         },
-        "latency_ms": 1,
+        "latency_ms": 0,
         "model": {
           "provider": "openai-compatible",
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": false,
         "timeout_or_budget_reasons": [],
         "reporter_audit": {
@@ -1990,7 +2066,7 @@
           "line_start": 10,
           "line_end": 10,
           "title": "使用 Executors 工厂方法创建无界/无保护的线程池",
-          "evidence": "Executors.newFixedThreadPool(8) 使用无界 LinkedBlockingQueue，未显式配置有界队列、拒绝策略及命名 ThreadFactory。",
+          "evidence": "Executors.newFixedThreadPool(8) 使用无界 LinkedBlockingQueue，在突发流量下可能导致 OOM。",
           "evidence_refs": [
             {
               "file_path": "src/main/java/com/repoguard/shop/report/ReportExportService.java",
@@ -1999,7 +2075,7 @@
               "quote": "    private final ExecutorService executor = Executors.newFixedThreadPool(8);"
             }
           ],
-          "suggestion": "将 ExecutorService 替换为 ThreadPoolExecutor，配置有界队列（如 LinkedBlockingQueue(100)）、自定义 ThreadFactory（包含线程名）及 CallerRunsPolicy 拒绝策略。",
+          "suggestion": "使用 ThreadPoolExecutor 显式配置有界队列（如 LinkedBlockingQueue(100)）、有界最大线程数、命名 ThreadFactory 与 CallerRunsPolicy 拒绝策略。",
           "confidence": 1.0,
           "source": "rule+llm",
           "status": "open"
@@ -2009,7 +2085,7 @@
       "findings": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:85816f1eb5135462459758ead3c10468796fc9f74d1bcadf6c12a87bb3696311",
+          "fingerprint": "sha256:44f37ccbb7f4663e2f4f6ba05eca6907e8e1594f90c88c2b74104930d6a2aca7",
           "rule_id": "CC-001",
           "severity": "HIGH",
           "file_path": "src/main/java/com/repoguard/shop/report/ReportExportService.java",
@@ -2034,13 +2110,13 @@
           "evidence": "Executors.newFixedThreadPool 使用无界 LinkedBlockingQueue 队列",
           "source": "synthetic",
           "outcome": "TP",
-          "matched_finding_fingerprint": "sha256:85816f1eb5135462459758ead3c10468796fc9f74d1bcadf6c12a87bb3696311"
+          "matched_finding_fingerprint": "sha256:44f37ccbb7f4663e2f4f6ba05eca6907e8e1594f90c88c2b74104930d6a2aca7"
         }
       ],
       "matches": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:85816f1eb5135462459758ead3c10468796fc9f74d1bcadf6c12a87bb3696311",
+          "fingerprint": "sha256:44f37ccbb7f4663e2f4f6ba05eca6907e8e1594f90c88c2b74104930d6a2aca7",
           "label_id": "v-pos-01:L001",
           "overlap_lines": 1,
           "finding_line_start": 10,
@@ -2056,10 +2132,10 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 9209.463500184938,
+      "latency_ms": 5776.9036998506635,
       "agent_stats": {
         "case_id": "v-pos-01",
-        "report_run_id": "rg-20261229T030923Z-158c939b",
+        "report_run_id": "rg-20261229T032409Z-fe40cb8e",
         "findings_count": 1,
         "status": "completed",
         "degraded": false,
@@ -2093,17 +2169,17 @@
         },
         "llm": {
           "calls": 2,
-          "token_in": 2472,
-          "token_out": 435,
+          "token_in": 3066,
+          "token_out": 442,
           "cost_cny": 0.0
         },
-        "latency_ms": 9029,
+        "latency_ms": 5549,
         "model": {
           "provider": "openai-compatible",
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": false,
         "timeout_or_budget_reasons": [],
         "reporter_audit": {
@@ -2144,7 +2220,7 @@
           "line_start": 15,
           "line_end": 20,
           "title": "ThreadPoolExecutor 配置无界或缺少完整保护",
-          "evidence": "maximumPoolSize 设置为 Integer.MAX_VALUE，workQueue 使用无界 LinkedBlockingQueue，未配置拒绝策略。",
+          "evidence": "线程池使用无界队列 LinkedBlockingQueue<>()，且 maximumPoolSize 为 Integer.MAX_VALUE，可能导致资源耗尽。",
           "evidence_refs": [
             {
               "file_path": "src/main/java/com/repoguard/shop/config/ImportExecutorConfig.java",
@@ -2153,7 +2229,7 @@
               "quote": "return new ThreadPoolExecutor(\n                2,\n                Integer.MAX_VALUE,\n                60,\n                TimeUnit.SECONDS,\n                new LinkedBlockingQueue<>());"
             }
           ],
-          "suggestion": "将 maximumPoolSize 限制在合理范围（如 CPU 核心数），使用有界队列（如 ArrayBlockingQueue）并配置自定义 RejectedExecutionHandler。",
+          "suggestion": "将 LinkedBlockingQueue 替换为有界队列（如 new LinkedBlockingQueue<>(1000)），设置合理的 maximumPoolSize（如 10），并显式配置 ThreadFactory 和 RejectedExecutionHandler。",
           "confidence": 1.0,
           "source": "rule+llm",
           "status": "open"
@@ -2163,7 +2239,7 @@
       "findings": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:c3588f5e4292d2975a359d134cd274baafb9df9306a7b2bcbaa10ea2f8b48e2f",
+          "fingerprint": "sha256:8f8927cc14d710e685382eb1af3ffd8074d74451dc527f3f4bc106538b3772e1",
           "rule_id": "CC-001",
           "severity": "HIGH",
           "file_path": "src/main/java/com/repoguard/shop/config/ImportExecutorConfig.java",
@@ -2188,13 +2264,13 @@
           "evidence": "ThreadPoolExecutor 使用 Integer.MAX_VALUE 最大线程和无界 LinkedBlockingQueue，且未显式配置拒绝策略",
           "source": "synthetic",
           "outcome": "TP",
-          "matched_finding_fingerprint": "sha256:c3588f5e4292d2975a359d134cd274baafb9df9306a7b2bcbaa10ea2f8b48e2f"
+          "matched_finding_fingerprint": "sha256:8f8927cc14d710e685382eb1af3ffd8074d74451dc527f3f4bc106538b3772e1"
         }
       ],
       "matches": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:c3588f5e4292d2975a359d134cd274baafb9df9306a7b2bcbaa10ea2f8b48e2f",
+          "fingerprint": "sha256:8f8927cc14d710e685382eb1af3ffd8074d74451dc527f3f4bc106538b3772e1",
           "label_id": "v-pos-02:L001",
           "overlap_lines": 6,
           "finding_line_start": 15,
@@ -2210,10 +2286,10 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 10735.786100151017,
+      "latency_ms": 5917.715599993244,
       "agent_stats": {
         "case_id": "v-pos-02",
-        "report_run_id": "rg-20261229T030934Z-7748bf98",
+        "report_run_id": "rg-20261229T032415Z-24e314bf",
         "findings_count": 1,
         "status": "completed",
         "degraded": false,
@@ -2246,18 +2322,18 @@
           "failure_reasons": {}
         },
         "llm": {
-          "calls": 3,
-          "token_in": 2583,
-          "token_out": 472,
+          "calls": 2,
+          "token_in": 3466,
+          "token_out": 487,
           "cost_cny": 0.0
         },
-        "latency_ms": 10552,
+        "latency_ms": 5679,
         "model": {
           "provider": "openai-compatible",
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": false,
         "timeout_or_budget_reasons": [],
         "reporter_audit": {
@@ -2288,28 +2364,50 @@
         "check-then-act"
       ],
       "annotation_version": "benchmark-v1.0",
-      "raw_prediction_count": 1,
+      "raw_prediction_count": 2,
       "raw_predictions": [
         {
           "rule_id": "CC-002",
           "category": "concurrency",
           "severity": "HIGH",
           "file_path": "src/main/java/com/repoguard/shop/stock/StockDeductService.java",
-          "line_start": 26,
-          "line_end": 32,
+          "line_start": 20,
+          "line_end": 22,
           "title": "先查询判断再写入，缺少原子性保护存在并发竞态",
-          "evidence": "deductBalance 先执行查询 accountMapper.selectByUserId(userId)（第 28 行），基于查询结果判断后执行写入 accountMapper.updateBalance(userId, account.getBalance().subtract(amount))（第 30 行）；检查与写入不在同一原子操作中，未见锁、CAS/版本号、条件更新或唯一约束保护。",
+          "evidence": "StockDeductService.deductStock 先执行查询 `stockMapper.selectBySkuId(skuId)`（第 20 行），基于查询结果判断后执行写入 `stockMapper.updateCount(skuId, stock.getCount() - 1)`（第 22 行）；检查与写入不在同一原子操作中，未见锁、CAS/版本号、条件更新或唯一约束保护。",
           "evidence_refs": [
             {
               "file_path": "src/main/java/com/repoguard/shop/stock/StockDeductService.java",
-              "line_start": 26,
-              "line_end": 32,
-              "quote": "public void deductBalance(Long userId, BigDecimal amount) {\n        Account account = accountMapper.selectByUserId(userId);\n        if (account.getBalance().compareTo(amount) >= 0) {\n            accountMapper.updateBalance(userId, account.getBalance().subtract(amount));\n        }\n    }"
+              "line_start": 20,
+              "line_end": 20,
+              "quote": "Stock stock = stockMapper.selectBySkuId(skuId);"
             }
           ],
           "suggestion": "改用原子条件 UPDATE + 影响行数判断、CAS/乐观锁、锁或数据库唯一约束保证原子性。",
           "confidence": 1.0,
-          "source": "rule+llm",
+          "source": "fallback",
+          "status": "open"
+        },
+        {
+          "rule_id": "CC-002",
+          "category": "concurrency",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/stock/StockDeductService.java",
+          "line_start": 28,
+          "line_end": 30,
+          "title": "先查询判断再写入，缺少原子性保护存在并发竞态",
+          "evidence": "StockDeductService.deductBalance 先执行查询 `accountMapper.selectByUserId(userId)`（第 28 行），基于查询结果判断后执行写入 `accountMapper.updateBalance(userId, account.getBalance().subtract(amount))`（第 30 行）；检查与写入不在同一原子操作中，未见锁、CAS/版本号、条件更新或唯一约束保护。",
+          "evidence_refs": [
+            {
+              "file_path": "src/main/java/com/repoguard/shop/stock/StockDeductService.java",
+              "line_start": 28,
+              "line_end": 28,
+              "quote": "Account account = accountMapper.selectByUserId(userId);"
+            }
+          ],
+          "suggestion": "改用原子条件 UPDATE + 影响行数判断、CAS/乐观锁、锁或数据库唯一约束保证原子性。",
+          "confidence": 1.0,
+          "source": "fallback",
           "status": "open"
         }
       ],
@@ -2317,14 +2415,29 @@
       "findings": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:fd38cd2e507b3e83b27e291dfff01b9a31228ab77224dd9741c5bbfb17cf5abd",
+          "fingerprint": "sha256:5cdb62e94fe78e4f666a1f4f210e1e52e9b8873f3fe3546c99a263dbc5274494",
           "rule_id": "CC-002",
           "severity": "HIGH",
           "file_path": "src/main/java/com/repoguard/shop/stock/StockDeductService.java",
-          "line_start": 26,
-          "line_end": 32,
+          "line_start": 20,
+          "line_end": 22,
           "confidence": 1.0,
-          "source": "rule+llm",
+          "source": "fallback",
+          "status": "open",
+          "outcome": "TP",
+          "invalid_reason": null,
+          "matched_label_id": "v-pos-03:L001"
+        },
+        {
+          "finding_index": 1,
+          "fingerprint": "sha256:020e54b4e96acd945d29fc204c9ecbf2a59ae8bea6292dce0b2e070d3a14776f",
+          "rule_id": "CC-002",
+          "severity": "HIGH",
+          "file_path": "src/main/java/com/repoguard/shop/stock/StockDeductService.java",
+          "line_start": 28,
+          "line_end": 30,
+          "confidence": 1.0,
+          "source": "fallback",
           "status": "open",
           "outcome": "TP",
           "invalid_reason": null,
@@ -2341,8 +2454,8 @@
           "line_end": 22,
           "evidence": "先查库存再 if 判断后更新，缺少原子条件更新/锁/版本号，存在超卖竞态",
           "source": "synthetic",
-          "outcome": "FN",
-          "matched_finding_fingerprint": null
+          "outcome": "TP",
+          "matched_finding_fingerprint": "sha256:5cdb62e94fe78e4f666a1f4f210e1e52e9b8873f3fe3546c99a263dbc5274494"
         },
         {
           "label_id": "v-pos-03:L002",
@@ -2354,63 +2467,91 @@
           "evidence": "先查余额再 if 判断后扣减，缺少原子条件更新/锁/版本号，存在超扣竞态",
           "source": "synthetic",
           "outcome": "TP",
-          "matched_finding_fingerprint": "sha256:fd38cd2e507b3e83b27e291dfff01b9a31228ab77224dd9741c5bbfb17cf5abd"
+          "matched_finding_fingerprint": "sha256:020e54b4e96acd945d29fc204c9ecbf2a59ae8bea6292dce0b2e070d3a14776f"
         }
       ],
       "matches": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:fd38cd2e507b3e83b27e291dfff01b9a31228ab77224dd9741c5bbfb17cf5abd",
+          "fingerprint": "sha256:5cdb62e94fe78e4f666a1f4f210e1e52e9b8873f3fe3546c99a263dbc5274494",
+          "label_id": "v-pos-03:L001",
+          "overlap_lines": 3,
+          "finding_line_start": 20,
+          "finding_line_end": 22,
+          "label_line_start": 20,
+          "label_line_end": 22
+        },
+        {
+          "finding_index": 1,
+          "fingerprint": "sha256:020e54b4e96acd945d29fc204c9ecbf2a59ae8bea6292dce0b2e070d3a14776f",
           "label_id": "v-pos-03:L002",
           "overlap_lines": 3,
-          "finding_line_start": 26,
-          "finding_line_end": 32,
+          "finding_line_start": 28,
+          "finding_line_end": 30,
           "label_line_start": 28,
           "label_line_end": 30
         }
       ],
-      "tp": 1,
+      "tp": 2,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "invalid_predictions": 0,
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 16956.554000033066,
+      "latency_ms": 15941.217900021002,
       "agent_stats": {
         "case_id": "v-pos-03",
-        "report_run_id": "rg-20261229T030951Z-7f2c944f",
-        "findings_count": 1,
-        "status": "completed",
-        "degraded": false,
-        "degrade_reason": null,
+        "report_run_id": "rg-20261229T032430Z-6bc76f7e",
+        "findings_count": 2,
+        "status": "degraded",
+        "degraded": true,
+        "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied",
         "candidate_count": 2,
         "planned_candidate_count": 2,
-        "reviewed_candidate_count": 2,
-        "unreviewed_candidate_count": 0,
-        "used_fallback": false,
-        "dropped_by_verifier": 1,
+        "reviewed_candidate_count": 0,
+        "unreviewed_candidate_count": 2,
+        "used_fallback": true,
+        "dropped_by_verifier": 2,
         "dropped_reasons": {
-          "evidence_quote_mismatch": 1
+          "evidence_quote_mismatch": 2
         },
         "dropped_details": [
           {
             "index": 0,
             "rule_id": "CC-002",
             "file_path": "src/main/java/com/repoguard/shop/stock/StockDeductService.java",
-            "line_start": 19,
-            "line_end": 23,
+            "line_start": 20,
+            "line_end": 22,
             "reasons": [
               {
                 "code": "evidence_quote_mismatch",
-                "message": "evidence_refs[0].quote does not occur in src/main/java/com/repoguard/shop/stock/StockDeductService.java:19-23",
+                "message": "evidence_refs[0].quote does not occur in src/main/java/com/repoguard/shop/stock/StockDeductService.java:20-22",
                 "path": "evidence_refs[0].quote"
               }
             ],
             "reason_codes": [
               "evidence_quote_mismatch"
             ],
-            "attempt": 1
+            "attempt": 2
+          },
+          {
+            "index": 1,
+            "rule_id": "CC-002",
+            "file_path": "src/main/java/com/repoguard/shop/stock/StockDeductService.java",
+            "line_start": 28,
+            "line_end": 30,
+            "reasons": [
+              {
+                "code": "evidence_quote_mismatch",
+                "message": "evidence_refs[0].quote does not occur in src/main/java/com/repoguard/shop/stock/StockDeductService.java:28-30",
+                "path": "evidence_refs[0].quote"
+              }
+            ],
+            "reason_codes": [
+              "evidence_quote_mismatch"
+            ],
+            "attempt": 2
           }
         ],
         "planner": {
@@ -2433,25 +2574,27 @@
           "failure_reasons": {}
         },
         "llm": {
-          "calls": 4,
-          "token_in": 3062,
-          "token_out": 872,
+          "calls": 3,
+          "token_in": 7249,
+          "token_out": 1521,
           "cost_cny": 0.0
         },
-        "latency_ms": 16768,
+        "latency_ms": 15687,
         "model": {
           "provider": "openai-compatible",
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
-        "timeout_or_budget": false,
-        "timeout_or_budget_reasons": [],
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
+        "timeout_or_budget": true,
+        "timeout_or_budget_reasons": [
+          "batch_or_planner_failed"
+        ],
         "reporter_audit": {
           "dedup_dropped": [],
           "dedup_dropped_count": 0,
-          "input_finding_count": 1,
-          "deduped_count": 1,
+          "input_finding_count": 2,
+          "deduped_count": 2,
           "truncated": false,
           "omitted_by_max_findings": 0,
           "max_findings": 10
@@ -2551,10 +2694,10 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 14944.655800005421,
+      "latency_ms": 16767.155200010166,
       "agent_stats": {
         "case_id": "v-pos-04",
-        "report_run_id": "rg-20261229T031006Z-2d25e891",
+        "report_run_id": "rg-20261229T032447Z-ee942366",
         "findings_count": 1,
         "status": "degraded",
         "degraded": true,
@@ -2609,17 +2752,17 @@
         },
         "llm": {
           "calls": 3,
-          "token_in": 4254,
-          "token_out": 795,
+          "token_in": 6320,
+          "token_out": 741,
           "cost_cny": 0.0
         },
-        "latency_ms": 14749,
+        "latency_ms": 16534,
         "model": {
           "provider": "openai-compatible",
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": true,
         "timeout_or_budget_reasons": [
           "batch_or_planner_failed"
@@ -2652,7 +2795,7 @@
         "long-id-json"
       ],
       "annotation_version": "benchmark-v1.0",
-      "raw_prediction_count": 2,
+      "raw_prediction_count": 1,
       "raw_predictions": [
         {
           "rule_id": "SE-001",
@@ -2662,30 +2805,14 @@
           "line_start": 5,
           "line_end": 5,
           "title": "Controller 返回对象的 Long ID 字段会序列化为 JSON 数字",
-          "evidence": "OrderVO.orderId 为 `Long` 且未见 @JsonSerialize(using = ToStringSerializer.class) / @JsonFormat(shape = STRING) 注解；该类型由 Controller OrderController.getOrder（第 18 行）返回，前端 JS Number 解析 64 位雪花 ID 可能丢精度。",
+          "evidence": "OrderVO.orderId (Long) 和 OrderVO.userId (Long) 未使用 @JsonSerialize(using = ToStringSerializer.class) 注解，在 Controller 返回时会被序列化为 JSON 数字。前端 JS 解析 64 位雪花 ID 可能丢失精度。",
           "evidence_refs": [
             {
               "file_path": "src/main/java/com/repoguard/shop/order/vo/OrderVO.java",
               "line_start": 5,
               "line_end": 5,
               "quote": "    private Long orderId;"
-            }
-          ],
-          "suggestion": "对 ID 字段加 @JsonSerialize(using = ToStringSerializer.class) 或全局配置 Long→String，或直接返回 String ID。",
-          "confidence": 1.0,
-          "source": "rule+llm",
-          "status": "open"
-        },
-        {
-          "rule_id": "SE-001",
-          "category": "serialization",
-          "severity": "MEDIUM",
-          "file_path": "src/main/java/com/repoguard/shop/order/vo/OrderVO.java",
-          "line_start": 6,
-          "line_end": 6,
-          "title": "Controller 返回对象的 Long ID 字段会序列化为 JSON 数字",
-          "evidence": "OrderVO.userId 为 `Long` 且未见 @JsonSerialize(using = ToStringSerializer.class) / @JsonFormat(shape = STRING) 注解；该类型由 Controller OrderController.getOrder（第 18 行）返回，前端 JS Number 解析 64 位雪花 ID 可能丢精度。",
-          "evidence_refs": [
+            },
             {
               "file_path": "src/main/java/com/repoguard/shop/order/vo/OrderVO.java",
               "line_start": 6,
@@ -2693,7 +2820,7 @@
               "quote": "    private Long userId;"
             }
           ],
-          "suggestion": "对 ID 字段加 @JsonSerialize(using = ToStringSerializer.class) 或全局配置 Long→String，或直接返回 String ID。",
+          "suggestion": "在 orderId 和 userId 字段上添加 @JsonSerialize(using = ToStringSerializer.class) 注解，或配置全局 Jackson 序列化策略将 Long 类型转为 String。",
           "confidence": 1.0,
           "source": "rule+llm",
           "status": "open"
@@ -2703,7 +2830,7 @@
       "findings": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:0fc2e48b3d71003b2720868202e12e21629b34b11a39611a4a2cffc13caf8b71",
+          "fingerprint": "sha256:d381465076aae9298e111c38b566d86765867f9bed5e03036c67b23c7eb5c645",
           "rule_id": "SE-001",
           "severity": "MEDIUM",
           "file_path": "src/main/java/com/repoguard/shop/order/vo/OrderVO.java",
@@ -2715,21 +2842,6 @@
           "outcome": "TP",
           "invalid_reason": null,
           "matched_label_id": "v-pos-05:L001"
-        },
-        {
-          "finding_index": 1,
-          "fingerprint": "sha256:b31268cac1b8fc4731e37c5bd42ab71214c4da3245ded9f152b9e76b8a2972fb",
-          "rule_id": "SE-001",
-          "severity": "MEDIUM",
-          "file_path": "src/main/java/com/repoguard/shop/order/vo/OrderVO.java",
-          "line_start": 6,
-          "line_end": 6,
-          "confidence": 1.0,
-          "source": "rule+llm",
-          "status": "open",
-          "outcome": "TP",
-          "invalid_reason": null,
-          "matched_label_id": "v-pos-05:L002"
         }
       ],
       "labels": [
@@ -2743,7 +2855,7 @@
           "evidence": "Controller 返回的 OrderVO.orderId 为 Long 且未转字符串，JS 可能丢精度",
           "source": "synthetic",
           "outcome": "TP",
-          "matched_finding_fingerprint": "sha256:0fc2e48b3d71003b2720868202e12e21629b34b11a39611a4a2cffc13caf8b71"
+          "matched_finding_fingerprint": "sha256:d381465076aae9298e111c38b566d86765867f9bed5e03036c67b23c7eb5c645"
         },
         {
           "label_id": "v-pos-05:L002",
@@ -2754,44 +2866,34 @@
           "line_end": 6,
           "evidence": "Controller 返回的 OrderVO.userId 为 Long 且未转字符串，JS 可能丢精度",
           "source": "synthetic",
-          "outcome": "TP",
-          "matched_finding_fingerprint": "sha256:b31268cac1b8fc4731e37c5bd42ab71214c4da3245ded9f152b9e76b8a2972fb"
+          "outcome": "FN",
+          "matched_finding_fingerprint": null
         }
       ],
       "matches": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:0fc2e48b3d71003b2720868202e12e21629b34b11a39611a4a2cffc13caf8b71",
+          "fingerprint": "sha256:d381465076aae9298e111c38b566d86765867f9bed5e03036c67b23c7eb5c645",
           "label_id": "v-pos-05:L001",
           "overlap_lines": 1,
           "finding_line_start": 5,
           "finding_line_end": 5,
           "label_line_start": 5,
           "label_line_end": 5
-        },
-        {
-          "finding_index": 1,
-          "fingerprint": "sha256:b31268cac1b8fc4731e37c5bd42ab71214c4da3245ded9f152b9e76b8a2972fb",
-          "label_id": "v-pos-05:L002",
-          "overlap_lines": 1,
-          "finding_line_start": 6,
-          "finding_line_end": 6,
-          "label_line_start": 6,
-          "label_line_end": 6
         }
       ],
-      "tp": 2,
+      "tp": 1,
       "fp": 0,
-      "fn": 0,
+      "fn": 1,
       "invalid_predictions": 0,
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 6898.779799928889,
+      "latency_ms": 6320.873299846426,
       "agent_stats": {
         "case_id": "v-pos-05",
-        "report_run_id": "rg-20261229T031013Z-3a04ed19",
-        "findings_count": 2,
+        "report_run_id": "rg-20261229T032454Z-120247f1",
+        "findings_count": 1,
         "status": "completed",
         "degraded": false,
         "degrade_reason": null,
@@ -2824,24 +2926,24 @@
         },
         "llm": {
           "calls": 2,
-          "token_in": 2811,
-          "token_out": 718,
+          "token_in": 3625,
+          "token_out": 500,
           "cost_cny": 0.0
         },
-        "latency_ms": 6693,
+        "latency_ms": 6063,
         "model": {
           "provider": "openai-compatible",
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": false,
         "timeout_or_budget_reasons": [],
         "reporter_audit": {
           "dedup_dropped": [],
           "dedup_dropped_count": 0,
-          "input_finding_count": 2,
-          "deduped_count": 2,
+          "input_finding_count": 1,
+          "deduped_count": 1,
           "truncated": false,
           "omitted_by_max_findings": 0,
           "max_findings": 10
@@ -2873,20 +2975,20 @@
           "severity": "MEDIUM",
           "file_path": "src/main/java/com/repoguard/shop/product/ProductQueryService.java",
           "line_start": 37,
-          "line_end": 39,
+          "line_end": 41,
           "title": "cache-aside 未缓存空值，存在缓存穿透风险",
-          "evidence": "ProductQueryService.getProduct 在缓存 miss（`redisTemplate.opsForValue().get(key)`）后查询 `productMapper.selectById(id)`，仅在非空时 `redisTemplate.opsForValue().set(key, product, 30, TimeUnit.MINUTES)` 回填，不存在的数据没有空值/哨兵缓存、短 TTL 或布隆过滤器保护。",
+          "evidence": "当查询不存在的 ID 时，代码仅返回 null，未将空值写入 Redis。若大量请求查询同一不存在的 ID，将绕过缓存直接击穿数据库。",
           "evidence_refs": [
             {
               "file_path": "src/main/java/com/repoguard/shop/product/ProductQueryService.java",
               "line_start": 37,
-              "line_end": 37,
-              "quote": "Product product = productMapper.selectById(id);"
+              "line_end": 41,
+              "quote": "            Product product = productMapper.selectById(id);\n            if (product != null) {\n                redisTemplate.opsForValue().set(key, product, 30, TimeUnit.MINUTES);\n            }\n            return product;"
             }
           ],
-          "suggestion": "对不存在的 key 缓存短 TTL 空值或接入布隆过滤器/统一参数校验。",
-          "confidence": 1.0,
-          "source": "fallback",
+          "suggestion": "在 `if (product != null)` 分支外增加 `else` 块，缓存空值（如 `null` 或特定占位符）并设置极短 TTL（如 1-5 分钟），以防止缓存穿透。",
+          "confidence": 0.95,
+          "source": "rule+llm",
           "status": "open"
         }
       ],
@@ -2894,14 +2996,14 @@
       "findings": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:c1b888e5ea8401ae0e1bff3a099920ba85b1ac7590d7f7a13df96aa0a0d8d558",
+          "fingerprint": "sha256:b33990093a806c70f7418abbc858198acce9c5f0801e3a3d76c910a4756fcb3d",
           "rule_id": "CA-001",
           "severity": "MEDIUM",
           "file_path": "src/main/java/com/repoguard/shop/product/ProductQueryService.java",
           "line_start": 37,
-          "line_end": 39,
-          "confidence": 1.0,
-          "source": "fallback",
+          "line_end": 41,
+          "confidence": 0.95,
+          "source": "rule+llm",
           "status": "open",
           "outcome": "TP",
           "invalid_reason": null,
@@ -2919,17 +3021,17 @@
           "evidence": "已用锁防止击穿，但空结果未缓存 null/哨兵值且无布隆过滤器，仍存在缓存穿透",
           "source": "synthetic",
           "outcome": "TP",
-          "matched_finding_fingerprint": "sha256:c1b888e5ea8401ae0e1bff3a099920ba85b1ac7590d7f7a13df96aa0a0d8d558"
+          "matched_finding_fingerprint": "sha256:b33990093a806c70f7418abbc858198acce9c5f0801e3a3d76c910a4756fcb3d"
         }
       ],
       "matches": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:c1b888e5ea8401ae0e1bff3a099920ba85b1ac7590d7f7a13df96aa0a0d8d558",
+          "fingerprint": "sha256:b33990093a806c70f7418abbc858198acce9c5f0801e3a3d76c910a4756fcb3d",
           "label_id": "v-pos-06:L001",
           "overlap_lines": 3,
           "finding_line_start": 37,
-          "finding_line_end": 39,
+          "finding_line_end": 41,
           "label_line_start": 37,
           "label_line_end": 39
         }
@@ -2941,43 +3043,22 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 13597.441699821502,
+      "latency_ms": 6347.283500013873,
       "agent_stats": {
         "case_id": "v-pos-06",
-        "report_run_id": "rg-20261229T031026Z-0468a8b7",
+        "report_run_id": "rg-20261229T032500Z-cf8629ee",
         "findings_count": 1,
-        "status": "degraded",
-        "degraded": true,
-        "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied",
+        "status": "completed",
+        "degraded": false,
+        "degrade_reason": null,
         "candidate_count": 1,
         "planned_candidate_count": 1,
-        "reviewed_candidate_count": 0,
-        "unreviewed_candidate_count": 1,
-        "used_fallback": true,
-        "dropped_by_verifier": 1,
-        "dropped_reasons": {
-          "evidence_quote_mismatch": 1
-        },
-        "dropped_details": [
-          {
-            "index": 0,
-            "rule_id": "CA-001",
-            "file_path": "src/main/java/com/repoguard/shop/product/ProductQueryService.java",
-            "line_start": 24,
-            "line_end": 41,
-            "reasons": [
-              {
-                "code": "evidence_quote_mismatch",
-                "message": "evidence_refs[0].quote does not occur in src/main/java/com/repoguard/shop/product/ProductQueryService.java:24-41",
-                "path": "evidence_refs[0].quote"
-              }
-            ],
-            "reason_codes": [
-              "evidence_quote_mismatch"
-            ],
-            "attempt": 2
-          }
-        ],
+        "reviewed_candidate_count": 1,
+        "unreviewed_candidate_count": 0,
+        "used_fallback": false,
+        "dropped_by_verifier": 0,
+        "dropped_reasons": {},
+        "dropped_details": [],
         "planner": {
           "source": "llm",
           "degraded": false,
@@ -2989,31 +3070,29 @@
         },
         "structured": {
           "tasks": 2,
-          "first_pass_legal": 1,
+          "first_pass_legal": 2,
           "final_legal": 2,
-          "retry_legal": 1,
+          "retry_legal": 0,
           "finally_illegal": 0,
-          "first_pass_rate": 0.5,
+          "first_pass_rate": 1.0,
           "final_legal_rate": 1.0,
           "failure_reasons": {}
         },
         "llm": {
-          "calls": 3,
-          "token_in": 2742,
-          "token_out": 633,
+          "calls": 2,
+          "token_in": 3764,
+          "token_out": 497,
           "cost_cny": 0.0
         },
-        "latency_ms": 13420,
+        "latency_ms": 6091,
         "model": {
           "provider": "openai-compatible",
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
-        "timeout_or_budget": true,
-        "timeout_or_budget_reasons": [
-          "batch_or_planner_failed"
-        ],
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
+        "timeout_or_budget": false,
+        "timeout_or_budget_reasons": [],
         "reporter_audit": {
           "dedup_dropped": [],
           "dedup_dropped_count": 0,
@@ -3052,18 +3131,18 @@
           "severity": "HIGH",
           "file_path": "src/main/java/com/repoguard/shop/order/OrderImportServiceV1VPOS07.java",
           "line_start": 20,
-          "line_end": 21,
+          "line_end": 23,
           "title": "private 方法上的 @Transactional 不会被 Spring 代理拦截",
-          "evidence": "saveOrderAudit 方法声明为 private，Spring AOP 代理无法拦截此类方法的调用，导致事务失效。",
+          "evidence": "saveOrderAudit 方法声明为 private 并带有 @Transactional 注解。Spring AOP 基于代理机制，无法拦截对 private 方法的调用，导致事务失效。",
           "evidence_refs": [
             {
               "file_path": "src/main/java/com/repoguard/shop/order/OrderImportServiceV1VPOS07.java",
               "line_start": 20,
-              "line_end": 21,
-              "quote": "    @Transactional(propagation = Propagation.REQUIRES_NEW)\n    private void saveOrderAudit(Order order) {"
+              "line_end": 23,
+              "quote": "    @Transactional(propagation = Propagation.REQUIRES_NEW)\n    private void saveOrderAudit(Order order) {\n        orderMapper.insert(order);\n    }"
             }
           ],
-          "suggestion": "将 saveOrderAudit 方法改为 public，或使用 AspectJ 编织模式以支持 private 方法的事务管理。",
+          "suggestion": "将 saveOrderAudit 方法改为 public，或移除 @Transactional 注解并改用编程式事务管理（如 TransactionTemplate）。",
           "confidence": 1.0,
           "source": "rule+llm",
           "status": "open"
@@ -3073,12 +3152,12 @@
       "findings": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:768ed353d9697ae98c87c30233ab9d945d710985ed09ec683eb4be941fb37834",
+          "fingerprint": "sha256:c07d1b727fac5c3b2e33ad04384bc66d9cb5b7cee101cd3c0d59651382149c31",
           "rule_id": "TX-001",
           "severity": "HIGH",
           "file_path": "src/main/java/com/repoguard/shop/order/OrderImportServiceV1VPOS07.java",
           "line_start": 20,
-          "line_end": 21,
+          "line_end": 23,
           "confidence": 1.0,
           "source": "rule+llm",
           "status": "open",
@@ -3098,17 +3177,17 @@
           "evidence": "private 方法上的 @Transactional 不会经过 Spring 代理增强",
           "source": "synthetic",
           "outcome": "TP",
-          "matched_finding_fingerprint": "sha256:768ed353d9697ae98c87c30233ab9d945d710985ed09ec683eb4be941fb37834"
+          "matched_finding_fingerprint": "sha256:c07d1b727fac5c3b2e33ad04384bc66d9cb5b7cee101cd3c0d59651382149c31"
         }
       ],
       "matches": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:768ed353d9697ae98c87c30233ab9d945d710985ed09ec683eb4be941fb37834",
+          "fingerprint": "sha256:c07d1b727fac5c3b2e33ad04384bc66d9cb5b7cee101cd3c0d59651382149c31",
           "label_id": "v-pos-07:L001",
           "overlap_lines": 2,
           "finding_line_start": 20,
-          "finding_line_end": 21,
+          "finding_line_end": 23,
           "label_line_start": 20,
           "label_line_end": 21
         }
@@ -3120,10 +3199,10 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 7382.680400041863,
+      "latency_ms": 13854.144399985671,
       "agent_stats": {
         "case_id": "v-pos-07",
-        "report_run_id": "rg-20261229T031034Z-0c130138",
+        "report_run_id": "rg-20261229T032514Z-e1d00a17",
         "findings_count": 1,
         "status": "completed",
         "degraded": false,
@@ -3156,18 +3235,18 @@
           "failure_reasons": {}
         },
         "llm": {
-          "calls": 4,
-          "token_in": 2576,
-          "token_out": 439,
+          "calls": 5,
+          "token_in": 3677,
+          "token_out": 473,
           "cost_cny": 0.0
         },
-        "latency_ms": 7193,
+        "latency_ms": 13628,
         "model": {
           "provider": "openai-compatible",
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": false,
         "timeout_or_budget_reasons": [],
         "reporter_audit": {
@@ -3206,18 +3285,18 @@
           "severity": "HIGH",
           "file_path": "src/main/java/com/repoguard/shop/order/OrderCheckedServiceV1VPOS08.java",
           "line_start": 16,
-          "line_end": 17,
+          "line_end": 22,
           "title": "@Transactional 未配置 rollbackFor 且存在受检异常逃逸路径",
-          "evidence": "方法 importOrder 声明了 @Transactional 但未指定 rollbackFor，且内部抛出了受检异常 IOException。",
+          "evidence": "方法 importOrder 声明抛出 IOException，且在方法体中通过 if 条件显式抛出 IOException。由于 @Transactional 未指定 rollbackFor，Spring 默认仅回滚 RuntimeException，受检异常不会触发回滚。",
           "evidence_refs": [
             {
               "file_path": "src/main/java/com/repoguard/shop/order/OrderCheckedServiceV1VPOS08.java",
               "line_start": 16,
-              "line_end": 17,
-              "quote": "    @Transactional\n    public void importOrder(Order order) throws IOException {"
+              "line_end": 22,
+              "quote": "    @Transactional\n    public void importOrder(Order order) throws IOException {\n        orderMapper.insert(order);\n        if (order.getAmount() == null) {\n            throw new IOException(\"amount missing\");\n        }\n    }"
             }
           ],
-          "suggestion": "在 @Transactional 注解中显式指定 rollbackFor = Exception.class，或在 catch 块中调用 TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()。",
+          "suggestion": "在 @Transactional 注解中显式指定 rollbackFor = Exception.class，或在方法内捕获 IOException 并重新抛出 RuntimeException。",
           "confidence": 1.0,
           "source": "rule+llm",
           "status": "open"
@@ -3227,12 +3306,12 @@
       "findings": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:085b6f334270fc98f3f719a19aedfcbd073d0632eb44c2822f1bfdb77a20d1b4",
+          "fingerprint": "sha256:23dec384751478b1d311cb40e09dfd5a6664213643b4d4d4588e7855b302c15d",
           "rule_id": "TX-002",
           "severity": "HIGH",
           "file_path": "src/main/java/com/repoguard/shop/order/OrderCheckedServiceV1VPOS08.java",
           "line_start": 16,
-          "line_end": 17,
+          "line_end": 22,
           "confidence": 1.0,
           "source": "rule+llm",
           "status": "open",
@@ -3252,17 +3331,17 @@
           "evidence": "@Transactional 未配置 rollbackFor 且 IOException 逃逸出方法",
           "source": "synthetic",
           "outcome": "TP",
-          "matched_finding_fingerprint": "sha256:085b6f334270fc98f3f719a19aedfcbd073d0632eb44c2822f1bfdb77a20d1b4"
+          "matched_finding_fingerprint": "sha256:23dec384751478b1d311cb40e09dfd5a6664213643b4d4d4588e7855b302c15d"
         }
       ],
       "matches": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:085b6f334270fc98f3f719a19aedfcbd073d0632eb44c2822f1bfdb77a20d1b4",
+          "fingerprint": "sha256:23dec384751478b1d311cb40e09dfd5a6664213643b4d4d4588e7855b302c15d",
           "label_id": "v-pos-08:L001",
           "overlap_lines": 2,
           "finding_line_start": 16,
-          "finding_line_end": 17,
+          "finding_line_end": 22,
           "label_line_start": 16,
           "label_line_end": 17
         }
@@ -3274,10 +3353,10 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 13076.015699887648,
+      "latency_ms": 6932.532799895853,
       "agent_stats": {
         "case_id": "v-pos-08",
-        "report_run_id": "rg-20261229T031047Z-72916f1b",
+        "report_run_id": "rg-20261229T032521Z-ac162bb2",
         "findings_count": 1,
         "status": "completed",
         "degraded": false,
@@ -3310,18 +3389,18 @@
           "failure_reasons": {}
         },
         "llm": {
-          "calls": 5,
-          "token_in": 2606,
-          "token_out": 477,
+          "calls": 2,
+          "token_in": 3577,
+          "token_out": 504,
           "cost_cny": 0.0
         },
-        "latency_ms": 12886,
+        "latency_ms": 6730,
         "model": {
           "provider": "openai-compatible",
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": false,
         "timeout_or_budget_reasons": [],
         "reporter_audit": {
@@ -3373,7 +3452,7 @@
               "quote": "for (Order order : orders) {\n            List<OrderItem> items = orderItemMapper.selectByOrderId(order.getId());\n            order.setItems(items);\n        }"
             }
           ],
-          "suggestion": "在循环前使用 `orderItemMapper.selectByOrderIds(orders.stream().map(Order::getId).collect(Collectors.toList()))` 批量查询所有订单项，然后在内存中组装数据。",
+          "suggestion": "在循环前使用 `orderItemMapper.selectByOrderIds(orders.stream().map(Order::getId).collect(Collectors.toList()))` 批量查询所有 OrderItem，然后通过 Map 按 orderId 组装数据。",
           "confidence": 1.0,
           "source": "rule+llm",
           "status": "open"
@@ -3430,14 +3509,14 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 12107.999600004405,
+      "latency_ms": 12145.268199965358,
       "agent_stats": {
         "case_id": "v-pos-09",
-        "report_run_id": "rg-20261229T031059Z-9bf64ef0",
+        "report_run_id": "rg-20261229T032533Z-389e7f66",
         "findings_count": 1,
-        "status": "completed",
-        "degraded": false,
-        "degrade_reason": null,
+        "status": "degraded",
+        "degraded": true,
+        "degrade_reason": "planner_degraded: llm_error(LLM_TRANSIENT_ERROR): openai-compatible HTTP 429",
         "candidate_count": 1,
         "planned_candidate_count": 1,
         "reviewed_candidate_count": 1,
@@ -3447,9 +3526,9 @@
         "dropped_reasons": {},
         "dropped_details": [],
         "planner": {
-          "source": "llm",
-          "degraded": false,
-          "reason": "",
+          "source": "heuristic",
+          "degraded": true,
+          "reason": "llm_error(LLM_TRANSIENT_ERROR): openai-compatible HTTP 429",
           "candidate_count": 1,
           "planned_candidate_count": 1,
           "omitted_candidate_ids": [],
@@ -3457,29 +3536,33 @@
         },
         "structured": {
           "tasks": 2,
-          "first_pass_legal": 2,
-          "final_legal": 2,
+          "first_pass_legal": 1,
+          "final_legal": 1,
           "retry_legal": 0,
-          "finally_illegal": 0,
-          "first_pass_rate": 1.0,
-          "final_legal_rate": 1.0,
-          "failure_reasons": {}
+          "finally_illegal": 1,
+          "first_pass_rate": 0.5,
+          "final_legal_rate": 0.5,
+          "failure_reasons": {
+            "transport_error": 1
+          }
         },
         "llm": {
           "calls": 5,
-          "token_in": 2665,
-          "token_out": 488,
+          "token_in": 2853,
+          "token_out": 338,
           "cost_cny": 0.0
         },
-        "latency_ms": 11921,
+        "latency_ms": 11940,
         "model": {
           "provider": "openai-compatible",
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
-        "timeout_or_budget": false,
-        "timeout_or_budget_reasons": [],
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
+        "timeout_or_budget": true,
+        "timeout_or_budget_reasons": [
+          "planner_error"
+        ],
         "reporter_audit": {
           "dedup_dropped": [],
           "dedup_dropped_count": 0,
@@ -3520,7 +3603,7 @@
           "line_start": 8,
           "line_end": 8,
           "title": "Java 注解 SQL 使用 ${} 字符串替换",
-          "evidence": "第 8 行 @Select 注解 SQL 使用 ${orderBy} 直接替换，未经过预编译，存在 SQL 注入风险。",
+          "evidence": "第 8 行 @Select 注解 SQL 使用 ${orderBy} 直接替换：`@Select(\"SELECT id, user_id, amount FROM orders WHERE status = #{status} ORDER BY ${orderBy}\")`。",
           "evidence_refs": [
             {
               "file_path": "src/main/java/com/repoguard/shop/order/OrderSearchMapperV1VPOS10.java",
@@ -3529,7 +3612,7 @@
               "quote": "    @Select(\"SELECT id, user_id, amount FROM orders WHERE status = #{status} ORDER BY ${orderBy}\")"
             }
           ],
-          "suggestion": "将 ${orderBy} 改为 #{orderBy} 以使用预编译参数；若必须动态排序，在 Service 层使用白名单校验传入的列名。",
+          "suggestion": "改用 #{} 预编译参数；动态排序/列名使用服务端白名单映射。",
           "confidence": 1.0,
           "source": "rule+llm",
           "status": "open"
@@ -3539,7 +3622,7 @@
       "findings": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:42b5823ffd144de6bf3f3ab5ae7faeadbdc26d224c051c8eb05c24d2070c5ef7",
+          "fingerprint": "sha256:0fc57858857a08e061b3f80d4abfffd3968a95d0fef88130abd9990facfb0a58",
           "rule_id": "MB-002",
           "severity": "CRITICAL",
           "file_path": "src/main/java/com/repoguard/shop/order/OrderSearchMapperV1VPOS10.java",
@@ -3564,13 +3647,13 @@
           "evidence": "@Select 注解 SQL 使用 ${orderBy} 直接字符串替换",
           "source": "synthetic",
           "outcome": "TP",
-          "matched_finding_fingerprint": "sha256:42b5823ffd144de6bf3f3ab5ae7faeadbdc26d224c051c8eb05c24d2070c5ef7"
+          "matched_finding_fingerprint": "sha256:0fc57858857a08e061b3f80d4abfffd3968a95d0fef88130abd9990facfb0a58"
         }
       ],
       "matches": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:42b5823ffd144de6bf3f3ab5ae7faeadbdc26d224c051c8eb05c24d2070c5ef7",
+          "fingerprint": "sha256:0fc57858857a08e061b3f80d4abfffd3968a95d0fef88130abd9990facfb0a58",
           "label_id": "v-pos-10:L001",
           "overlap_lines": 1,
           "finding_line_start": 8,
@@ -3586,10 +3669,10 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 4551.750599872321,
+      "latency_ms": 18649.72299989313,
       "agent_stats": {
         "case_id": "v-pos-10",
-        "report_run_id": "rg-20261229T031103Z-6c9f76d4",
+        "report_run_id": "rg-20261229T032551Z-6e254ead",
         "findings_count": 1,
         "status": "completed",
         "degraded": false,
@@ -3613,27 +3696,27 @@
         },
         "structured": {
           "tasks": 2,
-          "first_pass_legal": 2,
+          "first_pass_legal": 1,
           "final_legal": 2,
-          "retry_legal": 0,
+          "retry_legal": 1,
           "finally_illegal": 0,
-          "first_pass_rate": 1.0,
+          "first_pass_rate": 0.5,
           "final_legal_rate": 1.0,
           "failure_reasons": {}
         },
         "llm": {
-          "calls": 2,
-          "token_in": 2438,
-          "token_out": 477,
+          "calls": 5,
+          "token_in": 3120,
+          "token_out": 455,
           "cost_cny": 0.0
         },
-        "latency_ms": 4364,
+        "latency_ms": 18443,
         "model": {
           "provider": "openai-compatible",
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": false,
         "timeout_or_budget_reasons": [],
         "reporter_audit": {
@@ -3672,21 +3755,21 @@
           "category": "cache",
           "severity": "MEDIUM",
           "file_path": "src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java",
-          "line_start": 18,
-          "line_end": 29,
+          "line_start": 24,
+          "line_end": 26,
           "title": "cache-aside 未缓存空值，存在缓存穿透风险",
           "evidence": "ProductCacheServiceV1VPOS11.getProduct 在缓存 miss（`redisTemplate.opsForValue().get(key)`）后查询 `productMapper.selectById(id)`，仅在非空时 `redisTemplate.opsForValue().set(key, product, 30, TimeUnit.MINUTES)` 回填，不存在的数据没有空值/哨兵缓存、短 TTL 或布隆过滤器保护。",
           "evidence_refs": [
             {
               "file_path": "src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java",
-              "line_start": 18,
-              "line_end": 29,
-              "quote": "public Product getProduct(Long id) {\n        String key = \"product:\" + id;\n        Product cached = (Product) redisTemplate.opsForValue().get(key);\n        if (cached != null) {\n            return cached;\n        }\n        Product product = productMapper.selectById(id);\n        if (product != null) {\n            redisTemplate.opsForValue().set(key, product, 30, TimeUnit.MINUTES);\n        }\n        return product;\n    }"
+              "line_start": 24,
+              "line_end": 24,
+              "quote": "Product product = productMapper.selectById(id);"
             }
           ],
           "suggestion": "对不存在的 key 缓存短 TTL 空值或接入布隆过滤器/统一参数校验。",
           "confidence": 1.0,
-          "source": "rule+llm",
+          "source": "fallback",
           "status": "open"
         },
         {
@@ -3694,21 +3777,21 @@
           "category": "cache",
           "severity": "MEDIUM",
           "file_path": "src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java",
-          "line_start": 18,
-          "line_end": 29,
+          "line_start": 24,
+          "line_end": 26,
           "title": "缓存 miss 后无互斥重建，存在缓存击穿风险",
           "evidence": "ProductCacheServiceV1VPOS11.getProduct 在 `redisTemplate.opsForValue().get(key)` miss 后直接 `productMapper.selectById(id)` 并 `redisTemplate.opsForValue().set(key, product, 30, TimeUnit.MINUTES)` 回填，重建路径未见分布式锁/本地锁、double-check、逻辑过期或 singleflight 互斥。",
           "evidence_refs": [
             {
               "file_path": "src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java",
-              "line_start": 18,
-              "line_end": 29,
-              "quote": "public Product getProduct(Long id) {\n        String key = \"product:\" + id;\n        Product cached = (Product) redisTemplate.opsForValue().get(key);\n        if (cached != null) {\n            return cached;\n        }\n        Product product = productMapper.selectById(id);\n        if (product != null) {\n            redisTemplate.opsForValue().set(key, product, 30, TimeUnit.MINUTES);\n        }\n        return product;\n    }"
+              "line_start": 24,
+              "line_end": 24,
+              "quote": "Product product = productMapper.selectById(id);"
             }
           ],
           "suggestion": "重建路径加分布式锁 + double-check，或使用逻辑过期+异步重建/singleflight。",
           "confidence": 1.0,
-          "source": "rule+llm",
+          "source": "fallback",
           "status": "open"
         }
       ],
@@ -3716,14 +3799,14 @@
       "findings": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:ef5b0c0df6033dfed664b0b19ba6d54a3b5679c53496dfd211c3d71e16d32fa9",
+          "fingerprint": "sha256:56efa180811136a7e409aa815b04284e9aed3591253ae9b06ebd337c610c3c7e",
           "rule_id": "CA-001",
           "severity": "MEDIUM",
           "file_path": "src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java",
-          "line_start": 18,
-          "line_end": 29,
+          "line_start": 24,
+          "line_end": 26,
           "confidence": 1.0,
-          "source": "rule+llm",
+          "source": "fallback",
           "status": "open",
           "outcome": "TP",
           "invalid_reason": null,
@@ -3731,14 +3814,14 @@
         },
         {
           "finding_index": 1,
-          "fingerprint": "sha256:0c84a3478485db728e288802f43e48670cec47ff77645b577bd9986a285e7b58",
+          "fingerprint": "sha256:1354442c3d8f1735409d7e5ab07e5df7209cbf50a37f0e56e8ab4912e2b0e887",
           "rule_id": "CA-002",
           "severity": "MEDIUM",
           "file_path": "src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java",
-          "line_start": 18,
-          "line_end": 29,
+          "line_start": 24,
+          "line_end": 26,
           "confidence": 1.0,
-          "source": "rule+llm",
+          "source": "fallback",
           "status": "open",
           "outcome": "TP",
           "invalid_reason": null,
@@ -3756,7 +3839,7 @@
           "evidence": "cache miss 后仅对非空结果回填缓存，未缓存 null/哨兵值",
           "source": "synthetic",
           "outcome": "TP",
-          "matched_finding_fingerprint": "sha256:ef5b0c0df6033dfed664b0b19ba6d54a3b5679c53496dfd211c3d71e16d32fa9"
+          "matched_finding_fingerprint": "sha256:56efa180811136a7e409aa815b04284e9aed3591253ae9b06ebd337c610c3c7e"
         },
         {
           "label_id": "v-pos-11:L002",
@@ -3768,27 +3851,27 @@
           "evidence": "miss 后无锁直接查库并回填，热点 key 失效时并发重建",
           "source": "synthetic",
           "outcome": "TP",
-          "matched_finding_fingerprint": "sha256:0c84a3478485db728e288802f43e48670cec47ff77645b577bd9986a285e7b58"
+          "matched_finding_fingerprint": "sha256:1354442c3d8f1735409d7e5ab07e5df7209cbf50a37f0e56e8ab4912e2b0e887"
         }
       ],
       "matches": [
         {
           "finding_index": 1,
-          "fingerprint": "sha256:0c84a3478485db728e288802f43e48670cec47ff77645b577bd9986a285e7b58",
+          "fingerprint": "sha256:1354442c3d8f1735409d7e5ab07e5df7209cbf50a37f0e56e8ab4912e2b0e887",
           "label_id": "v-pos-11:L002",
           "overlap_lines": 3,
-          "finding_line_start": 18,
-          "finding_line_end": 29,
+          "finding_line_start": 24,
+          "finding_line_end": 26,
           "label_line_start": 24,
           "label_line_end": 26
         },
         {
           "finding_index": 0,
-          "fingerprint": "sha256:ef5b0c0df6033dfed664b0b19ba6d54a3b5679c53496dfd211c3d71e16d32fa9",
+          "fingerprint": "sha256:56efa180811136a7e409aa815b04284e9aed3591253ae9b06ebd337c610c3c7e",
           "label_id": "v-pos-11:L001",
           "overlap_lines": 3,
-          "finding_line_start": 18,
-          "finding_line_end": 29,
+          "finding_line_start": 24,
+          "finding_line_end": 26,
           "label_line_start": 24,
           "label_line_end": 26
         }
@@ -3800,26 +3883,65 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 16521.523399977013,
+      "latency_ms": 16535.2978000883,
       "agent_stats": {
         "case_id": "v-pos-11",
-        "report_run_id": "rg-20261229T031120Z-5a8030e2",
+        "report_run_id": "rg-20261229T032608Z-9dc939e9",
         "findings_count": 2,
         "status": "degraded",
         "degraded": true,
-        "degrade_reason": "planner_degraded: llm_error(LLM_TRANSIENT_ERROR): openai-compatible HTTP 429",
+        "degrade_reason": "all_batches_failed: VERIFICATION_REJECTED_ALL: all reviewer findings were rejected by Evidence Verifier; deterministic rule fallback applied",
         "candidate_count": 2,
         "planned_candidate_count": 2,
-        "reviewed_candidate_count": 2,
-        "unreviewed_candidate_count": 0,
-        "used_fallback": false,
-        "dropped_by_verifier": 0,
-        "dropped_reasons": {},
-        "dropped_details": [],
+        "reviewed_candidate_count": 0,
+        "unreviewed_candidate_count": 2,
+        "used_fallback": true,
+        "dropped_by_verifier": 2,
+        "dropped_reasons": {
+          "evidence_quote_mismatch": 2
+        },
+        "dropped_details": [
+          {
+            "index": 0,
+            "rule_id": "CA-001",
+            "file_path": "src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java",
+            "line_start": 24,
+            "line_end": 26,
+            "reasons": [
+              {
+                "code": "evidence_quote_mismatch",
+                "message": "evidence_refs[0].quote does not occur in src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java:24-26",
+                "path": "evidence_refs[0].quote"
+              }
+            ],
+            "reason_codes": [
+              "evidence_quote_mismatch"
+            ],
+            "attempt": 2
+          },
+          {
+            "index": 1,
+            "rule_id": "CA-002",
+            "file_path": "src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java",
+            "line_start": 24,
+            "line_end": 26,
+            "reasons": [
+              {
+                "code": "evidence_quote_mismatch",
+                "message": "evidence_refs[0].quote does not occur in src/main/java/com/repoguard/shop/product/ProductCacheServiceV1VPOS11.java:24-26",
+                "path": "evidence_refs[0].quote"
+              }
+            ],
+            "reason_codes": [
+              "evidence_quote_mismatch"
+            ],
+            "attempt": 2
+          }
+        ],
         "planner": {
-          "source": "heuristic",
-          "degraded": true,
-          "reason": "llm_error(LLM_TRANSIENT_ERROR): openai-compatible HTTP 429",
+          "source": "llm",
+          "degraded": false,
+          "reason": "",
           "candidate_count": 2,
           "planned_candidate_count": 2,
           "omitted_candidate_ids": [],
@@ -3827,32 +3949,30 @@
         },
         "structured": {
           "tasks": 2,
-          "first_pass_legal": 1,
-          "final_legal": 1,
+          "first_pass_legal": 2,
+          "final_legal": 2,
           "retry_legal": 0,
-          "finally_illegal": 1,
-          "first_pass_rate": 0.5,
-          "final_legal_rate": 0.5,
-          "failure_reasons": {
-            "transport_error": 1
-          }
+          "finally_illegal": 0,
+          "first_pass_rate": 1.0,
+          "final_legal_rate": 1.0,
+          "failure_reasons": {}
         },
         "llm": {
-          "calls": 5,
-          "token_in": 2005,
-          "token_out": 794,
+          "calls": 3,
+          "token_in": 7184,
+          "token_out": 1365,
           "cost_cny": 0.0
         },
-        "latency_ms": 16339,
+        "latency_ms": 16306,
         "model": {
           "provider": "openai-compatible",
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": true,
         "timeout_or_budget_reasons": [
-          "planner_error"
+          "batch_or_planner_failed"
         ],
         "reporter_audit": {
           "dedup_dropped": [],
@@ -3891,18 +4011,18 @@
           "severity": "HIGH",
           "file_path": "src/main/java/com/repoguard/shop/product/ProductPriceServiceV1VPOS12.java",
           "line_start": 22,
-          "line_end": 24,
+          "line_end": 25,
           "title": "更新数据库后未见对应缓存删除/更新",
-          "evidence": "updatePrice 方法执行了数据库更新操作，但未调用 @CacheEvict 或 @CachePut 注解，导致缓存与数据库数据不一致。",
+          "evidence": "updatePrice 方法在第 24 行执行了数据库更新，但方法体及同一事务内未调用任何缓存失效或更新注解（如 @CacheEvict/@CachePut），与同类的 getProduct 方法使用 @Cacheable 缓存形成不一致。",
           "evidence_refs": [
             {
               "file_path": "src/main/java/com/repoguard/shop/product/ProductPriceServiceV1VPOS12.java",
               "line_start": 22,
-              "line_end": 24,
-              "quote": "    @Transactional(rollbackFor = Exception.class)\n    public void updatePrice(Long productId, BigDecimal price) {\n        productMapper.updatePrice(productId, price);"
+              "line_end": 25,
+              "quote": "    @Transactional(rollbackFor = Exception.class)\n    public void updatePrice(Long productId, BigDecimal price) {\n        productMapper.updatePrice(productId, price);\n    }"
             }
           ],
-          "suggestion": "在 updatePrice 方法上添加 @CacheEvict 注解以清除缓存，或使用 @CachePut 注解更新缓存。例如：@CacheEvict(cacheNames = \"product\", key = \"#productId\")。",
+          "suggestion": "在 updatePrice 方法上添加 @CacheEvict 注解（如 @CacheEvict(value=\"product\", key=\"#productId\")）以在事务提交后失效缓存；若需在事务内更新缓存，可使用 TransactionSynchronizationManager 注册 afterCommit 回调。",
           "confidence": 1.0,
           "source": "rule+llm",
           "status": "open"
@@ -3912,12 +4032,12 @@
       "findings": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:eeb3bdf853a66b02a72d875f369c4f5c012d6f3ccebe1d2d30e052bb97a26314",
+          "fingerprint": "sha256:082b512eebef54cfdb37d769d5fe3e1f0aa6792b3e9c6c0fc9ce8d804ab73f9b",
           "rule_id": "CA-003",
           "severity": "HIGH",
           "file_path": "src/main/java/com/repoguard/shop/product/ProductPriceServiceV1VPOS12.java",
           "line_start": 22,
-          "line_end": 24,
+          "line_end": 25,
           "confidence": 1.0,
           "source": "rule+llm",
           "status": "open",
@@ -3937,17 +4057,17 @@
           "evidence": "更新数据库后未见对应缓存删除/更新，而同类存在 @Cacheable",
           "source": "synthetic",
           "outcome": "TP",
-          "matched_finding_fingerprint": "sha256:eeb3bdf853a66b02a72d875f369c4f5c012d6f3ccebe1d2d30e052bb97a26314"
+          "matched_finding_fingerprint": "sha256:082b512eebef54cfdb37d769d5fe3e1f0aa6792b3e9c6c0fc9ce8d804ab73f9b"
         }
       ],
       "matches": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:eeb3bdf853a66b02a72d875f369c4f5c012d6f3ccebe1d2d30e052bb97a26314",
+          "fingerprint": "sha256:082b512eebef54cfdb37d769d5fe3e1f0aa6792b3e9c6c0fc9ce8d804ab73f9b",
           "label_id": "v-pos-12:L001",
           "overlap_lines": 1,
           "finding_line_start": 22,
-          "finding_line_end": 24,
+          "finding_line_end": 25,
           "label_line_start": 24,
           "label_line_end": 24
         }
@@ -3959,10 +4079,10 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 4366.524300072342,
+      "latency_ms": 6216.763899894431,
       "agent_stats": {
         "case_id": "v-pos-12",
-        "report_run_id": "rg-20261229T031124Z-684b56f4",
+        "report_run_id": "rg-20261229T032614Z-e4dbd5fb",
         "findings_count": 1,
         "status": "completed",
         "degraded": false,
@@ -3996,17 +4116,17 @@
         },
         "llm": {
           "calls": 2,
-          "token_in": 2585,
-          "token_out": 457,
+          "token_in": 3685,
+          "token_out": 489,
           "cost_cny": 0.0
         },
-        "latency_ms": 4181,
+        "latency_ms": 6006,
         "model": {
           "provider": "openai-compatible",
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": false,
         "timeout_or_budget_reasons": [],
         "reporter_audit": {
@@ -4114,10 +4234,10 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 16702.242099912837,
+      "latency_ms": 13205.946000060067,
       "agent_stats": {
         "case_id": "v-pos-13",
-        "report_run_id": "rg-20261229T031141Z-0f74c01c",
+        "report_run_id": "rg-20261229T032627Z-fad61ac4",
         "findings_count": 1,
         "status": "degraded",
         "degraded": true,
@@ -4172,17 +4292,17 @@
         },
         "llm": {
           "calls": 3,
-          "token_in": 4558,
-          "token_out": 932,
+          "token_in": 6784,
+          "token_out": 891,
           "cost_cny": 0.0
         },
-        "latency_ms": 16519,
+        "latency_ms": 13006,
         "model": {
           "provider": "openai-compatible",
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
         "timeout_or_budget": true,
         "timeout_or_budget_reasons": [
           "batch_or_planner_failed"
@@ -4224,19 +4344,19 @@
           "category": "messaging",
           "severity": "HIGH",
           "file_path": "src/main/java/com/repoguard/shop/mq/OrderPaidConsumerV1VPOS14.java",
-          "line_start": 19,
-          "line_end": 20,
+          "line_start": 17,
+          "line_end": 21,
           "title": "MQ 消费逻辑缺少幂等保护",
-          "evidence": "监听方法 onMessage 直接执行写操作，未检查消息 ID 或业务唯一键，存在重复消费风险。",
+          "evidence": "onMessage 方法直接执行数据库写入操作 pointMapper.addPoints 和 couponMapper.insert，未对消息 ID 或业务唯一键进行去重检查或幂等处理。",
           "evidence_refs": [
             {
               "file_path": "src/main/java/com/repoguard/shop/mq/OrderPaidConsumerV1VPOS14.java",
-              "line_start": 18,
+              "line_start": 17,
               "line_end": 21,
-              "quote": "public void onMessage(OrderPaidMessage message) {\n        pointMapper.addPoints(message.getUserId(), message.getPoints());\n        couponMapper.insert(new CouponRecord(message.getCouponId(), message.getUserId()));\n    }"
+              "quote": "    @RabbitListener(queues = \"order.paid\")\n    public void onMessage(OrderPaidMessage message) {\n        pointMapper.addPoints(message.getUserId(), message.getPoints());\n        couponMapper.insert(new CouponRecord(message.getCouponId(), message.getUserId()));\n    }"
             }
           ],
-          "suggestion": "在数据库中为 (userId, couponId) 建立唯一约束，或在消费前查询幂等表（如 order_paid_log）判断消息 ID 是否已处理。",
+          "suggestion": "在 onMessage 方法开始处增加基于消息 ID（如 message.getId()）的数据库去重检查（例如查询幂等表或唯一约束字段），若已处理则直接返回；或使用数据库唯一索引配合 INSERT IGNORE/ON DUPLICATE KEY UPDATE 保证幂等性。",
           "confidence": 1.0,
           "source": "rule+llm",
           "status": "open"
@@ -4246,12 +4366,12 @@
       "findings": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:1db2099411a5732b479efe0b7a9143be5775bf5c981b697df745a278e1d31635",
+          "fingerprint": "sha256:ceff1c3e89d9042edfb006332d2787fa6aeef27ec0f8e7afc0367cb6431bbbbf",
           "rule_id": "MQ-001",
           "severity": "HIGH",
           "file_path": "src/main/java/com/repoguard/shop/mq/OrderPaidConsumerV1VPOS14.java",
-          "line_start": 19,
-          "line_end": 20,
+          "line_start": 17,
+          "line_end": 21,
           "confidence": 1.0,
           "source": "rule+llm",
           "status": "open",
@@ -4271,17 +4391,17 @@
           "evidence": "@RabbitListener 消费方法直接执行多条写副作用且无幂等保护",
           "source": "synthetic",
           "outcome": "TP",
-          "matched_finding_fingerprint": "sha256:1db2099411a5732b479efe0b7a9143be5775bf5c981b697df745a278e1d31635"
+          "matched_finding_fingerprint": "sha256:ceff1c3e89d9042edfb006332d2787fa6aeef27ec0f8e7afc0367cb6431bbbbf"
         }
       ],
       "matches": [
         {
           "finding_index": 0,
-          "fingerprint": "sha256:1db2099411a5732b479efe0b7a9143be5775bf5c981b697df745a278e1d31635",
+          "fingerprint": "sha256:ceff1c3e89d9042edfb006332d2787fa6aeef27ec0f8e7afc0367cb6431bbbbf",
           "label_id": "v-pos-14:L001",
           "overlap_lines": 2,
-          "finding_line_start": 19,
-          "finding_line_end": 20,
+          "finding_line_start": 17,
+          "finding_line_end": 21,
           "label_line_start": 19,
           "label_line_end": 20
         }
@@ -4293,14 +4413,14 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 10725.825800094754,
+      "latency_ms": 6161.084200022742,
       "agent_stats": {
         "case_id": "v-pos-14",
-        "report_run_id": "rg-20261229T031152Z-f4d2f77b",
+        "report_run_id": "rg-20261229T032634Z-fea8a796",
         "findings_count": 1,
-        "status": "degraded",
-        "degraded": true,
-        "degrade_reason": "planner_degraded: llm_error(LLM_TRANSIENT_ERROR): openai-compatible HTTP 429",
+        "status": "completed",
+        "degraded": false,
+        "degrade_reason": null,
         "candidate_count": 1,
         "planned_candidate_count": 1,
         "reviewed_candidate_count": 1,
@@ -4310,9 +4430,9 @@
         "dropped_reasons": {},
         "dropped_details": [],
         "planner": {
-          "source": "heuristic",
-          "degraded": true,
-          "reason": "llm_error(LLM_TRANSIENT_ERROR): openai-compatible HTTP 429",
+          "source": "llm",
+          "degraded": false,
+          "reason": "",
           "candidate_count": 1,
           "planned_candidate_count": 1,
           "omitted_candidate_ids": [],
@@ -4320,33 +4440,29 @@
         },
         "structured": {
           "tasks": 2,
-          "first_pass_legal": 1,
-          "final_legal": 1,
+          "first_pass_legal": 2,
+          "final_legal": 2,
           "retry_legal": 0,
-          "finally_illegal": 1,
-          "first_pass_rate": 0.5,
-          "final_legal_rate": 0.5,
-          "failure_reasons": {
-            "transport_error": 1
-          }
+          "finally_illegal": 0,
+          "first_pass_rate": 1.0,
+          "final_legal_rate": 1.0,
+          "failure_reasons": {}
         },
         "llm": {
-          "calls": 5,
-          "token_in": 1738,
-          "token_out": 309,
+          "calls": 2,
+          "token_in": 3721,
+          "token_out": 518,
           "cost_cny": 0.0
         },
-        "latency_ms": 10534,
+        "latency_ms": 5956,
         "model": {
           "provider": "openai-compatible",
           "name": "glm-4.7-flash",
           "temperature": 0.0
         },
-        "prompt_hash": "sha256:64098db10d7ab6371b4cd0bd544f8e72f50c1e2aa7b48a3023def2266acda45b",
-        "timeout_or_budget": true,
-        "timeout_or_budget_reasons": [
-          "planner_error"
-        ],
+        "prompt_hash": "sha256:13dbb9a21d5b875968ba2efe097ccd7699c9d9c555536df89324dd853ec7f1ef",
+        "timeout_or_budget": false,
+        "timeout_or_budget_reasons": [],
         "reporter_audit": {
           "dedup_dropped": [],
           "dedup_dropped_count": 0,
@@ -4362,7 +4478,7 @@
   ],
   "limitations": [
     "本次 agent 模式使用真实 LLM 后端执行完整流水线（规则候选→Planner→Reviewer/Verifier→Reporter）；结果受模型版本、温度与网络环境影响，需结合留档配置与 Prompt hash 解读。",
-    "agent 模式 Schema 合法率按任务级统计（Planner 与每个 Reviewer 批次分别计 1 个结构化任务，最多 1 次重试）；本次任务数=28，首次合法=25，最终合法=26。`dropped_by_verifier` 的 finding 不计 FP，但在 diagnostics 中披露数量与原因分布。",
+    "agent 模式 Schema 合法率按任务级统计（Planner 与每个 Reviewer 批次分别计 1 个结构化任务，最多 1 次重试）；本次任务数=28，首次合法=26，最终合法=27。`dropped_by_verifier` 的 finding 不计 FP，但在 diagnostics 中披露数量与原因分布。",
     "受控基准集正样本为合成补丁，不包含真实 PR 正例；agent 模式在该基准集上的指标只反映受控分布，不等同于真实仓库泛化效果。",
     "延迟统计覆盖完整 agent 流水线（规则候选 + Planner + Reviewer/Verifier 重试 + Reporter）的本地逐 case 耗时；离线 stub 不包含真实网络调用耗时，真实 LLM 运行还会受网络与模型排队影响。",
     "当前为 Phase 3 agent 端到端迭代结果；test split 仅在候选冻结后按预算运行。",
@@ -4374,7 +4490,7 @@
     "note": "尚未进行人工采纳率抽样（≥30 条盲评），记 N/A。"
   },
   "appendix": {
-    "run_id": "20261229T030912Z-val-agent-d384104d",
+    "run_id": "20261229T032400Z-val-agent-c0e46060",
     "reproduce_note": "agent 模式可用 CLI `eval --mode agent --agent-backend offline|live` 及相同数据集/split 复现；离线 stub 不调用真实模型；test split 仅在候选冻结后按预算运行。",
     "all_runs_note": "每次评测应独立编号留档；本 JSON 包含原始预测、去重记录与逐 case 匹配明细。"
   }

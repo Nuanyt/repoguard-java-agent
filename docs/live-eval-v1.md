@@ -68,6 +68,7 @@ Schema 失败原因：`schema_or_parse` × 10、`transport_error` × 12；降级
 - 关闭 thinking 后输出 token 从 37778 降到 8298（约 -78%），Schema 最终合法率从 21.4% 提升到 92.9%，降级率从 58.3% 降到 20.8%，P95 从 41.7s 降到 16.7s。
 - 适配后相对规则基线 Recall/F1 略降（1 个漏报、4 个 finding 被 Verifier 丢弃），说明 Agent 复核引入了真实判断（并非所有规则候选都被保留），且 5 个降级中仍有 2 个 `transport_error`（免费通道 429 拥堵）和 3 个 `batch_failed`；因此不能宣称“准确率提升”，但证明链路真实工作且代价可控。
 - 免费模型高峰期限流仍是外部不可控因素；选择付费模型（如 `deepseek-chat`、`glm-4.7`）或本地 Ollama 可规避。
+- 后续接入索引/检索上下文后的同口径复测见 [`retrieval-ablation.md`](retrieval-ablation.md)：召回/F1 不变，输入 token 约 +34%（62091 vs 46246），LLM 调用 41 vs 44；`eval/reports/live-compare/` 为开启检索后的最新报告，`eval/reports/live-compare-no-retrieval/` 为无检索对照。
 
 ## 3. 口径与局限
 

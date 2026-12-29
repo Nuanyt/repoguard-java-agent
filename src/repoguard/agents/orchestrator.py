@@ -412,8 +412,16 @@ def run_agent_review(
         workspace = materialize_workspace(parsed_diff, root / "workspace")
         tools = RepoGuardTools(workspace, cache_dir=root / "cache")
         gateway = InProcessToolGateway(tools)
+        retriever = None
+        try:
+            from ..retrieval.scan_context import build_hybrid_retriever, retrieval_context_enabled
+
+            if retrieval_context_enabled():
+                retriever = build_hybrid_retriever(tools.index)
+        except Exception:  # noqa: BLE001 - 检索初始化失败降级为无检索上下文
+            retriever = None
         planner = Planner(backend)
-        reviewer = Reviewer(backend, gateway)
+        reviewer = Reviewer(backend, gateway, retriever=retriever)
         pipeline = ReviewPipeline(reviewer)
         agent = ReviewAgent(planner, pipeline)
         return agent.review(

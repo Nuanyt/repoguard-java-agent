@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import shutil
 import tempfile
 import time
 from collections import Counter
@@ -29,6 +30,7 @@ from ..agents.verifier import (
 from ..index.java_ast import parse_java
 from ..ingest.guards import canonical_repo_path
 from ..models import RULE_CATALOG
+from ..retrieval.scan_context import build_hybrid_retriever, retrieval_context_enabled
 from ..rules.base import Candidate, FileContext, RuleContext
 from ..rules.engine import run_rules_on_context
 from .deep_scan import (
@@ -306,7 +308,7 @@ def _materialize_snapshot(snapshot: ScanSnapshot, root: Path) -> Path:
         if workspace_resolved not in target.parents:
             raise ValueError("scan workspace path escaped root")
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text("\n".join(item.lines), encoding="utf-8", newline="\n")
+        target.write_text("\n".join(item.lines) + ("\n" if item.lines else ""), encoding="utf-8", newline="\n")
     return workspace_resolved
 
 
@@ -1217,8 +1219,48 @@ def scan_snapshot(
             with tempfile.TemporaryDirectory(prefix="repoguard-scan-") as temp_dir:
                 root = Path(temp_dir)
                 workspace = _materialize_snapshot(snapshot, root)
-                tools = RepoGuardTools(workspace, cache_dir=root / "cache")
+                cache_dir = root / "cache"
+                cache_reused = False
+                cache_source = str(getattr(snapshot, "index_cache_file", "") or "")
+                if cache_source:
+                    try:
+                        source_cache = Path(cache_source)
+                        if source_cache.is_file():
+                            cache_dir.mkdir(parents=True, exist_ok=True)
+                            shutil.copy2(source_cache, cache_dir / "index.json")
+                            cache_reused = True
+                    except OSError:
+                        cache_reused = False
+                tools = RepoGuardTools(workspace, cache_dir=cache_dir)
                 gateway = InProcessToolGateway(tools)
+                index_summary = tools.index.summary()
+                index_stats = index_summary.get("stats", {}) if isinstance(index_summary, dict) else {}
+                retriever = None
+                retrieval_enabled = retrieval_context_enabled()
+                if retrieval_enabled:
+                    try:
+                        retriever = build_hybrid_retriever(tools.index)
+                    except Exception:  # noqa: BLE001 - 检索初始化失败时降级为无检索上下文
+                        retriever = None
+                _timeline_append(
+                    timeline,
+                    emit,
+                    {
+                        "step": "retrieval_context",
+                        "status": "ready" if retriever is not None else "skipped",
+                        "enabled": retriever is not None,
+                        "reason": None
+                        if retriever is not None
+                        else ("disabled_by_env" if not retrieval_enabled else "retriever_init_failed"),
+                        "index": {
+                            "files": len(tools.index.paths),
+                            "reused_files": int(index_stats.get("reused_files", 0) or 0),
+                            "rebuilt_files": int(index_stats.get("rebuilt_files", 0) or 0),
+                            "cache_reused": cache_reused,
+                        },
+                        "budget_tokens": 1200,
+                    },
+                )
                 planner = Planner(backend)
                 usage_before_plan = _usage_snapshot(backend)
                 if cancel_check is not None:
@@ -1276,7 +1318,7 @@ def scan_snapshot(
                 if cancel_check is not None:
                     cancel_check()
 
-                inner_reviewer = Reviewer(backend, gateway)
+                inner_reviewer = Reviewer(backend, gateway, retriever=retriever)
                 reviewer_prompt_hash = inner_reviewer.prompt_hash
                 planner_prompt_hash = planner.prompt_hash
 
@@ -1330,6 +1372,18 @@ def scan_snapshot(
                         plan=plan_result,
                         files=file_snapshot,
                     )
+                    if retriever is not None:
+                        _timeline_append(
+                            timeline,
+                            emit,
+                            {
+                                "step": "retrieval_context",
+                                "phase": "summary",
+                                "status": "completed",
+                                "enabled": True,
+                                **dict(inner_reviewer.retrieval_stats),
+                            },
+                        )
                 if cancel_check is not None:
                     cancel_check()
 

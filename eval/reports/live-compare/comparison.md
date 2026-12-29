@@ -1,6 +1,6 @@
 # RepoGuard Live 评测对比报告（规则基线 vs 规则 + Agent 真实 LLM）
 
-- 生成时间：`2026-12-29T03:11:52Z`
+- 生成时间：`2026-12-29T03:26:34Z`
 - 数据集：`eval\cases_v1.jsonl` · split：`val` · 样本数：`24`
 - 模型：`openai-compatible` / `glm-4.7-flash` · 档位：`free_api` · 端点主机：`open.bigmodel.cn`
 - API Key 已配置：`True`
@@ -13,19 +13,19 @@
 | Precision | 1.0000 | 1.0000 | +0.0000 |
 | Recall | 1.0000 | 0.9412 | -0.0588 |
 | F1 | 1.0000 | 0.9697 | -0.0303 |
-| Severe Recall | 1.0000 | 0.9167 | -0.0833 |
+| Severe Recall | 1.0000 | 1.0000 | +0.0000 |
 | FP Ratio | 0.0000 | 0.0000 | +0.0000 |
 | Negative Trigger Rate | 0.0000 | 0.0000 | N/A |
 | Failed Cases | 0 | 0 | N/A |
-| Latency P50 (ms) | 0.70 | 4551.75 | N/A |
-| Latency P95 (ms) | 1.48 | 16702.24 | +16700.76 |
-| LLM Calls | 0 | 48 | +48 |
-| Token In / Out | 0 / 0 | 39095 / 8298 | N/A |
+| Latency P50 (ms) | 0.74 | 5917.72 | N/A |
+| Latency P95 (ms) | 1.47 | 16767.16 | +16765.69 |
+| LLM Calls | 0 | 41 | +41 |
+| Token In / Out | 0 / 0 | 62091 / 9221 | N/A |
 | Cost (CNY) | 0.000000 | 0.000000 | +0.000000 |
-| Schema 首次 / 最终合法率 | N/A | 0.8929 / 0.9286 | N/A |
-| 结构化任务数（首次/最终/失败） | N/A | 28 / 26 / 2 | N/A |
+| Schema 首次 / 最终合法率 | N/A | 0.9286 / 0.9643 | N/A |
+| 结构化任务数（首次/最终/失败） | N/A | 28 / 27 / 1 | N/A |
 | 降级 Runs / 比例 | N/A | 5 / 0.2083 | N/A |
-| Planner 降级 / 规则兜底 / Verifier 丢弃 | N/A | 2 / 3 / 4 | N/A |
+| Planner 降级 / 规则兜底 / Verifier 丢弃 | N/A | 1 / 4 / 6 | N/A |
 | Harness 失败 Cases | N/A | 0 | N/A |
 
 ## 2. 结论与解读
@@ -33,9 +33,9 @@
 - 同一 split 共 24 个 case；规则基线模式为 rules，Agent 模式为 agent + live。
 - live Agent 有 5/24 个 case 发生降级（degrade_rate=0.2083），指标包含规则兜底，不能把结果全部归因为模型复核收益。
 - 相对规则基线：F1 变化 -0.0303，Recall 变化 -0.0588，FP 变化 0。
-- 结构化 Schema 最终合法率 0.9285714285714286，失败原因: {"transport_error": 2}。
-- Schema 失败原因：`transport_error`×2
-- 降级类别：`batch_failed`×3、`llm_error`×2
+- 结构化 Schema 最终合法率 0.9642857142857143，失败原因: {"transport_error": 1}。
+- Schema 失败原因：`transport_error`×1
+- 降级类别：`batch_failed`×4、`llm_error`×1
 
 ## 3. 已知局限与口径声明
 

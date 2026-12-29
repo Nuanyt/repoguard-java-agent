@@ -1,7 +1,7 @@
 {
   "schema_version": "eval-report-0.1",
-  "run_id": "20261229T030911Z-val-rules-a5daa376",
-  "created_at": "2026-12-29T03:09:11Z",
+  "run_id": "20261229T032400Z-val-rules-7b8015ca",
+  "created_at": "2026-12-29T03:24:00Z",
   "metadata": {
     "mode": "rules",
     "scorer_version": "eval-rubric-v0.1",
@@ -10,7 +10,7 @@
     "dataset_hash": "sha256:256e92090215a5c86018f57a9d21abb2cf0dc2fde5a4220d4ca97cfcd715ae52",
     "split": "val",
     "split_manifest_hash": "sha256:0b7f9e89a216051f604151923c56c62bc530f342610dc6bd9e56040898621bbd",
-    "code_version": "706ca47d647e4feb8e8caa669ae86c7b4ba2fff9+dirty",
+    "code_version": "342c7961276ec2e609e1072fb3530e53e89f97aa+dirty",
     "prediction_source": "rules",
     "annotation_versions": [
       "benchmark-v1.0"
@@ -600,7 +600,7 @@
     "p95_latency_ms": {
       "comparator": "<=",
       "threshold": 30000,
-      "actual": 1.478099962696433,
+      "actual": 1.4685001224279404,
       "met": true,
       "scope": "real_only"
     },
@@ -641,37 +641,37 @@
   "latency": {
     "measurement_scope": "逐 case 计时（规则产出/回放 + 归一化 + 去重 + 匹配），不含数据集加载与报告写出。",
     "samples_ms": [
-      1.9208998419344425,
-      0.7030998822301626,
-      0.4533999599516392,
-      0.9342001285403967,
-      1.1919999960809946,
-      0.924999825656414,
-      0.3418999258428812,
-      0.6758000236004591,
-      0.9786998853087425,
-      0.8602999150753021,
-      0.6851002108305693,
-      0.4232001956552267,
-      1.478099962696433,
-      0.461899908259511,
-      0.9182000067085028,
-      1.1429998558014631,
-      0.4018000327050686,
-      0.4265999887138605,
-      0.6824999582022429,
-      0.2836999483406544,
-      0.8817999623715878,
-      0.8415000047534704,
-      0.8539000991731882,
-      0.5830998998135328
+      1.89400021918118,
+      0.5725000519305468,
+      0.3198001068085432,
+      1.142800087109208,
+      1.4685001224279404,
+      1.0685001034289598,
+      0.3768999595195055,
+      0.47939992509782314,
+      1.038100104779005,
+      0.8640000596642494,
+      0.6317999213933945,
+      0.5821001250296831,
+      1.3268999755382538,
+      0.4352000541985035,
+      1.0553998872637749,
+      0.8789999410510063,
+      0.38359989412128925,
+      0.3985001239925623,
+      0.49380003474652767,
+      0.31589996069669724,
+      1.1214001569896936,
+      0.7655001245439053,
+      0.7434999570250511,
+      0.8851001039147377
     ],
     "sample_count": 24,
-    "p50_ms": 0.7030998822301626,
-    "p95_ms": 1.478099962696433,
+    "p50_ms": 0.7434999570250511,
+    "p95_ms": 1.4685001224279404,
     "failed_case_count": 0,
     "failed_case_samples_ms": [],
-    "wall_ms": 19.06639989465475,
+    "wall_ms": 19.25779995508492,
     "failure_rate": 0.0,
     "survivorship_bias_warning": false
   },
@@ -730,7 +730,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 1.9208998419344425
+      "latency_ms": 1.89400021918118
     },
     {
       "case_id": "v-neg-02",
@@ -762,7 +762,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.7030998822301626
+      "latency_ms": 0.5725000519305468
     },
     {
       "case_id": "v-neg-03",
@@ -794,7 +794,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.4533999599516392
+      "latency_ms": 0.3198001068085432
     },
     {
       "case_id": "v-neg-04",
@@ -826,7 +826,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.9342001285403967
+      "latency_ms": 1.142800087109208
     },
     {
       "case_id": "v-neg-05",
@@ -859,7 +859,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 1.1919999960809946
+      "latency_ms": 1.4685001224279404
     },
     {
       "case_id": "v-neg-06",
@@ -891,7 +891,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.924999825656414
+      "latency_ms": 1.0685001034289598
     },
     {
       "case_id": "v-neg-07",
@@ -923,7 +923,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.3418999258428812
+      "latency_ms": 0.3768999595195055
     },
     {
       "case_id": "v-neg-08",
@@ -955,7 +955,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.6758000236004591
+      "latency_ms": 0.47939992509782314
     },
     {
       "case_id": "v-neg-09",
@@ -987,7 +987,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.9786998853087425
+      "latency_ms": 1.038100104779005
     },
     {
       "case_id": "v-neg-10",
@@ -1019,7 +1019,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.8602999150753021
+      "latency_ms": 0.8640000596642494
     },
     {
       "case_id": "v-pos-01",
@@ -1113,7 +1113,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.6851002108305693
+      "latency_ms": 0.6317999213933945
     },
     {
       "case_id": "v-pos-02",
@@ -1207,7 +1207,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.4232001956552267
+      "latency_ms": 0.5821001250296831
     },
     {
       "case_id": "v-pos-03",
@@ -1360,7 +1360,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 1.478099962696433
+      "latency_ms": 1.3268999755382538
     },
     {
       "case_id": "v-pos-04",
@@ -1454,7 +1454,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.461899908259511
+      "latency_ms": 0.4352000541985035
     },
     {
       "case_id": "v-pos-05",
@@ -1607,7 +1607,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.9182000067085028
+      "latency_ms": 1.0553998872637749
     },
     {
       "case_id": "v-pos-06",
@@ -1701,7 +1701,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 1.1429998558014631
+      "latency_ms": 0.8789999410510063
     },
     {
       "case_id": "v-pos-07",
@@ -1797,7 +1797,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.4018000327050686
+      "latency_ms": 0.38359989412128925
     },
     {
       "case_id": "v-pos-08",
@@ -1891,7 +1891,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.4265999887138605
+      "latency_ms": 0.3985001239925623
     },
     {
       "case_id": "v-pos-09",
@@ -1987,7 +1987,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.6824999582022429
+      "latency_ms": 0.49380003474652767
     },
     {
       "case_id": "v-pos-10",
@@ -2083,7 +2083,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.2836999483406544
+      "latency_ms": 0.31589996069669724
     },
     {
       "case_id": "v-pos-11",
@@ -2237,7 +2237,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.8817999623715878
+      "latency_ms": 1.1214001569896936
     },
     {
       "case_id": "v-pos-12",
@@ -2332,7 +2332,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.8415000047534704
+      "latency_ms": 0.7655001245439053
     },
     {
       "case_id": "v-pos-13",
@@ -2427,7 +2427,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.8539000991731882
+      "latency_ms": 0.7434999570250511
     },
     {
       "case_id": "v-pos-14",
@@ -2523,7 +2523,7 @@
       "triggered_negative": false,
       "failed": false,
       "error": null,
-      "latency_ms": 0.5830998998135328
+      "latency_ms": 0.8851001039147377
     }
   ],
   "limitations": [
@@ -2539,7 +2539,7 @@
     "note": "尚未进行人工采纳率抽样（≥30 条盲评），记 N/A。"
   },
   "appendix": {
-    "run_id": "20261229T030911Z-val-rules-a5daa376",
+    "run_id": "20261229T032400Z-val-rules-7b8015ca",
     "reproduce_note": "规则/回放模式为本地确定性运行；可用 CLI 参数 --dataset/--split/--mode 及相同预测文件复现。",
     "all_runs_note": "每次评测应独立编号留档；本 JSON 包含原始预测、去重记录与逐 case 匹配明细。"
   }

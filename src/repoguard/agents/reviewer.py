@@ -361,7 +361,15 @@ class Reviewer:
         temperature: float = 0.0,
         max_tokens: int = 1500,
         max_context_chars: int = DEFAULT_MAX_CONTEXT_CHARS,
+        retriever: Any | None = None,
+        retrieval_budget_tokens: int = 1200,
     ) -> None:
+        if (
+            isinstance(retrieval_budget_tokens, bool)
+            or not isinstance(retrieval_budget_tokens, int)
+            or not 0 <= retrieval_budget_tokens <= 4000
+        ):
+            raise ValueError("retrieval_budget_tokens must be an integer between 0 and 4000")
         if (
             isinstance(max_candidates_per_batch, bool)
             or not isinstance(max_candidates_per_batch, int)
@@ -422,6 +430,49 @@ class Reviewer:
         self.temperature = float(temperature)
         self.max_tokens = max_tokens
         self.max_context_chars = max_context_chars
+        self.retriever = retriever
+        self.retrieval_budget_tokens = int(retrieval_budget_tokens)
+        self.retrieval_stats: dict[str, Any] = {
+            "enabled": retriever is not None and self.retrieval_budget_tokens > 0,
+            "batches": 0,
+            "blocks_injected": 0,
+            "tokens_used": 0,
+            "truncated_batches": 0,
+            "refs": [],
+        }
+
+    def _related_context_for_batch(
+        self,
+        candidates: Sequence[Candidate],
+        *,
+        context_budget_tokens: int,
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        if self.retriever is None or self.retrieval_budget_tokens <= 0:
+            return [], {"enabled": False, "blocks_injected": 0, "tokens_used": 0, "truncated": False}
+        from ..retrieval.scan_context import collect_related_context
+
+        budget = min(self.retrieval_budget_tokens, max(300, int(context_budget_tokens) // 2))
+        blocks, stats = collect_related_context(
+            self.retriever,
+            candidates,
+            budget_tokens=budget,
+            max_blocks=6,
+        )
+        self.retrieval_stats["batches"] = int(self.retrieval_stats.get("batches", 0)) + 1
+        self.retrieval_stats["blocks_injected"] = int(self.retrieval_stats.get("blocks_injected", 0)) + int(
+            stats.get("blocks_injected", 0)
+        )
+        self.retrieval_stats["tokens_used"] = int(self.retrieval_stats.get("tokens_used", 0)) + int(
+            stats.get("tokens_used", 0)
+        )
+        if stats.get("truncated"):
+            self.retrieval_stats["truncated_batches"] = int(self.retrieval_stats.get("truncated_batches", 0)) + 1
+        refs = self.retrieval_stats.get("refs")
+        if isinstance(refs, list):
+            for ref in stats.get("refs", []):
+                if ref not in refs and len(refs) < 40:
+                    refs.append(ref)
+        return blocks, stats
 
     @property
     def prompt_hash(self) -> str:
@@ -514,6 +565,8 @@ class Reviewer:
         attempt: int,
         feedback: str,
         file_lines: Mapping[str, Sequence[str]] | None,
+        related_context: Sequence[Mapping[str, Any]] | None = None,
+        retrieval_meta: Mapping[str, Any] | None = None,
     ) -> list[dict[str, str]]:
         candidates = [
             self._candidate_payload(f"c{index}", candidate)
@@ -541,6 +594,8 @@ class Reviewer:
             "candidates": candidates,
             "context_windows": windows,
             "context_truncated": context_truncated,
+            "related_context": list(related_context or []),
+            "retrieval_meta": dict(retrieval_meta or {"enabled": False}),
         }
         if file_lines and batch.file_path in file_lines:
             payload["file_total_lines"] = len(tuple(file_lines[batch.file_path]))
@@ -620,11 +675,17 @@ class Reviewer:
             verification_questions=tuple(str(q) for q in verification_questions)[:4],
             context_budget_tokens=context_budget_tokens,
         )
+        related_context, retrieval_meta = self._related_context_for_batch(
+            batch.candidates,
+            context_budget_tokens=context_budget_tokens,
+        )
         messages = self._build_messages(
             batch,
             attempt=attempt,
             feedback=feedback,
             file_lines=file_lines,
+            related_context=related_context,
+            retrieval_meta=retrieval_meta,
         )
         responses: list[LLMResponse] = []
         tool_records: list[ToolCallRecord] = []
