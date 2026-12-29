@@ -1,6 +1,6 @@
 # 测试与覆盖率报告（T4-5 / T5-1 ～ T5-8 / P0 / P1 / P2 / P3）
 
-- 统计日期：2026-12-27
+- 统计日期：2026-12-29
 - 环境：Windows 10/11，Python 3.13.0，项目虚拟环境 `.venv`
 - 执行命令：
 
@@ -12,8 +12,8 @@ PYTHONUTF8=1 PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe \
 ## 总体结果
 
 ```text
-720 passed, 2 skipped in 104.69s (0:01:44)
-TOTAL  Stmts 20851  Miss 2866  Cover 86%
+728 passed, 2 skipped (730 collected) in 93.2s (0:01:33)
+TOTAL  Stmts 20998  Miss 2884  Cover 86%
 ```
 
 - 所有单元/集成测试均为离线执行：LLM 使用本地 `OfflineStubBackend` 或脚本化桩，GitHub API/JWT 使用本地 mock RSA 密钥与 `httpx.MockTransport`，不调用真实网络与真实模型；SQLite 队列/发布状态/扫描元数据使用临时文件库或内存库；P2 的 IntelliJ 协议使用 mock、Worker/eval/index/MCP 使用受控 mock/子进程桩，LLM 连接测试使用 mock HTTP。
@@ -21,7 +21,9 @@ TOTAL  Stmts 20851  Miss 2866  Cover 86%
 - P2 新增 `tests/unit/test_intellij_bridge.py`、`test_github_private.py`、`test_worker_service.py`、`test_tasks_eval_index.py`、`test_mcp_page.py`、`test_settings_llm.py`、`test_ui_p2_static.py`；覆盖 IntelliJ 协议（中文路径/未保存内容/选区/`jump_to`/失败 ack/回环与 `protocol_version`）、GitHub 私有 `public/app/pat` 认证/allowlist/脱敏/错误映射/清理、Worker 白名单启停/日志/队列/进程树 mock、eval/index 任务参数/进度/取消/结果下载/`test` split 警告、MCP 配置一致性/只读自检/路径不泄漏、设置来源/掩码/留空保持/原子 `.env` 写入/LLM 分类错误、P2 前端静态约束与安全文案。
 - IDE 免插件集成新增 `tests/unit/test_ide_local.py`；覆盖一键配置（VS Code `tasks.json`/`settings.json`、IntelliJ `External Tools.xml`、JSONC 合并、保留旧任务/工具、幂等与非法文件不覆盖）、选区文本推导、真实本地 HTTP 工作台下的 `ide_vscode`/`ide_intellij` 全文件与选区扫描、运行文件发现、路径/参数校验、未连接插件时 `code`/`idea64` 跳转兜底与 409 降级、CLI `setup` 入口及前端深链/入口静态约束。
 - 工作台路径选择补充 `tests/unit/test_path_picker.py`；覆盖“代码扫描 → 本地 git 范围”的只读文件夹浏览接口（子目录排序/隐藏目录过滤/`.git` 标记/父目录/截断/主目录默认值）、`UI_HEADER_REQUIRED`/`UI_SESSION_REQUIRED`/`no-store` 与非法路径错误，以及前端“选择路径”入口与弹窗控件静态约束。
+- 界面结构与排版优化补充 `tests/unit/test_ui_p2_static.py` 的 `test_grouped_navigation_and_simplified_layout_static`：约束 6 个主导航 `data-nav`、页内二级页签 `data-view`、`VIEW_GROUPS`/`groupLastView`、设置核心字段/高级折叠/仅提交变更、MCP 两栏与工具卡片，以及 `.subnav`/`.settings-advanced`/`.mcp-layout` 样式存在。
 - P3 新增 `tests/unit/test_skills.py`、`test_deep_scan.py`、`test_p3_pages.py`；覆盖内置 skills 清单引用校验/无效拒绝原因/启用持久化/API/扫描规则组映射与全选等价、全行深审默认关闭/确认/提示注入隔离/有效与伪造证据/行块与成本限制/取消/Schema 失败降级/离线 stub 与 mock 响应、Docker 只读检测与日志脱敏/不可用提示、质量看板扫描/反馈/离线与 live 评测分组、P3 前端静态约束与实验文案。真实 live 深审与真实 Docker/桌面壳未实测。
+- 六项排查与优化新增 `tests/unit/test_llm_live_integration.py`（6 项）：覆盖真实 LLM 后端动态构建（`.env` 优先级与保存后即时生效）、`.env` 空值行保存不错位、GitHub/LLM 自定义 CA（`REPOGUARD_CA_BUNDLE`）与 TLS 错误分类、设置页 active model/模板静态约束、前端错误引导；另在 `test_ui_p2_static.py` 补充免插件文件/选区、真实模型展示与模板断言。
 - 测试过程无失败且已清理测试侧 SQLite 连接，无 `ResourceWarning`；真实 VS Code/IntelliJ 宿主、真实 GitHub 公开/私有网络与限流、真实 Worker 进程树、live LLM、真实 Docker daemon 与真实浏览器 DOM 交互不在离线测试覆盖范围，需按 [`p1-scan-and-ide.md`](p1-scan-and-ide.md)、[`p2-intellij-private-services.md`](p2-intellij-private-services.md) 与 [`p3-enhancements.md`](p3-enhancements.md) 手工验收。
 - 全部核心业务模块覆盖率均不低于 70%；仅 `src/repoguard/__main__.py`（3 行入口转发）未纳入统计覆盖。
 - `pytest-cov` 的 `skip-covered` 省略了 24 个 100% 覆盖文件。
@@ -32,7 +34,7 @@ TOTAL  Stmts 20851  Miss 2866  Cover 86%
 | 模块 | Stmts | Miss | Cover |
 | --- | ---: | ---: | ---: |
 | `agents/hello_adapter.py` | 61 | 9 | 85% |
-| `agents/llm.py` | 476 | 59 | 88% |
+| `agents/llm.py` | 482 | 60 | 88% |
 | `agents/offline.py` | 134 | 28 | 79% |
 | `agents/orchestrator.py` | 219 | 31 | 86% |
 | `agents/planner.py` | 235 | 21 | 91% |
@@ -40,8 +42,8 @@ TOTAL  Stmts 20851  Miss 2866  Cover 86%
 | `agents/reporter.py` | 239 | 20 | 92% |
 | `agents/reviewer.py` | 428 | 30 | 93% |
 | `agents/verifier.py` | 640 | 99 | 85% |
-| `api/app.py` | 265 | 18 | 93% |
-| `api/config.py` | 320 | 24 | 92% |
+| `api/app.py` | 290 | 22 | 92% |
+| `api/config.py` | 322 | 24 | 93% |
 | `api/schemas.py` | 65 | 4 | 94% |
 | `api/store.py` | 91 | 4 | 96% |
 | `cli.py` | 490 | 123 | 75% |
@@ -74,10 +76,10 @@ TOTAL  Stmts 20851  Miss 2866  Cover 86%
 | `storage/db.py` | 80 | 10 | 88% |
 | `storage/repository.py` | 487 | 127 | 74% |
 | `integrations/github_auth.py` | 163 | 12 | 93% |
-| `integrations/github_repo.py` | 558 | 76 | 86% |
+| `integrations/github_repo.py` | 570 | 77 | 86% |
 | `scan/deep_scan.py` | 101 | 13 | 87% |
 | `scan/events.py` | 118 | 2 | 98% |
-| `scan/manager.py` | 837 | 127 | 85% |
+| `scan/manager.py` | 844 | 129 | 85% |
 | `scan/scanner.py` | 595 | 77 | 87% |
 | `scan/sources/common.py` | 74 | 11 | 85% |
 | `scan/sources/local.py` | 209 | 52 | 75% |
@@ -91,17 +93,18 @@ TOTAL  Stmts 20851  Miss 2866  Cover 86%
 | `ui/logging.py` | 46 | 6 | 87% |
 | `ui/mcp_page.py` | 212 | 19 | 91% |
 | `ui/path_picker.py` | 98 | 22 | 78% |
-| `ui/router.py` | 223 | 26 | 88% |
-| `ui/scan_routes.py` | 321 | 89 | 72% |
+| `ui/router.py` | 249 | 30 | 88% |
+| `ui/scan_routes.py` | 331 | 91 | 73% |
 | `ui/schemas.py` | 462 | 63 | 86% |
 | `ui/security.py` | 108 | 12 | 89% |
 | `ui/services.py` | 555 | 160 | 71% |
-| `ui/settings.py` | 471 | 53 | 89% |
+| `ui/settings.py` | 510 | 58 | 89% |
 | `ui/settings_routes.py` | 38 | 7 | 82% |
 | `ui/skills_routes.py` | 31 | 1 | 97% |
 | `ui/tasks.py` | 890 | 218 | 76% |
 | `tools/audit.py` | 74 | 7 | 91% |
 | `tools/mcp_server.py` | 51 | 0 | 100% |
+| `tls.py` | 20 | 2 | 90% |
 | `tools/repo_tools.py` | 678 | 94 | 86% |
 | `webhook/github.py` | 231 | 28 | 88% |
 | `webhook/github_api.py` | 299 | 20 | 93% |
@@ -155,6 +158,7 @@ TOTAL  Stmts 20851  Miss 2866  Cover 86%
 | Docker 只读页、质量看板与 P3 静态约束（P3） | `tests/unit/test_p3_pages.py`（7 项） | Docker 不可用/daemon 未运行/停止/部分运行/运行中状态与脱敏日志、固定只读命令、无自动启动/暴露/隧道；路由鉴权；看板扫描/反馈统计聚合与离线/live eval 分开、auto_rule_changes=false 与限制文案；P3 页面/导航/控件与安全文案静态约束 |
 | IDE 免插件配置与跳转（工作台补充） | `tests/unit/test_ide_local.py`（9 项） | 一键写入 VS Code/IntelliJ 配置并合并 JSONC/XML、幂等与非法文件不覆盖；选区推导（向前/反向/CRLF/占位符）；真实 uvicorn 工作台下两种 IDE 全文件与选区扫描并打开深链、空选区回退整文件；工作台缺失与越界错误；`REPOGUARD_VSCODE_BIN`/`REPOGUARD_IDEA_BIN` 跳转命令与 409 复制降级；CLI setup 入口与前端深链静态约束 |
 | 本地路径选择弹窗（工作台补充） | `tests/unit/test_path_picker.py`（6 项） | 只读目录列表排序、隐藏目录/文件过滤、`.git` 目录与文件识别、父目录/主目录默认值、500 条截断；`include_files=1` 时目录优先并返回 `is_dir` 与文件条目供本地文件/文件夹等字段选择；相对/不存在/非目录/控制字符/超长路径错误；会话与请求头鉴权、`no-store`、默认 API 不注册路由；Git/本地/索引/MCP 表单“选择路径”按钮与弹窗控件存在且无内联事件 |
+| 真实 LLM 接入与 GitHub TLS（六项优化） | `tests/unit/test_llm_live_integration.py`（6 项） | `.env` 空值行保存不错位且密钥留空保持；设置保存后 live 后端即时构建、`/ui/api/status` 与 `/health` 返回具体模型名与连接状态；设置页 active model 与模板静态约束；`REPOGUARD_CA_BUNDLE` 自定义 CA 生效与 TLS 错误分类 |
 
 ## 说明
 

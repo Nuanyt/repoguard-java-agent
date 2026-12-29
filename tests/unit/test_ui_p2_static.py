@@ -198,3 +198,40 @@ def test_p2_pages_copy_explicit_security_scope_and_fallback_wording():
     # 设置：来源优先级、密钥掩码与留空保持、不写入 SQLite/日志。
     for phrase in ("进程环境变量", ".env", "默认值", "仅显示是否已配置", "留空表示保持已有值", "不会把配置写入 SQLite 或日志"):
         assert phrase in html
+
+
+def test_grouped_navigation_and_simplified_layout_static():
+    """导航合并为 6 个主入口、页内二级页签、MCP 两栏与设置核心/高级分层。"""
+    html, js, css = _static_texts()
+    for nav in ("dashboard", "scan", "history", "tasks", "integrations", "config"):
+        assert f'data-nav="{nav}"' in html, nav
+    for view in ("scan", "workbench", "history", "quality", "eval", "index", "github", "mcp", "docker", "skills", "settings"):
+        assert f'data-view="{view}"' in html, view
+    assert html.count('class="subnav-item') >= 11
+    assert "VIEW_GROUPS" in js and "groupLastView" in js
+    assert "SETTINGS_CORE_FIELDS" in js and "settings-advanced" in js and "changedOnly" in js
+    assert "mcp-layout" in html and "mcp-tool-card" in js
+    assert ".subnav {" in css and ".settings-advanced {" in css and ".mcp-layout {" in css
+
+
+def test_ide_zero_plugin_llm_controls_and_quality_eval_layout_static():
+    """IDE 免插件磁盘扫描、真实 LLM 状态/模板与质量看板评测条目布局约束。"""
+    html, js, css = _static_texts()
+    for required in (
+        "wb-ide-path",
+        "wb-ide-pick-btn",
+        "wb-ide-line-start",
+        "wb-ide-line-end",
+        "wb-ide-disk-scan-btn",
+        "settings-active-model",
+        "settings-active-model-status",
+        "settings-active-model-meta",
+        "settings-llm-templates",
+    ):
+        assert f'id="{required}"' in html, required
+        assert f'"{required}"' in js, required
+    assert "submitIdeDiskScan" in js and "wb-ide-disk-box" in html
+    assert "LLM_TEMPLATES" in js and "applyLlmTemplate" in js
+    assert "GITHUB_TLS_ERROR" in js and "GITHUB_PROXY_ERROR" in js
+    assert "quality-eval-item" in js and ".quality-eval-item" in css
+    assert "REPOGUARD_CA_BUNDLE" in js

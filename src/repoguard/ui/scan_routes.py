@@ -487,6 +487,17 @@ def register_scan_routes(api: FastAPI) -> None:
             or current_settings.github_http_timeout_s
         )
         transport = getattr(manager, "github_transport", None)
+        ca_bundle = None
+        settings_manager = getattr(request.app.state, "settings_manager", None)
+        if settings_manager is not None:
+            try:
+                from ..tls import resolve_ca_bundle
+
+                ca_bundle = resolve_ca_bundle(settings_manager.effective_env())
+            except Exception:  # noqa: BLE001
+                ca_bundle = None
+        if not ca_bundle:
+            ca_bundle = getattr(current_settings, "ca_bundle_path", None)
         auth_mode = normalize_repo_auth_mode(payload.resolved_auth_mode())
         auth_provider = None
         try:
@@ -506,6 +517,7 @@ def register_scan_routes(api: FastAPI) -> None:
                 transport=transport,
                 auth_mode=auth_mode,
                 auth_provider=auth_provider,
+                ca_bundle=ca_bundle,
             )
         except ScanError as exc:
             _raise_api_from_scan(exc)

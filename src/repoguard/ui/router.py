@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Path as PathParam, Query, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from ..agents.reporter import render_report_markdown
@@ -39,6 +39,27 @@ from .security import (
 
 _STATIC_DIR = Path(__file__).with_name("static")
 _REVIEW_STATUSES = ("completed", "degraded", "failed")
+_ASSET_VERSION_PLACEHOLDER = "__ASSET_VERSION__"
+
+
+class _NoStoreStaticFiles(StaticFiles):
+    """本地工作台静态资源不缓存，避免升级后旧 JS/CSS 与新 HTML 不匹配。"""
+
+    async def get_response(self, path: str, scope: Any) -> Response:
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+
+def _asset_version() -> str:
+    """用静态资源最新 mtime 作为版本号，修改后自动破坏浏览器缓存。"""
+    latest = 0
+    for name in ("app.js", "styles.css"):
+        try:
+            latest = max(latest, int((_STATIC_DIR / name).stat().st_mtime))
+        except OSError:
+            continue
+    return str(latest or 1)
 
 
 def _queue_status(store: Any) -> dict[str, Any]:
@@ -129,15 +150,16 @@ def register_ui(api: FastAPI) -> None:
 
     if not _STATIC_DIR.is_dir():
         raise RuntimeError("UI static assets directory is missing")
-    api.mount("/ui/assets", StaticFiles(directory=str(_STATIC_DIR)), name="ui-assets")
+    api.mount("/ui/assets", _NoStoreStaticFiles(directory=str(_STATIC_DIR)), name="ui-assets")
 
     @api.get("/", include_in_schema=False, response_model=None)
-    def ui_index(request: Request) -> FileResponse:
-        response = FileResponse(
-            str(_STATIC_DIR / "index.html"),
-            media_type="text/html; charset=utf-8",
-            headers={"Cache-Control": "no-store"},
-        )
+    def ui_index(request: Request) -> Response:
+        try:
+            html = (_STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        except OSError as exc:
+            raise ApiError(500, "UI_INDEX_UNAVAILABLE", "本地工作台首页不可用") from exc
+        html = html.replace(_ASSET_VERSION_PLACEHOLDER, _asset_version())
+        response: Response = HTMLResponse(content=html, headers={"Cache-Control": "no-store"})
         if not is_valid_ui_session(request, session_token):
             set_ui_session_cookie(response, session_token)
         return response
@@ -162,6 +184,8 @@ def register_ui(api: FastAPI) -> None:
                 worker_status = None
         github_auth: dict[str, Any] = {}
         llm_snapshot: dict[str, Any] = {}
+        live_llm_settings = current_settings
+        model_test: dict[str, Any] = {}
         restart_required = False
         if settings_manager is not None:
             try:
@@ -169,18 +193,23 @@ def register_ui(api: FastAPI) -> None:
                 github_auth = settings_snapshot.get("readiness", {}).get("github", {}) or {}
                 llm_snapshot = settings_snapshot.get("readiness", {}).get("llm", {}) or {}
                 restart_required = bool(settings_snapshot.get("restart_required"))
+                live_llm_settings = settings_manager.effective_settings()
+                llm_status = getattr(settings_manager, "llm_test_status", None)
+                if callable(llm_status):
+                    model_test = llm_status(live_llm_settings)
             except Exception:  # noqa: BLE001
                 settings_snapshot = None
         llm_missing = (
-            list(getattr(current_settings, "llm_missing_fields", []) or [])
-            if hasattr(current_settings, "llm_missing_fields")
+            list(getattr(live_llm_settings, "llm_missing_fields", []) or [])
+            if hasattr(live_llm_settings, "llm_missing_fields")
             else []
         )
-        if not llm_missing and hasattr(current_settings, "llm_missing_config"):
+        if not llm_missing and hasattr(live_llm_settings, "llm_missing_config"):
             try:
-                llm_missing = list(current_settings.llm_missing_config())
+                llm_missing = list(live_llm_settings.llm_missing_config())
             except Exception:  # noqa: BLE001
                 llm_missing = []
+        live_configured = bool(getattr(live_llm_settings, "live_llm_configured", False))
         queue_payload = _queue_status(store)
         queue_counts = queue_payload.get("counts", {}) if isinstance(queue_payload, dict) else {}
         if queue_payload.get("available"):
@@ -268,7 +297,7 @@ def register_ui(api: FastAPI) -> None:
 
         deep_scan_info = deep_scan_limits_payload()
         deep_scan_info["enabled"] = bool(getattr(current_settings, "enable_deep_scan", False))
-        deep_scan_info["live_configured"] = bool(current_settings.live_llm_configured)
+        deep_scan_info["live_configured"] = live_configured
         payload = {
             "status": "ok",
             "version": SERVICE_VERSION,
@@ -278,9 +307,17 @@ def register_ui(api: FastAPI) -> None:
                 "loopback_only": True,
             },
             "model": {
-                "provider": current_settings.llm_provider or "offline-stub",
-                "name": current_settings.llm_model_name or "deterministic-offline-stub",
-                "live_configured": bool(current_settings.live_llm_configured),
+                "provider": live_llm_settings.llm_provider or "offline-stub",
+                "name": live_llm_settings.llm_model_name or "deterministic-offline-stub",
+                "live_configured": live_configured,
+                "configured": live_configured,
+                "connection": model_test.get("connection") or ("untested" if live_configured else "offline"),
+                "connection_label": model_test.get("connection_label")
+                or ("已配置 · 待测试" if live_configured else "未配置真实模型（离线 stub）"),
+                "last_tested_at": model_test.get("last_tested_at"),
+                "latency_ms": model_test.get("latency_ms"),
+                "base_url_configured": bool(getattr(live_llm_settings, "llm_base_url", None)),
+                "missing": llm_missing,
             },
             "database": {
                 "backend": getattr(store, "backend", "memory"),
@@ -298,13 +335,17 @@ def register_ui(api: FastAPI) -> None:
             "queue": queue_payload,
             "webhook": webhook_summary,
             "llm": {
-                "ready": bool(current_settings.live_llm_configured),
-                "live_configured": bool(current_settings.live_llm_configured),
+                "ready": live_configured,
+                "live_configured": live_configured,
                 "missing": llm_missing,
-                "provider": current_settings.llm_provider or "offline-stub",
-                "model": current_settings.llm_model_name or "deterministic-offline-stub",
-                "api_key_configured": bool(getattr(current_settings, "llm_api_key", None) or llm_snapshot.get("api_key_configured")),
-                "base_url_configured": bool(getattr(current_settings, "llm_base_url", None) or llm_snapshot.get("base_url")),
+                "provider": live_llm_settings.llm_provider or "offline-stub",
+                "model": live_llm_settings.llm_model_name or "deterministic-offline-stub",
+                "api_key_configured": bool(
+                    getattr(live_llm_settings, "llm_api_key", None) or llm_snapshot.get("api_key_configured")
+                ),
+                "base_url_configured": bool(
+                    getattr(live_llm_settings, "llm_base_url", None) or llm_snapshot.get("base_url")
+                ),
             },
             "github_auth": {
                 "modes": github_auth.get("auth_modes", []),
@@ -373,7 +414,7 @@ def register_ui(api: FastAPI) -> None:
                 "default_mode": "rules_fast",
                 "default_agent_backend": "offline",
                 "default_max_findings": 20,
-                "live_configured": bool(current_settings.live_llm_configured),
+                "live_configured": live_configured,
             },
             "ide": (
                 request.app.state.ide_bridge.status()

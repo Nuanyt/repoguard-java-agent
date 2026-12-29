@@ -39,6 +39,7 @@ from ..scan.sources.common import (
     decode_utf8,
     skipped_file,
 )
+from ..tls import resolve_ca_bundle
 from .github_auth import (
     GitHubRepoAuthProvider,
     auth_mode_label,
@@ -194,6 +195,7 @@ class GitHubRepoClient:
         transport: httpx.BaseTransport | None = None,
         token_provider: Callable[[], str | None] | None = None,
         auth_mode: str = "public",
+        verify: Any | None = None,
     ) -> None:
         self.api_base_url = _validate_api_base(api_base_url)
         self.timeout_s = max(0.1, float(timeout_s))
@@ -206,10 +208,13 @@ class GitHubRepoClient:
             self._auth_mode = resolved_mode
         self._allows_private = self._auth_mode != "public"
         self._base_host = (urlsplit(self.api_base_url).hostname or "").lower()
+        ca_bundle = verify if verify is not None else resolve_ca_bundle()
+        self._verify: Any = ca_bundle if ca_bundle else True
         self._client = httpx.Client(
             timeout=httpx.Timeout(self.timeout_s),
             follow_redirects=False,
             transport=transport,
+            verify=self._verify,
         )
 
     def close(self) -> None:
@@ -335,6 +340,27 @@ class GitHubRepoClient:
                     response = self._client.get(current, headers=request_headers)
             except httpx.TimeoutException as exc:
                 raise SourceFetchError("GITHUB_TIMEOUT", "GitHub 请求超时，请检查网络后重试", status_code=504) from exc
+            except httpx.ProxyError as exc:
+                raise SourceFetchError(
+                    "GITHUB_PROXY_ERROR",
+                    "GitHub 代理连接失败：请检查 HTTP_PROXY/HTTPS_PROXY/NO_PROXY 环境变量或关闭不可用代理",
+                    status_code=502,
+                ) from exc
+            except httpx.ConnectError as exc:
+                text = str(exc).lower()
+                if any(marker in text for marker in ("certificate", "cert verify", "ssl", "tls")):
+                    raise SourceFetchError(
+                        "GITHUB_TLS_ERROR",
+                        "GitHub HTTPS 证书校验失败：请关闭 HTTPS 加速/代理拦截，或在设置 → 高级参数配置受信任的 CA 证书（REPOGUARD_CA_BUNDLE）",
+                        status_code=502,
+                    ) from exc
+                if "proxy" in text:
+                    raise SourceFetchError(
+                        "GITHUB_PROXY_ERROR",
+                        "GitHub 代理连接失败：请检查 HTTP_PROXY/HTTPS_PROXY/NO_PROXY 环境变量或关闭不可用代理",
+                        status_code=502,
+                    ) from exc
+                raise SourceFetchError("GITHUB_FETCH_FAILED", "GitHub 网络请求失败", status_code=502) from exc
             except httpx.HTTPError as exc:
                 raise SourceFetchError("GITHUB_FETCH_FAILED", "GitHub 网络请求失败", status_code=502) from exc
             if response.status_code in (301, 302, 303, 307, 308):
@@ -696,6 +722,7 @@ def load_github_source(
     token_provider: Callable[[], str | None] | None = None,
     auth_provider: GitHubRepoAuthProvider | None = None,
     auth_mode: str = "public",
+    ca_bundle: str | None = None,
 ) -> GitHubRepoSource:
     """下载 GitHub 仓库到隔离临时目录、安全解压并构建内存快照，随后清理临时目录。"""
     resolved_limits = limits or ScanLimits()
@@ -712,6 +739,7 @@ def load_github_source(
         transport=transport,
         token_provider=resolved_token_provider,
         auth_mode=resolved_auth_mode,
+        verify=ca_bundle if ca_bundle else None,
     )
     temp_dir_path: Path | None = None
     try:
@@ -790,6 +818,7 @@ def inspect_github_repo(
     transport: httpx.BaseTransport | None = None,
     auth_provider: GitHubRepoAuthProvider | None = None,
     auth_mode: str = "public",
+    ca_bundle: str | None = None,
 ) -> dict[str, Any]:
     """仓库信息/文件树/分支预览：不下载源码正文，只返回元数据与分类统计。"""
     resolved_limits = limits or ScanLimits()
@@ -806,6 +835,7 @@ def inspect_github_repo(
         transport=transport,
         token_provider=resolved_token_provider,
         auth_mode=resolved_auth_mode,
+        verify=ca_bundle if ca_bundle else None,
     )
     branches: list[dict[str, str]] = []
     try:

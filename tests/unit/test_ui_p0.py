@@ -63,7 +63,7 @@ def _new_ui_client(tmp_path, *, use_sqlite: bool = False, settings: ApiSettings 
             db_path=str(tmp_path / "repoguard.db"),
         )
     store = None if use_sqlite else InMemoryReviewStore()
-    app = create_app(settings, store=store, enable_ui=True)
+    app = create_app(settings, store=store, enable_ui=True, project_root=tmp_path, environ={})
     client = TestClient(app, base_url=UI_BASE)
     return client, app, app.state.store
 
@@ -125,6 +125,10 @@ def test_ui_index_sets_session_cookie_and_serves_local_assets():
     assert "RepoGuard 本地工作台" in response.text
     assert "/ui/assets/app.js" in response.text
     assert "/ui/assets/styles.css" in response.text
+    assert "/ui/assets/app.js?v=" in response.text
+    assert "/ui/assets/styles.css?v=" in response.text
+    assert "__ASSET_VERSION__" not in response.text
+    assert response.headers.get("cache-control") == "no-store"
     assert "https://" not in response.text
     assert "http://" not in response.text
 
@@ -146,10 +150,12 @@ def test_ui_index_sets_session_cookie_and_serves_local_assets():
     js = client.get("/ui/assets/app.js")
     assert js.status_code == 200
     assert "javascript" in js.headers["content-type"]
+    assert js.headers.get("cache-control") == "no-store"
     assert "apiFetch" in js.text
     css = client.get("/ui/assets/styles.css")
     assert css.status_code == 200
     assert "text/css" in css.headers["content-type"]
+    assert css.headers.get("cache-control") == "no-store"
     assert "--primary" in css.text
 
 
@@ -232,6 +238,8 @@ def test_ui_status_exposes_capabilities_without_secrets(tmp_path):
         db_path=str(tmp_path / "ui.db"),
         llm_provider="openai-compatible",
         llm_model_name="demo-model",
+        llm_base_url="https://llm.example.invalid/v1",
+        llm_api_key="llm-secret-value",
         live_llm_configured=True,
         github_app_id="12345",
         github_private_key_path=str(tmp_path / "private-key.pem"),
@@ -250,6 +258,13 @@ def test_ui_status_exposes_capabilities_without_secrets(tmp_path):
         "provider": "openai-compatible",
         "name": "demo-model",
         "live_configured": True,
+        "configured": True,
+        "connection": "untested",
+        "connection_label": "已配置 · 待测试",
+        "last_tested_at": None,
+        "latency_ms": None,
+        "base_url_configured": True,
+        "missing": [],
     }
     assert body["database"] == {
         "backend": "memory",
@@ -308,6 +323,7 @@ def test_ui_status_exposes_capabilities_without_secrets(tmp_path):
         "webhook-secret-value",
         "private-key.pem",
         "12345",
+        "llm-secret-value",
     ):
         assert secret not in text
 

@@ -205,6 +205,7 @@ class ScanManager:
         github_api_base_url: str | None = None,
         github_http_timeout_s: float = 10.0,
         github_transport: Any | None = None,
+        github_ca_bundle_provider: Callable[[], str | None] | None = None,
         enable_deep_scan: bool = False,
     ) -> None:
         if (
@@ -230,6 +231,7 @@ class ScanManager:
         self.github_api_base_url = github_api_base_url
         self.github_http_timeout_s = float(github_http_timeout_s)
         self.github_transport = github_transport
+        self.github_ca_bundle_provider = github_ca_bundle_provider
         self.enable_deep_scan = bool(enable_deep_scan)
         self.recover_interrupted()
 
@@ -1025,6 +1027,12 @@ class ScanManager:
         timeout_s = override.get("http_timeout_s") if override.get("http_timeout_s") is not None else self.github_http_timeout_s
         transport = override.get("transport") if "transport" in override else self.github_transport
         auth_provider = getattr(record, "_github_auth_provider", None)
+        ca_bundle = None
+        if callable(self.github_ca_bundle_provider):
+            try:
+                ca_bundle = self.github_ca_bundle_provider()
+            except Exception:  # noqa: BLE001 - 配置读取失败时回退默认证书库
+                ca_bundle = None
         try:
             source = load_github_source(
                 record.github_repo or "",
@@ -1036,6 +1044,7 @@ class ScanManager:
                 transport=transport,
                 auth_provider=auth_provider,
                 auth_mode=record.github_auth_mode,
+                ca_bundle=ca_bundle,
             )
         finally:
             if auth_provider is not None:

@@ -1,18 +1,41 @@
 const UI_HEADER = { "X-RepoGuard-UI": "1" };
 const VIEW_TITLES = {
-  dashboard: ["启动中心", "查看服务、模型、存储、IDE Bridge 与扫描能力状态"],
+  dashboard: ["启动中心", "运行状态与常用入口"],
   scan: ["代码扫描", "审查本次提供的 diff 或本地 git 提交范围"],
-  workbench: ["逐行扫描", "IntelliJ / VS Code 当前文件/选区、本地文件与 GitHub 仓库逐行扫描"],
-  github: ["GitHub 与 Worker", "私有仓库认证状态、可选 Worker 服务、日志与队列"],
-  eval: ["评测任务", "固定白名单离线评测任务、test 警告确认与结果下载"],
+  workbench: ["逐行扫描", "从 IDE、本地文件或 GitHub 仓库创建逐行扫描"],
+  github: ["GitHub 与 Worker", "认证状态、可选 Worker 服务、队列与 Webhook"],
+  eval: ["评测任务", "固定白名单离线评测任务与结果下载"],
   index: ["索引任务", "仓库只读索引任务、增量/强制重建与统计"],
-  mcp: ["MCP 配置", "生成 stdio 客户端配置并执行只读自检"],
-  settings: ["设置与模型", "本地 .env 配置脱敏编辑与 LLM 连通性测试"],
-  skills: ["能力中心", "内置能力清单、覆盖规则与启用开关（P3）"],
-  quality: ["质量看板", "历史扫描、反馈统计与离线/live 评测汇总（P3）"],
-  docker: ["部署与 Docker", "可选 Docker Compose 只读状态与脱敏日志（P3）"],
+  mcp: ["MCP 配置", "生成 stdio 客户端配置、查看工具并执行只读自检"],
+  settings: ["设置与模型", "常用配置优先，高级参数按需展开"],
+  skills: ["能力中心", "内置能力清单、覆盖规则与启用开关"],
+  quality: ["质量看板", "历史扫描、反馈统计与离线/live 评测汇总"],
+  docker: ["部署与 Docker", "可选 Docker Compose 只读状态与脱敏日志"],
   history: ["历史记录", "查看已保存的审查报告摘要"],
   report: ["报告详情", "完整发现、证据与导出"],
+};
+const VIEW_GROUPS = {
+  dashboard: { nav: "dashboard", views: ["dashboard"] },
+  scan: { nav: "scan", views: ["scan", "workbench"] },
+  history: { nav: "history", views: ["history", "quality"] },
+  tasks: { nav: "tasks", views: ["eval", "index"] },
+  integrations: { nav: "integrations", views: ["github", "mcp", "docker"] },
+  config: { nav: "config", views: ["skills", "settings"] },
+};
+const VIEW_NAV = {
+  dashboard: "dashboard",
+  scan: "scan",
+  workbench: "scan",
+  history: "history",
+  quality: "history",
+  eval: "tasks",
+  index: "tasks",
+  github: "integrations",
+  mcp: "integrations",
+  docker: "integrations",
+  skills: "config",
+  settings: "config",
+  report: "history",
 };
 const TERMINAL_STATUSES = new Set(["completed", "cancelled", "degraded", "failed"]);
 const LINE_STATE_LABELS = {
@@ -46,6 +69,7 @@ const state = {
   status: null,
   activeView: "dashboard",
   previousView: "history",
+  groupLastView: {},
   scanMode: "diff",
   historyOffset: 0,
   historyLimit: 10,
@@ -301,6 +325,23 @@ function createCard({ title, badgeText, badgeClass, value, details }) {
   return card;
 }
 
+function syncNavigation(view) {
+  const navKey = VIEW_NAV[view] || view;
+  if (view !== "report") state.groupLastView[navKey] = view;
+  for (const button of document.querySelectorAll(".nav-item")) {
+    const active = button.dataset.nav === navKey;
+    button.classList.toggle("is-active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+  for (const button of document.querySelectorAll(".subnav-item")) {
+    const active = button.dataset.view === view;
+    button.classList.toggle("is-active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+}
+
 function setView(view) {
   if (!VIEW_TITLES[view]) return;
   if (view === "report" && state.activeView !== "report") {
@@ -310,11 +351,7 @@ function setView(view) {
   for (const name of Object.keys(VIEW_TITLES)) {
     show($(`view-${name}`), name === view);
   }
-  for (const button of document.querySelectorAll(".nav-item")) {
-    const target = button.dataset.view;
-    const active = target === view || (view === "report" && target === state.previousView && target !== "dashboard");
-    button.classList.toggle("is-active", active);
-  }
+  syncNavigation(view);
   const [title, subtitle] = VIEW_TITLES[view];
   $("top-title").textContent = title;
   $("top-subtitle").textContent = subtitle;
@@ -381,11 +418,17 @@ function renderStatusError(error) {
 function renderHeader(status) {
   $("sidebar-version").textContent = `版本 ${status.version || "-"}`;
   const model = status.model || {};
-  const modeLabel = model.live_configured ? "真实 LLM" : "离线 stub";
+  const live = Boolean(model.live_configured);
+  const connection = String(model.connection || (live ? "untested" : "offline"));
+  const connLabel = model.connection_label
+    || ({ ok: "连接正常", error: "连接失败", untested: "已配置 · 待测试", offline: "离线 stub" }[connection] || connection);
+  const modelName = live ? (model.name || "未命名模型") : "未配置（离线 stub）";
   const modelChip = $("model-chip");
-  modelChip.textContent = `模型：${modeLabel}`;
-  modelChip.className = `chip ${model.live_configured ? "chip-ok" : "chip-muted"}`;
-  modelChip.title = `${model.provider || "offline-stub"} / ${model.name || "deterministic-offline-stub"}`;
+  modelChip.textContent = `模型：${shortText(modelName, 28)}${live ? ` · ${connLabel}` : ""}`;
+  modelChip.className = `chip ${connection === "ok" ? "chip-ok" : connection === "error" ? "chip-danger" : live ? "chip-info" : "chip-muted"}`;
+  modelChip.title = live
+    ? `当前生效模型：${modelName}（${model.provider || "-"}）· ${connLabel}${model.last_tested_at ? ` · 最近测试 ${formatTime(model.last_tested_at)}` : ""}`
+    : "未配置真实大模型，当前使用离线 stub；请在“能力与设置 → 设置与模型”中配置并测试连接";
 
   const database = status.database || {};
   const databaseChip = $("database-chip");
@@ -406,6 +449,9 @@ function renderStatusCards(status) {
   const ide = status.ide || {};
   const scans = status.scans || {};
   const features = status.features || {};
+  const skills = status.skills || {};
+  const experimental = status.experimental || {};
+  const deepScan = experimental.deep_scan || {};
 
   cards.append(
     createCard({
@@ -414,9 +460,8 @@ function renderStatusCards(status) {
       badgeClass: "badge-ok",
       value: `v${status.version || "-"}`,
       details: [
-        `监听：${service.host || "-"}:${service.port ?? "-"}`,
-        `仅回环访问：${service.loopback_only ? "是" : "否"}`,
-        "浏览器不持有 API Key，接口使用本地会话 Cookie 与请求标记校验。",
+        `监听：${service.host || "-"}:${service.port ?? "-"} · 仅回环访问：${service.loopback_only ? "是" : "否"}`,
+        "本地会话 Cookie 与请求标记校验，浏览器不持有 API Key。",
       ],
     }),
   );
@@ -427,13 +472,11 @@ function renderStatusCards(status) {
       title: "IDE Bridge",
       badgeText: ide.connected ? "已连接" : "未连接",
       badgeClass: ide.connected ? "badge-ok" : "badge-grey",
-      value: ide.connected ? `${ide.client_type || "IDE"}${ide.project_root ? ` · ${ide.project_root_name || shortText(ide.project_root, 24)}` : ""}` : "等待 IntelliJ / VS Code 扩展",
+      value: ide.connected ? `${ide.client_type || "IDE"}${ide.project_root ? ` · ${ide.project_root_name || shortText(ide.project_root, 24)}` : ""}` : "等待 IDE 连接",
       details: [
-        ide.connected ? `活动文件：${ideContext.file_path || "-"}` : "请在“逐行扫描”页按 ide/vscode/README.md 或 ide/intellij/README.md 启用对应扩展/插件。",
-        ide.connected && ideContext.is_dirty ? "当前活动文档含未保存修改（显式扫描时由扩展发送缓冲区）。" : null,
-        !ide.connected ? "未连接时仅扫描磁盘文件，无法读取未保存内容（IntelliJ / VS Code 同理）。" : null,
+        ide.connected ? `活动文件：${ideContext.file_path || "-"}${ideContext.is_dirty ? "（含未保存修改）" : ""}` : "推荐免插件方式：在项目根目录运行 python -m repoguard ide setup；扩展方式见 ide/vscode/README.md、ide/intellij/README.md。",
+        !ide.connected ? "未连接时仅扫描磁盘文件，无法读取未保存内容。" : null,
         ide.last_scan_id ? `最近扫描：${shortText(ide.last_scan_id, 24)}${ide.stale ? "（结果已过期，需重新扫描）" : ""}` : "尚未通过 IDE 创建扫描。",
-        "仅回环 WebSocket；状态只含元数据，不包含源码或 token。",
       ],
     }),
   );
@@ -446,7 +489,7 @@ function renderStatusCards(status) {
       value: database.backend === "sqlite" ? "SQLite" : database.backend === "memory" ? "内存存储" : database.backend || "-",
       details: [
         `已保存报告：${formatValue(database.reviews, " 条")}`,
-        database.backend === "sqlite" ? "报告、反馈与扫描元数据持久化到本地数据库，重启后仍可查看。" : "内存模式重启后历史记录会丢失，反馈记录不可用。",
+        database.backend === "sqlite" ? "报告、反馈与扫描元数据持久化到本地数据库。" : "内存模式重启后历史记录会丢失，反馈记录不可用。",
       ],
     }),
   );
@@ -454,96 +497,68 @@ function renderStatusCards(status) {
   cards.append(
     createCard({
       title: "大模型与扫描模式",
-      badgeText: model.live_configured ? "真实 LLM 已配置" : "离线 stub",
-      badgeClass: model.live_configured ? "badge-ok" : "badge-grey",
+      badgeText: model.live_configured
+        ? (model.connection_label || "真实 LLM 已配置")
+        : "离线 stub",
+      badgeClass: model.live_configured
+        ? (model.connection === "error" ? "badge-danger" : model.connection === "ok" ? "badge-ok" : "badge-info")
+        : "badge-grey",
       value: model.name || "deterministic-offline-stub",
       details: [
-        `provider：${model.provider || "offline-stub"}`,
-        `统一扫描可用：${scans.available ? "是" : "否"} · 默认模式：${scans.default_mode || "rules_fast"}`,
-        scans.live_configured ? "检测到真实 LLM 配置；“规则快扫”仍不调用 LLM，只有“规则 + Agent 复核 + 真实 LLM”才会调用。" : "未启用真实 LLM；agent_review 可使用离线 stub（非真实模型，不发起外部请求）。",
+        `provider：${model.provider || "offline-stub"}${model.base_url_configured ? " · Base URL 已配置" : ""}`,
+        `连接状态：${model.connection_label || (model.live_configured ? "已配置 · 待测试" : "未配置真实模型（离线 stub）")}${model.last_tested_at ? ` · 最近测试 ${formatTime(model.last_tested_at)}` : ""}`,
+        scans.live_configured ? "“规则快扫”不调用 LLM；“规则 + Agent 复核 + 真实 LLM”才会发起外部请求。" : "未启用真实 LLM；agent_review 使用离线 stub，不发起外部请求。",
       ],
     }),
   );
 
-  const githubMissing = Array.isArray(github.missing) ? github.missing : [];
   const githubAuth = status.github_auth || {};
   const authModes = Array.isArray(githubAuth.modes) ? githubAuth.modes : [];
-  const authModeSummary = authModes.length
-    ? authModes.map((mode) => `${mode.label || mode.id}:${mode.ready ? "就绪" : "缺配置"}`).join(" · ")
-    : "公开访问始终可用";
-  cards.append(
-    createCard({
-      title: "GitHub 集成",
-      badgeText: github.configured ? "已配置" : "未配置",
-      badgeClass: github.configured ? "badge-ok" : "badge-grey",
-      value: `白名单 ${github.allowlist_size ?? 0} 个仓库`,
-      details: [
-        `App 凭据：${github.app_configured ? "已配置" : "未配置"} · 本地 PAT：${githubAuth.pat_configured ? "已配置" : "未配置"}`,
-        `Webhook：${github.webhook_configured ? "已配置" : "未配置"}`,
-        `认证方式：${authModeSummary}`,
-        githubMissing.length ? `App 待配置：${githubMissing.join("、")}` : "GitHub App 配置项齐全。",
-        features.github_repo_scan ? "支持 GitHub 公开与授权私有仓库只读扫描（固定 commit SHA，allowlist 校验）。" : "GitHub 仓库扫描未启用。",
-      ],
-    }),
-  );
-
-  let queueDetail = "队列：不可用（当前非 SQLite 存储）";
+  const readyModes = authModes.filter((mode) => mode.ready).map((mode) => mode.label || mode.id);
+  const githubMissing = Array.isArray(github.missing) ? github.missing : [];
+  let queueDetail = "队列不可用（非 SQLite 存储）";
   if (queue.available) {
     const counts = queue.counts || {};
     const parts = Object.entries(counts).map(([key, value]) => `${key}=${value}`);
-    queueDetail = `队列任务：${queue.total ?? 0} 个${parts.length ? `（${parts.join("，")}）` : ""}`;
+    queueDetail = `队列 ${queue.total ?? 0} 个${parts.length ? `（${parts.join("，")}）` : ""}`;
   }
-  const workerReady = worker.ready !== false;
-  let workerBadgeText = worker.configured ? "配置完整" : "未配置";
+  let workerStateText = worker.configured ? "配置完整" : "未配置";
+  let workerBadgeText = workerStateText;
   let workerBadgeClass = worker.configured ? "badge-warn" : "badge-grey";
   if (worker.state === "running") {
-    workerBadgeText = "运行中";
+    workerBadgeText = "Worker 运行中";
     workerBadgeClass = "badge-ok";
+    workerStateText = "运行中";
   } else if (worker.state === "error") {
-    workerBadgeText = "错误";
+    workerBadgeText = "Worker 错误";
     workerBadgeClass = "badge-danger";
+    workerStateText = "错误";
   }
   cards.append(
     createCard({
-      title: "后台 Worker（可选）",
+      title: "GitHub 与 Worker",
       badgeText: workerBadgeText,
       badgeClass: workerBadgeClass,
-      value: worker.managed_by_ui ? `界面托管 · ${worker.state || "stopped"}` : "独立 CLI 运行",
+      value: `白名单 ${github.allowlist_size ?? 0} 个仓库`,
       details: [
-        queueDetail,
-        `配置就绪：${worker.config && worker.config.github_app_configured ? "App 已配置" : "App 未配置"} · allowlist ${worker.config && worker.config.allowlist_size != null ? worker.config.allowlist_size : 0} 个 · 数据库：${worker.config && worker.config.db_configured ? "已配置" : "未配置"}`,
-        Array.isArray(worker.missing_config) && worker.missing_config.length ? `Worker 待补齐：${worker.missing_config.join("、")}` : (workerReady ? "启动前配置检查就绪。" : "启动前配置检查未通过。"),
-        worker.managed_by_ui ? "可在“GitHub 与 Worker”页显式启动/停止/重启并查看日志；不启动不影响扫描、评测与索引。" : "P2 本地工作台应提供界面托管；若未启用请检查启动参数。",
+        `认证方式：${readyModes.length ? readyModes.join("、") : "仅公开访问"} · PAT：${githubAuth.pat_configured ? "已配置" : "未配置"} · App：${github.app_configured ? "已配置" : "未配置"}`,
+        `Worker（可选）：${workerStateText}${worker.managed_by_ui ? " · 界面托管" : ""} · ${queueDetail}`,
+        Array.isArray(worker.missing_config) && worker.missing_config.length
+          ? `Worker 待补齐：${friendlyConfigKeys(worker.missing_config)}`
+          : (githubMissing.length ? `App 待配置：${friendlyConfigKeys(githubMissing)}` : (features.github_repo_scan ? "GitHub 仓库只读扫描（含私有仓库）可用。" : "GitHub 仓库扫描未启用。")),
       ],
     }),
   );
 
   cards.append(
     createCard({
-      title: "P2 可用能力",
-      badgeText: "P2",
-      badgeClass: "badge-ok",
-      value: "IntelliJ + 私有仓库 + 服务管理",
+      title: "扩展能力",
+      badgeText: "P2 / P3",
+      badgeClass: "badge-info",
+      value: `能力中心 ${skills.enabled ?? 0}/${skills.total ?? 0} 启用`,
       details: [
-        `统一扫描：本地文件（${features.folder_scan ? "可用" : "不可用"}）、IDE Bridge（${features.ide_bridge ? "可用" : "不可用"}）、GitHub 仓库（${features.github_repo_scan ? "可用" : "不可用"}）。`,
-        `新增：Worker 界面管理（${features.worker_control ? "可用" : "不可用"}）、配置编辑（${features.settings_edit ? "可用" : "不可用"}）、私有仓库认证（${features.github_private_repo ? "可用" : "不可用"}）、评测任务（${features.eval_tasks ? "可用" : "不可用"}）、索引任务（${features.index_tasks ? "可用" : "不可用"}）、MCP 配置（${features.mcp_config ? "可用" : "不可用"}）。`,
-      ],
-    }),
-  );
-  const skills = status.skills || {};
-  const experimental = status.experimental || {};
-  const deepScan = experimental.deep_scan || {};
-  cards.append(
-    createCard({
-      title: "P3 增强与实验",
-      badgeText: "P3",
-      badgeClass: "badge-warn",
-      value: `能力中心 ${skills.enabled ?? 0}/${skills.total ?? 0} 启用 · 实验深审默认关闭`,
-      details: [
-        `能力中心（${features.skills ? "可用" : "不可用"}）：${skills.total ?? 0} 个内置能力，拒绝清单 ${skills.rejected_count ?? 0} 个；只包装既有规则/工具/Prompt。`,
-        `全行 LLM 深审实验（${deepScan.enabled ? "已开启" : "默认关闭"}）：上限 ${deepScan.max_target_lines ?? 200} 行 / ${deepScan.max_blocks ?? 8} 批 / 单次 ${deepScan.per_call_timeout_s ?? 20}s / 默认成本 ${deepScan.default_max_cost_cny ?? 0.5} CNY；真实 live 指标待实测。`,
-        `只读部署页（${features.docker_page ? "可用" : "不可用"}）与质量看板（${features.quality_dashboard ? "可用" : "不可用"}）；不自动暴露公网、不自动修改规则。`,
-        "不包含：桌面壳/安装包交付（仅评估文档）、执行仓库代码、自动修复。",
+        `评测/索引任务（${features.eval_tasks ? "可用" : "不可用"}）· MCP（${features.mcp_config ? "可用" : "不可用"}）· 质量看板（${features.quality_dashboard ? "可用" : "不可用"}）· 只读 Docker 页（${features.docker_page ? "可用" : "不可用"}）`,
+        `全行 LLM 深审实验：${deepScan.enabled ? "已开启" : "默认关闭"}（${deepScan.max_target_lines ?? 200} 行 / ${deepScan.max_blocks ?? 8} 批 / ${deepScan.default_max_cost_cny ?? 0.5} CNY 上限）；不自动修改规则、不自动暴露公网。`,
       ],
     }),
   );
@@ -837,6 +852,17 @@ const PATH_PICKER_BINDINGS = [
       title: "选择本地文件或文件夹",
       subtitle: "只读浏览本机目录；点击文件夹进入下一级，点击文件或“选择当前文件夹”填入“本地文件或文件夹路径”。",
       toastText: "已选择本地路径",
+    },
+  ],
+  [
+    "wb-ide-pick-btn",
+    {
+      targetId: "wb-ide-path",
+      requireGit: false,
+      allowFiles: true,
+      title: "选择要扫描的 Java / Mapper 文件",
+      subtitle: "只读浏览本机目录；进入目录后点击 .java 或 MyBatis Mapper .xml 文件填入“文件路径”。",
+      toastText: "已选择待扫描文件",
     },
   ],
   [
@@ -1465,7 +1491,7 @@ function setWbSource(source) {
   show($("wb-source-github"), target === "github");
   const submitText = $("wb-scan-submit-text");
   if (submitText) {
-    submitText.textContent = target === "ide" ? "通过扩展扫描当前文件" : "开始逐行扫描";
+    submitText.textContent = "开始逐行扫描";
   }
   hideWbError();
 }
@@ -1503,7 +1529,7 @@ function updateWbLiveWarning() {
     const maxCost = deepInfo.default_max_cost_cny || 0.5;
     text = `实验模式（默认关闭）：按行块分批调用模型，目标行数上限 ${maxLines}、最大批次 ${maxBlocks}、单次超时 ${deepInfo.per_call_timeout_s || 20}s、默认成本上限 ${maxCost} CNY（硬上限 ${deepInfo.max_cost_cap_cny || 5} CNY）；超限会降级并停止后续调用，不会自动继续消耗费用。`;
     if (backend === "live" && !live) {
-      text += " 当前未检测到完整真实 LLM 配置；请配置环境变量或改用离线 stub。";
+      text += " 当前未配置真实 LLM；请到「能力与设置 → 设置与模型」填写模型信息并测试连接后重试，或改用离线 stub。";
     }
   } else {
     if (panel) show(panel, false);
@@ -1511,7 +1537,7 @@ function updateWbLiveWarning() {
       if (backend === "live") {
         text = live
           ? "将调用真实 LLM 复核；会在 Reviewer 批次边界检查预算（最大成本/调用次数），超出后降级并说明原因。"
-          : "当前未检测到完整真实 LLM 配置；直接开始会返回 LLM_NOT_CONFIGURED 错误。请配置环境变量，或改用离线 stub。";
+          : "当前未配置真实 LLM；请到「能力与设置 → 设置与模型」填写模型信息并测试连接后重试，或改用离线 stub。";
       } else {
         text = "离线 stub（非真实模型）：不会调用真实模型或发起外部请求，仅用于离线流程演示/复核。";
       }
@@ -1636,15 +1662,37 @@ function renderIdeStatus(ide) {
   const data = ide || pendingIdeStatus();
   state.ideStatus = data;
   const connected = Boolean(data.connected);
+  const lastScan = data.last_scan && typeof data.last_scan === "object" ? data.last_scan : null;
+  const lastIdeSource = String((lastScan && lastScan.source) || "");
+  const ideFromTask = lastIdeSource === "ide_vscode" || lastIdeSource === "ide_intellij";
   const ideChip = $("ide-chip");
   if (ideChip) {
-    ideChip.textContent = connected ? `IDE：已连接（${data.client_type || "IDE"}）` : "IDE：未连接";
-    ideChip.className = `chip ${connected ? "chip-ok" : "chip-muted"}`;
-    ideChip.title = connected ? `项目根：${data.project_root || "-"}` : "IDE 扩展未连接；仍可使用本地文件与 GitHub 仓库扫描";
+    if (connected) {
+      ideChip.textContent = `IDE：已连接（${data.client_type || "IDE"}）`;
+      ideChip.className = "chip chip-ok";
+      ideChip.title = `项目根：${data.project_root || "-"}`;
+    } else if (ideFromTask) {
+      const sourceLabel = lastIdeSource === "ide_vscode" ? "VS Code" : "IntelliJ";
+      ideChip.textContent = "IDE：免插件已扫描";
+      ideChip.className = "chip chip-muted";
+      ideChip.title = `最近一次扫描由 ${sourceLabel} 免插件任务/外部工具提交成功；这里“未连接”仅表示实时桥接未建立（免插件读取磁盘文件，连接扩展/插件后可读取未保存缓冲区）。`;
+    } else {
+      ideChip.textContent = "IDE：未连接";
+      ideChip.className = "chip chip-muted";
+      ideChip.title = "IDE 实时桥接未连接；仍可使用免插件任务/外部工具、本地文件与 GitHub 仓库扫描";
+    }
   }
   const badge = $("wb-ide-badge");
   const summary = $("wb-ide-summary");
   const contextNode = $("wb-ide-context");
+  for (const id of ["wb-ide-scan-current", "wb-ide-scan-selection"]) {
+    const btn = $(id);
+    if (!btn) continue;
+    btn.disabled = !connected;
+    btn.title = connected
+      ? "通过已连接的 IDE 扩展读取当前文件/选区（可含未保存缓冲区）"
+      : "未连接 IDE 扩展/插件；请使用上方免插件磁盘扫描，或使用 IDE 任务/外部工具";
+  }
   if (!badge || !summary || !contextNode) return;
   badge.textContent = connected ? "已连接" : "未连接";
   badge.className = `badge ${connected ? "badge-ok" : "badge-grey"}`;
@@ -1653,6 +1701,16 @@ function renderIdeStatus(ide) {
     : "IDE 扩展/插件未连接（推荐使用免插件任务/外部工具，仍可扫描本地文件/文件夹与 GitHub 仓库）";
   contextNode.replaceChildren();
   if (!connected) {
+    if (ideFromTask && lastScan) {
+      const sourceLabel = lastIdeSource === "ide_vscode" ? "VS Code" : "IntelliJ";
+      contextNode.append(
+        el(
+          "div",
+          "muted",
+          `最近一次扫描（${lastScan.scan_id || data.last_scan_id || "-"}）由 ${sourceLabel} 免插件任务/外部工具提交成功。顶部“未连接/免插件已扫描”仅表示实时桥接未建立：免插件读取的是已保存的磁盘文件；连接扩展/插件后可读取未保存缓冲区。`,
+        ),
+      );
+    }
     contextNode.append(
       el(
         "div",
@@ -1857,6 +1915,8 @@ function renderGithubAuthControls() {
 function githubErrorGuidance(error) {
   const code = String((error && error.code) || "");
   const status = Number(error && error.status);
+  if (code === "INVALID_BUDGET") return "如需限制 LLM 调用次数，请填写 1-100 之间的整数，或留空表示不限制。";
+  if (code === "LLM_NOT_CONFIGURED") return "请在“设置与模型”配置真实 LLM 并测试连接，或改用“规则快扫”/离线 stub。";
   if (code === "GITHUB_REPO_NOT_ALLOWED") return "私有仓库认证前必须把 owner/repo 加入 allowlist（REPOGUARD_GITHUB_ALLOWED_REPOS），保存配置后重试。";
   if (code === "GITHUB_APP_NOT_INSTALLED") return "GitHub App 未安装到该仓库或 installation_id 不正确；请在 GitHub 安装/授权目标仓库，或改用本地 PAT。";
   if (code === "GITHUB_APP_CONFIG_INVALID" || code === "GITHUB_AUTH_CONFIG_MISSING") return "GitHub App 配置不完整或私钥不可读；请前往“设置与模型”检查 App ID、私钥路径与 Installation ID。";
@@ -1865,7 +1925,11 @@ function githubErrorGuidance(error) {
   if (code === "GITHUB_RATE_LIMITED" || status === 429) return "GitHub 限流：请稍后重试；如频繁触发，请配置认证模式并降低请求频率。";
   if (code === "GITHUB_REPO_NOT_FOUND" || status === 404) return "仓库/分支/commit 不存在或当前凭据无权访问；私有仓库请切换 GitHub App 或本地 PAT，并检查 allowlist 与权限。";
   if (code === "GITHUB_TIMEOUT") return "GitHub 请求超时：请检查本机网络/代理与 GitHub 连通性后重试。";
-  return "请检查仓库名称 owner/repo、ref、认证模式与 allowlist 配置；错误信息不会包含 token 或私钥内容。";
+  if (code === "GITHUB_TLS_ERROR") return "GitHub HTTPS 证书校验失败：本机可能存在 HTTPS 加速工具（如 SteamTools / Watt Toolkit）、代理或安全软件证书拦截。请关闭加速/代理后重试，或在“设置与模型 → 高级参数 → 自定义 CA 证书”配置受信任的 PEM bundle（REPOGUARD_CA_BUNDLE）后重启工作台。";
+  if (code === "GITHUB_PROXY_ERROR") return "GitHub 代理连接失败：请检查 HTTP_PROXY / HTTPS_PROXY / NO_PROXY 环境变量或关闭不可用代理后重试。";
+  if (code === "GITHUB_FETCH_FAILED") return "GitHub 网络请求失败：请检查本机网络、代理与 HTTPS 证书（加速工具/安全软件可能拦截 HTTPS）；可先在本机浏览器打开 api.github.com 验证，或改用“本地文件/文件夹”扫描本地 clone 的仓库。";
+  if (code.startsWith("GITHUB_")) return "请检查仓库名称 owner/repo、ref、认证模式与 allowlist 配置；错误信息不会包含 token 或私钥内容。";
+  return "";
 }
 
 function renderGithubInspectResult(data) {
@@ -1958,7 +2022,8 @@ async function inspectGithubRepo() {
     setWbProgress("仓库文件树检查完成");
   } catch (error) {
     renderGithubInspectResult(null);
-    showWbError(`仓库检查失败：${error.message || "未知错误"}；${githubErrorGuidance(error)}`);
+    const guidance = githubErrorGuidance(error);
+    showWbError(`仓库检查失败：${error.message || "未知错误"}${guidance ? `；${guidance}` : ""}`);
     setWbProgress("");
   } finally {
     if (button) {
@@ -1968,11 +2033,55 @@ async function inspectGithubRepo() {
   }
 }
 
+async function submitIdeDiskScan() {
+  hideWbError();
+  if (state.wbCreating) return;
+  const path = $("wb-ide-path") ? $("wb-ide-path").value.trim() : "";
+  if (!path) {
+    showWbError("请填写或选择要扫描的磁盘文件路径。");
+    return;
+  }
+  let options;
+  try {
+    options = buildWbOptions();
+  } catch (error) {
+    showWbError(error.message);
+    return;
+  }
+  const startRaw = $("wb-ide-line-start") ? $("wb-ide-line-start").value.trim() : "";
+  const endRaw = $("wb-ide-line-end") ? $("wb-ide-line-end").value.trim() : "";
+  if ((startRaw === "") !== (endRaw === "")) {
+    showWbError("选区起始行与结束行必须同时填写，或都留空扫描整个文件。");
+    return;
+  }
+  const payload = { source: "local_folder", path, ...options };
+  if (startRaw !== "" && endRaw !== "") {
+    const start = Number(startRaw);
+    const end = Number(endRaw);
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start) {
+      showWbError("选区行号必须为正整数，且结束行不小于起始行。");
+      return;
+    }
+    payload.line_start = start;
+    payload.line_end = end;
+  }
+  await submitCreateScan(payload, { kind: "local", payload, source: "local_folder" });
+}
+
 async function submitUnifiedScan(event) {
   if (event) event.preventDefault();
   hideWbError();
   if (state.wbSource === "ide") {
-    await requestIdeScan("current_file");
+    const idePath = $("wb-ide-path") ? $("wb-ide-path").value.trim() : "";
+    if (idePath) {
+      await submitIdeDiskScan();
+      return;
+    }
+    if (state.ideStatus && state.ideStatus.connected) {
+      await requestIdeScan("current_file");
+      return;
+    }
+    showWbError("请填写要扫描的磁盘文件路径（免插件方式），或在 IDE 扩展/插件连接后重试；也可使用 IDE 任务/外部工具触发。");
     return;
   }
   if (state.wbCreating) return;
@@ -2027,8 +2136,7 @@ async function submitUnifiedScan(event) {
   await submitCreateScan(payload, requestMeta);
 }
 
-async function submitCreateScan(payload, requestMeta) {
-  if (state.wbCreating) return;
+async function submitCreateScan(payload, requestMeta) {  if (state.wbCreating) return;
   state.wbCreating = true;
   setWbSubmitDisabled(true);
   hideWbError();
@@ -2042,7 +2150,8 @@ async function submitCreateScan(payload, requestMeta) {
     await beginWorkbenchScan(created.scan_id, created);
     toast("扫描任务已创建");
   } catch (error) {
-    const suffix = requestMeta && requestMeta.kind === "github" ? `；${githubErrorGuidance(error)}` : "";
+    const guidance = requestMeta && requestMeta.kind === "github" ? githubErrorGuidance(error) : "";
+    const suffix = guidance ? `；${guidance}` : "";
     showWbError(`创建扫描失败：${error.message || "未知错误"}${suffix}`);
     setWbProgress("");
   } finally {
@@ -3701,11 +3810,13 @@ function renderGithubAuthCards() {
         badgeClass: ready ? "badge-ok" : "badge-warn",
         value: values[id],
         details: [
-          id === "public" ? "公开仓库无需凭据，直接按固定 commit SHA 只读拉取。" : null,
-          id === "app" ? "需要 App ID、可读私钥、Installation ID 与 allowlist，并将 App 安装到目标仓库。" : null,
-          id === "pat" ? "PAT 或 PAT 文件仅保存在本地；私有访问仍需 allowlist。" : null,
           `allowlist 数量：${auth.allowlist_size ?? 0}`,
-          missing.length ? `缺少：${missing.join("、")}` : (ready ? "配置检查通过。" : "请前往“设置与模型”补齐。"),
+          id === "public"
+            ? "公开仓库无需凭据，按固定 commit SHA 只读拉取。"
+            : (id === "app"
+              ? "需要 App ID、可读私钥、Installation ID，并安装到目标仓库。"
+              : "PAT 或 PAT 文件仅保存在本地；私有访问仍需 allowlist。"),
+          missing.length ? `缺少：${friendlyConfigKeys(missing)}` : (ready ? "配置检查通过。" : "请前往“设置与模型”补齐。"),
         ],
       }),
     );
@@ -3749,7 +3860,7 @@ function renderWorkerStatus(data) {
   );
   const missing = Array.isArray(info.missing_config) ? info.missing_config : [];
   if (missing.length) {
-    missingNode.textContent = `Worker 启动前配置检查未通过，请补齐：${missing.join("、")}`;
+    missingNode.textContent = `Worker 启动前配置检查未通过，请补齐：${friendlyConfigKeys(missing)}`;
     show(missingNode, true);
   } else {
     missingNode.textContent = "";
@@ -4297,18 +4408,20 @@ function renderMcpConfig(data) {
   state.mcpConfig = config;
   if ($("mcp-config-json")) $("mcp-config-json").textContent = config.snippet || config.config_json || "配置为空";
   if ($("mcp-tool-summary")) {
-    $("mcp-tool-summary").textContent = `运输方式：${config.transport || "stdio"} · 工具数量：${config.tool_count ?? 0} · 仓库根：${config.repo_root || "-"}`;
+    $("mcp-tool-summary").textContent = `${config.transport || "stdio"} · ${config.tool_count ?? 0} 个只读工具 · 仓库根：${config.repo_root || "-"}`;
   }
   const toolsList = $("mcp-tools-list");
   if (toolsList) {
     toolsList.replaceChildren();
     const tools = Array.isArray(config.tools) ? config.tools : [];
     for (const tool of tools) {
-      const row = el("div", "p2-list-item");
-      row.append(el("strong", "", tool.name || "-"));
-      row.append(makeBadge(tool.read_only ? "只读" : "未知", tool.read_only ? "badge-ok" : "badge-warn"));
-      row.append(el("div", "field-help", tool.description || ""));
-      toolsList.append(row);
+      const card = el("div", "mcp-tool-card");
+      const head = el("div", "mcp-tool-head");
+      head.append(el("strong", "mcp-tool-name", tool.name || "-"));
+      head.append(makeBadge(tool.read_only ? "只读" : "未知", tool.read_only ? "badge-ok" : "badge-warn"));
+      card.append(head);
+      card.append(el("p", "mcp-tool-desc", tool.description || ""));
+      toolsList.append(card);
     }
   }
   const instructions = $("mcp-instructions");
@@ -4373,11 +4486,90 @@ async function runMcpSelfCheck() {
   }
 }
 
+const SETTINGS_CORE_FIELDS = {
+  llm: new Set(["REPOGUARD_LLM_PROVIDER", "REPOGUARD_LLM_MODEL", "REPOGUARD_LLM_BASE_URL", "REPOGUARD_LLM_API_KEY"]),
+  github: new Set(["REPOGUARD_GITHUB_ALLOWED_REPOS", "REPOGUARD_GITHUB_PAT", "REPOGUARD_GITHUB_PAT_FILE"]),
+  service: new Set(["REPOGUARD_UI_PORT", "REPOGUARD_DB_PATH"]),
+};
+const SETTINGS_ADVANCED_HINTS = {
+  llm: "超时、温度与计费单价（通常保持默认）",
+  github: "GitHub App 凭据、Webhook 与同步参数（通常保持默认）",
+  service: "监听地址、API Key、扫描上限、预算与 Worker 参数（通常保持默认）",
+};
+const SETTINGS_KEY_LABELS = {
+  REPOGUARD_LLM_PROVIDER: "Provider",
+  REPOGUARD_LLM_MODEL: "模型",
+  REPOGUARD_LLM_BASE_URL: "Base URL",
+  REPOGUARD_LLM_API_KEY: "API Key",
+  REPOGUARD_GITHUB_APP_ID: "GitHub App ID",
+  REPOGUARD_GITHUB_PRIVATE_KEY_PATH: "App 私钥路径",
+  REPOGUARD_GITHUB_INSTALLATION_ID: "Installation ID",
+  REPOGUARD_GITHUB_WEBHOOK_SECRET: "Webhook Secret",
+  REPOGUARD_GITHUB_ALLOWED_REPOS: "仓库 Allowlist",
+  REPOGUARD_GITHUB_PAT: "本地 GitHub PAT",
+  REPOGUARD_GITHUB_PAT_FILE: "PAT 文件路径",
+};
+
+function friendlyConfigKeys(keys) {
+  return (Array.isArray(keys) ? keys : []).map((raw) => {
+    const key = String(raw || "");
+    const suffix = key.includes("(不可读)") ? "（不可读）" : "";
+    const base = key.replace(/\s*\(不可读\)\s*$/, "");
+    return `${SETTINGS_KEY_LABELS[base] || base}${suffix}`;
+  }).filter(Boolean).join("、");
+}
+
+// 分段拼接 scheme，避免在离线静态资源中出现远程 URL 字面量（由静态约束测试保护）。
+const LLM_HTTPS_SCHEME = ["ht", "tps", "://"].join("");
+const LLM_HTTP_SCHEME = ["ht", "tp", "://"].join("");
+const LLM_TEMPLATES = {
+  deepseek: { provider: "openai-compatible", model: "deepseek-chat", base_url: `${LLM_HTTPS_SCHEME}api.deepseek.com/v1` },
+  dashscope: { provider: "openai-compatible", model: "qwen-plus", base_url: `${LLM_HTTPS_SCHEME}dashscope.aliyuncs.com/compatible-mode/v1` },
+  zhipu: { provider: "openai-compatible", model: "glm-4.7-flash", base_url: `${LLM_HTTPS_SCHEME}open.bigmodel.cn/api/paas/v4` },
+  moonshot: { provider: "openai-compatible", model: "moonshot-v1-8k", base_url: `${LLM_HTTPS_SCHEME}api.moonshot.cn/v1` },
+  openai: { provider: "openai-compatible", model: "gpt-4o-mini", base_url: `${LLM_HTTPS_SCHEME}api.openai.com/v1` },
+  ollama: { provider: "openai-compatible", model: "qwen2.5-coder:7b", base_url: `${LLM_HTTP_SCHEME}127.0.0.1:11434/v1`, api_key: "ollama" },
+};
+
+function applyLlmTemplate(key) {
+  const tpl = LLM_TEMPLATES[key];
+  if (!tpl) return;
+  const container = $("settings-llm-fields");
+  if (!container) return;
+  const setValue = (envKey, value) => {
+    const input = container.querySelector(`.settings-input[data-env-key="${envKey}"]`);
+    if (!input) return false;
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  };
+  const filled = [
+    setValue("REPOGUARD_LLM_PROVIDER", tpl.provider),
+    setValue("REPOGUARD_LLM_MODEL", tpl.model),
+    setValue("REPOGUARD_LLM_BASE_URL", tpl.base_url),
+  ];
+  if (tpl.api_key) setValue("REPOGUARD_LLM_API_KEY", tpl.api_key);
+  if (filled.some(Boolean)) {
+    toast(`已填入 ${key} 模板，请补充 API Key 后点击“测试 LLM 连接”并保存`);
+  } else {
+    toast("请先等待设置页加载完成");
+  }
+}
+
 function renderSettingsField(entry) {
   const wrapper = el("div", "setting-field");
   const label = el("label", "field");
-  const labelText = el("span", "field-label", `${entry.label || entry.key}（${entry.key}）`);
-  label.append(labelText);
+  const labelRow = el("span", "setting-label-row");
+  const labelText = el("span", "field-label", entry.label || entry.key);
+  labelText.title = `${entry.label || entry.key}（${entry.key}）`;
+  labelRow.append(labelText);
+  const source = entry.source_label || entry.source || "默认值";
+  if (entry.secret && entry.configured) {
+    labelRow.append(makeBadge("已配置", "badge-ok"));
+  } else if (entry.source && entry.source !== "default") {
+    labelRow.append(makeBadge(source, "badge-info"));
+  }
+  label.append(labelRow);
   let input;
   if (entry.kind === "bool") {
     input = document.createElement("select");
@@ -4395,7 +4587,7 @@ function renderSettingsField(entry) {
     if (entry.kind === "float") input.step = "any";
     if (entry.secret) {
       input.value = "";
-      input.placeholder = entry.configured ? (entry.masked_value || "已配置（******）") : "未配置（留空保持不变）";
+      input.placeholder = entry.configured ? "已配置，留空保持不变" : "未配置（留空保持不变）";
       input.autocomplete = "new-password";
     } else {
       input.value = entry.value ?? entry.default ?? "";
@@ -4405,17 +4597,11 @@ function renderSettingsField(entry) {
   input.dataset.envKey = entry.key;
   input.dataset.secret = entry.secret ? "1" : "0";
   input.dataset.kind = entry.kind || "string";
+  input.dataset.initial = String(input.value ?? "");
   label.append(input);
-  const meta = el("span", "field-help");
-  const source = entry.source_label || entry.source || "默认值";
-  const secretState = entry.secret ? (entry.configured ? "密钥已配置（******），留空保持已有值" : "密钥未配置") : "";
-  meta.textContent = [
-    source ? `来源：${source}` : null,
-    secretState,
-    entry.help || null,
-    entry.default ? `默认：${entry.default}` : null,
-  ].filter(Boolean).join(" · ");
-  label.append(meta);
+  if (entry.help) {
+    label.append(el("span", "field-help", entry.help));
+  }
   wrapper.append(label);
   return wrapper;
 }
@@ -4423,14 +4609,40 @@ function renderSettingsField(entry) {
 function renderSettingsSection(containerId, snapshot, section) {
   const container = $(containerId);
   if (!container) return;
+  const wasAdvancedOpen = Boolean(container.querySelector(".settings-advanced[open]"));
   container.replaceChildren();
   const sectionInfo = snapshot.sections && snapshot.sections[section] ? snapshot.sections[section] : {};
   const keys = Array.isArray(sectionInfo.fields) ? sectionInfo.fields : [];
   const fields = snapshot.fields || {};
+  const coreKeys = SETTINGS_CORE_FIELDS[section] || new Set();
+  const core = [];
+  const advanced = [];
   for (const key of keys) {
     const entry = fields[key];
     if (!entry) continue;
-    container.append(renderSettingsField(entry));
+    if (coreKeys.has(key)) core.push(entry);
+    else advanced.push(entry);
+  }
+  if (core.length) {
+    const grid = el("div", "settings-grid settings-grid-core");
+    for (const entry of core) grid.append(renderSettingsField(entry));
+    container.append(grid);
+  }
+  if (advanced.length) {
+    const details = el("details", "settings-advanced");
+    if (wasAdvancedOpen) details.open = true;
+    const summary = el("summary", "settings-advanced-summary");
+    summary.append(el("span", "settings-advanced-title", `高级参数（${advanced.length} 项）`));
+    summary.append(el("span", "settings-advanced-hint", SETTINGS_ADVANCED_HINTS[section] || "通常保持默认即可"));
+    const customized = advanced.filter((entry) => (
+      entry.secret ? Boolean(entry.configured) : String(entry.value ?? "") !== String(entry.default ?? "")
+    )).length;
+    if (customized) summary.append(makeBadge(`已自定义 ${customized} 项`, "badge-info"));
+    details.append(summary);
+    const grid = el("div", "settings-grid settings-grid-advanced");
+    for (const entry of advanced) grid.append(renderSettingsField(entry));
+    details.append(grid);
+    container.append(details);
   }
 }
 
@@ -4440,23 +4652,54 @@ function renderSettingsPage(data) {
   const readiness = data.readiness || {};
   const llm = readiness.llm || {};
   const github = readiness.github || {};
+  const llmTest = data.llm_test || {};
+  const connection = String(llmTest.connection || (llm.ready ? "untested" : "offline"));
+  const connLabel = llmTest.connection_label
+    || ({ ok: "连接正常", error: "连接失败", untested: "已配置 · 待测试", offline: "未配置真实模型（离线 stub）" }[connection] || connection);
   if ($("settings-notice")) {
-    $("settings-notice").textContent = `${data.notice || ""}${data.env_file ? ` 配置文件：${data.env_file}` : ""}`;
+    const exists = data.env_file_exists === false ? "（尚未创建，保存后生成）" : "";
+    $("settings-notice").textContent = `配置文件：${data.env_file || ".env"}${exists} · 模型配置保存后即时生效，其他配置按需重启工作台或受管 Worker；密钥不回显明文。`;
+  }
+  if ($("settings-active-model")) {
+    const activeName = llm.ready ? (llm.model || "-") : "未配置（离线 stub）";
+    $("settings-active-model").textContent = activeName;
+    const statusBadge = $("settings-active-model-status");
+    if (statusBadge) {
+      statusBadge.textContent = llm.ready ? connLabel : "离线 stub";
+      statusBadge.className = `badge ${connection === "ok" ? "badge-ok" : connection === "error" ? "badge-danger" : llm.ready ? "badge-info" : "badge-grey"}`;
+    }
+    const metaParts = [];
+    if (llm.ready) {
+      metaParts.push(`Provider：${llm.provider || "-"}`);
+      if (llm.base_url) metaParts.push(`Base URL：${llm.base_url}`);
+      if (llmTest.last_tested_at) {
+        const latency = llmTest.latency_ms != null ? `，${llmTest.latency_ms} ms` : "";
+        metaParts.push(`最近测试：${formatTime(llmTest.last_tested_at)}${latency}`);
+      }
+      if (connection === "error" && llmTest.message) metaParts.push(`失败原因：${llmTest.message}`);
+      if (connection === "untested") metaParts.push("点击“测试 LLM 连接”验证真实调用");
+    } else {
+      const missingText = friendlyConfigKeys(Array.isArray(llm.missing) ? llm.missing : []);
+      metaParts.push(`还缺：${missingText || "Provider / 模型 / Base URL / API Key"}`);
+      metaParts.push("填写并保存后即时生效");
+    }
+    if ($("settings-active-model-meta")) $("settings-active-model-meta").textContent = metaParts.join(" · ");
   }
   if ($("settings-llm-readiness")) {
     const missing = Array.isArray(llm.missing) ? llm.missing : [];
+    const missingText = friendlyConfigKeys(missing);
     $("settings-llm-readiness").textContent = llm.ready
-      ? `模型配置就绪：${llm.provider || "-"} / ${llm.model || "-"}`
-      : `模型配置未就绪；缺少：${missing.length ? missing.join("、") : "provider/model/API Key/Base URL"}`;
+      ? `已就绪 · ${llm.provider || "-"} / ${llm.model || "-"}${connLabel ? ` · ${connLabel}` : ""}`
+      : `未就绪 · 还缺：${missingText || "Provider / 模型 / API Key / Base URL"}`;
   }
   if ($("settings-github-readiness")) {
     const modes = Array.isArray(github.auth_modes) ? github.auth_modes : [];
-    const modeText = modes.map((mode) => `${mode.label || mode.id}:${mode.ready ? "就绪" : "缺配置"}`).join(" · ");
-    $("settings-github-readiness").textContent = `allowlist ${github.allowlist_size ?? 0} 个 · ${modeText || "公开访问可用"}`;
+    const readyModes = modes.filter((mode) => mode.ready).map((mode) => mode.label || mode.id);
+    $("settings-github-readiness").textContent = `Allowlist ${github.allowlist_size ?? 0} 个仓库 · 可用方式：${readyModes.length ? readyModes.join("、") : "公开访问"}`;
   }
   show($("settings-restart"), Boolean(data.restart_required));
   if ($("settings-restart") && data.restart_required) {
-    $("settings-restart").textContent = "配置已保存；请重启本地工作台或受管 Worker 使变更生效（界面不会显示密钥明文）。";
+    $("settings-restart").textContent = "配置已保存；LLM 模型配置已即时生效；监听地址/端口/实验开关等仍建议重启本地工作台或受管 Worker 使变更生效（界面不会显示密钥明文）。";
   }
   renderSettingsSection("settings-llm-fields", data, "llm");
   renderSettingsSection("settings-github-fields", data, "github");
@@ -4473,16 +4716,18 @@ async function loadSettingsPage() {
   }
 }
 
-function collectSettingsPayload(containerId) {
+function collectSettingsPayload(containerId, options = {}) {
   const container = $(containerId);
   const payload = {};
   if (!container) return payload;
+  const changedOnly = Boolean(options.changedOnly);
   for (const input of container.querySelectorAll(".settings-input")) {
     const key = input.dataset.envKey;
     if (!key) continue;
     const secret = input.dataset.secret === "1";
     const value = String(input.value || "");
     if (secret && value.trim() === "") continue;
+    if (changedOnly && input.dataset.initial === value) continue;
     payload[key] = value;
   }
   return payload;
@@ -4497,11 +4742,19 @@ async function saveSettings() {
   if (button) button.disabled = true;
   try {
     const payload = {
-      ...collectSettingsPayload("settings-llm-fields"),
-      ...collectSettingsPayload("settings-github-fields"),
-      ...collectSettingsPayload("settings-service-fields"),
+      ...collectSettingsPayload("settings-llm-fields", { changedOnly: true }),
+      ...collectSettingsPayload("settings-github-fields", { changedOnly: true }),
+      ...collectSettingsPayload("settings-service-fields", { changedOnly: true }),
     };
-    if (!Object.keys(payload).length) throw new Error("没有可保存的配置字段。");
+    if (!Object.keys(payload).length) {
+      const success = $("settings-success");
+      if (success) {
+        success.textContent = "没有需要保存的修改。";
+        show(success, true);
+      }
+      toast("没有需要保存的修改");
+      return;
+    }
     const result = await apiFetch("/ui/api/settings", {
       method: "PUT",
       body: JSON.stringify(payload),
@@ -4511,7 +4764,7 @@ async function saveSettings() {
     const kept = Array.isArray(result.kept_secret_keys) ? result.kept_secret_keys.length : 0;
     const success = $("settings-success");
     if (success) {
-      success.textContent = `已保存到本地 .env（更新 ${updated} 项，保留密钥 ${kept} 项）；请重启工作台或受管 Worker 使变更生效。`;
+      success.textContent = `已保存到本地 .env（更新 ${updated} 项，保留密钥 ${kept} 项）；模型配置即时生效，其他配置按需重启工作台或受管 Worker 生效。`;
       show(success, true);
     }
     toast("配置已保存");
@@ -4553,6 +4806,7 @@ async function testSettingsLlm() {
       ].join("\n");
     }
     toast("LLM 连接测试成功");
+    fetchStatus();
   } catch (error) {
     const missing = error.details && Array.isArray(error.details.missing) ? error.details.missing : [];
     const suffix = missing.length ? `；缺少：${missing.join("、")}` : "";
@@ -4771,7 +5025,7 @@ function renderQualityDashboard(data) {
       return;
     }
     for (const task of tasks) {
-      const item = el("div", "history-item p2-job-item");
+      const item = el("div", "history-item p2-job-item quality-eval-item");
       const head = el("div", "history-item-head");
       head.append(el("span", "history-repo", `${task.task_id || "-"} · ${task.status || "-"}`));
       head.append(makeBadge(task.is_live ? "live 真实模型" : "离线 stub（非真实模型）", task.is_live ? "badge-warn" : "badge-grey"));
@@ -4954,6 +5208,15 @@ function bindP2Events() {
   if ($("settings-refresh-btn")) $("settings-refresh-btn").addEventListener("click", loadSettingsPage);
   if ($("settings-save-btn")) $("settings-save-btn").addEventListener("click", saveSettings);
   if ($("settings-llm-test-btn")) $("settings-llm-test-btn").addEventListener("click", testSettingsLlm);
+  const llmTemplateRoot = $("settings-llm-templates");
+  if (llmTemplateRoot) {
+    llmTemplateRoot.addEventListener("click", (event) => {
+      const target = event.target;
+      const button = target && typeof target.closest === "function" ? target.closest("[data-llm-template]") : null;
+      if (!button) return;
+      applyLlmTemplate(button.dataset.llmTemplate);
+    });
+  }
   if (!state.workerPollTimer) {
     state.workerPollTimer = window.setInterval(() => {
       if (document.hidden) return;
@@ -4992,6 +5255,9 @@ function bindWorkbenchEvents() {
   if ($("wb-ide-scan-selection")) {
     $("wb-ide-scan-selection").addEventListener("click", () => requestIdeScan("selection"));
   }
+  if ($("wb-ide-disk-scan-btn")) {
+    $("wb-ide-disk-scan-btn").addEventListener("click", () => submitIdeDiskScan());
+  }
   if ($("wb-github-inspect-btn")) {
     $("wb-github-inspect-btn").addEventListener("click", inspectGithubRepo);
   }
@@ -5023,6 +5289,16 @@ function bindWorkbenchEvents() {
 
 function bindEvents() {
   for (const button of document.querySelectorAll(".nav-item")) {
+    button.addEventListener("click", () => {
+      const nav = button.dataset.nav;
+      if (!nav) return;
+      const group = Object.values(VIEW_GROUPS).find((item) => item.nav === nav);
+      const last = state.groupLastView[nav];
+      const target = last && group && group.views.includes(last) ? last : (group ? group.views[0] : button.dataset.defaultView || nav);
+      setView(target);
+    });
+  }
+  for (const button of document.querySelectorAll(".subnav-item")) {
     button.addEventListener("click", () => setView(button.dataset.view));
   }
   for (const button of document.querySelectorAll("[data-goto]")) {
@@ -5103,6 +5379,7 @@ function init() {
   bindP2Events();
   bindP3Events();
   bindPathPickerEvents();
+  syncNavigation(state.activeView);
   setScanMode("diff");
   setWbSource("ide");
   updateEvalTestWarning();

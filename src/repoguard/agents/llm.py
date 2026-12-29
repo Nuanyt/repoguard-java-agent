@@ -800,6 +800,7 @@ class OpenAICompatibleBackend(BaseLLMBackend):
         http_client: httpx.Client | None = None,
         owns_client: bool | None = None,
         trust_env: bool = False,
+        verify: Any | None = None,
         timeout: float = 30.0,
         max_retries: int = 1,
         retry_backoff: float = 0.5,
@@ -830,6 +831,7 @@ class OpenAICompatibleBackend(BaseLLMBackend):
             timeout=self.timeout,
             follow_redirects=False,
             trust_env=trust_env,
+            verify=verify if verify is not None else True,
         )
 
     @property
@@ -963,6 +965,8 @@ def _env_float(env: Mapping[str, str], key: str, default: float) -> float:
 
 def create_llm_backend_from_env(env: Mapping[str, str] | None = None) -> BaseLLMBackend:
     """从环境变量构建适配器；缺失必填配置时抛出 ``LLMConfigError``。"""
+    from ..tls import resolve_ca_bundle
+
     source = os.environ if env is None else env
     provider = (source.get("REPOGUARD_LLM_PROVIDER") or source.get("LLM_PROVIDER") or "helloagents").strip()
     model = (source.get("REPOGUARD_LLM_MODEL") or source.get("LLM_MODEL_ID") or "").strip()
@@ -976,6 +980,11 @@ def create_llm_backend_from_env(env: Mapping[str, str] | None = None) -> BaseLLM
     output_price = _env_float(source, "REPOGUARD_LLM_OUTPUT_CNY_PER_1K", 0.0)
     cache_path = source.get("REPOGUARD_LLM_CACHE_PATH") or None
     cache = LLMResponseCache(path=cache_path) if cache_path else None
+    extra_kwargs: dict[str, Any] = {}
+    if provider.strip().lower() in {"openai-compatible", "openai_compatible", "openai"}:
+        ca_bundle = resolve_ca_bundle(source)
+        if ca_bundle:
+            extra_kwargs["verify"] = ca_bundle
     return create_llm_backend(
         provider,
         model=model,
@@ -985,6 +994,7 @@ def create_llm_backend_from_env(env: Mapping[str, str] | None = None) -> BaseLLM
         temperature=temperature,
         cache=cache,
         pricing=TokenPricing(input_price, output_price),
+        **extra_kwargs,
     )
 
 

@@ -83,6 +83,10 @@ def test_health_is_public_and_reports_model_database_without_secrets():
         "provider": "openai-compatible",
         "name": "demo-model",
         "live_configured": True,
+        "configured": True,
+        "connection": "untested",
+        "connection_label": "已配置 · 待测试",
+        "last_tested_at": None,
         "missing": [],
     }
     assert body["database"] == {"backend": "memory", "available": True}
@@ -94,6 +98,10 @@ def test_health_is_public_and_reports_model_database_without_secrets():
         "provider": "offline-stub",
         "name": "deterministic-offline-stub",
         "live_configured": False,
+        "configured": False,
+        "connection": "offline",
+        "connection_label": "未配置真实模型（离线 stub）",
+        "last_tested_at": None,
         "missing": ["REPOGUARD_LLM_PROVIDER", "REPOGUARD_LLM_MODEL"],
     }
 

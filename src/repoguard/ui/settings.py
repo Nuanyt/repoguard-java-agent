@@ -15,6 +15,7 @@ import re
 import tempfile
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping, MutableMapping
 
@@ -71,9 +72,10 @@ from ..api.config import (
     load_api_settings,
 )
 from ..ingest.guards import DEFAULT_MAX_DIFF_BYTES, DEFAULT_MAX_FILES
+from ..tls import CA_BUNDLE_ENV, resolve_ca_bundle
 
 _API_KEY_FIELD = "REPOGUARD_API_KEY"
-_ENV_LINE_RE = re.compile(r"^(\s*(?:export\s+)?)([A-Za-z_][A-Za-z0-9_]*)(\s*=\s*)(.*?)(\r?\n)?$")
+_ENV_LINE_RE = re.compile(r"^(\s*(?:export\s+)?)([A-Za-z_][A-Za-z0-9_]*)(\s*=[ \t]*)(.*?)(\r?\n)?$")
 
 
 @dataclass(frozen=True)
@@ -129,6 +131,7 @@ SETTING_FIELDS: tuple[SettingField, ...] = (
     SettingField(MAX_STORED_REVIEWS_ENV, "max_stored_reviews", "service", "最大存储 Review 数", "int", "1000"),
     SettingField(LIVE_BUDGET_DEFAULT_ENV, "live_budget_default_cny", "service", "Live 默认预算（元）", "float", str(DEFAULT_LIVE_BUDGET_CNY)),
     SettingField(ENABLE_DEEP_SCAN_ENV, "enable_deep_scan", "service", "启用全行 LLM 深审（实验，默认关闭）", "bool", "false", help="仅在显式开启后允许实验模式 deep_scan；需要重启工作台，仍受预算/超时/取消限制"),
+    SettingField(CA_BUNDLE_ENV, "ca_bundle_path", "service", "自定义 CA 证书（PEM 路径）", "path", "", help="访问被 HTTPS 加速工具/代理拦截的 GitHub 或私有模型网关时使用；留空使用默认证书库"),
 )
 
 _FIELD_BY_ENV: dict[str, SettingField] = {item.env_key: item for item in SETTING_FIELDS}
@@ -205,6 +208,8 @@ _SECTION_PREFIX = {
         "job_lease_s": GITHUB_JOB_LEASE_ENV,
         "job_max_attempts": GITHUB_JOB_MAX_ATTEMPTS_ENV,
         "job_retry_base_s": GITHUB_JOB_RETRY_BASE_ENV,
+        "ca_bundle": CA_BUNDLE_ENV,
+        "ca_bundle_path": CA_BUNDLE_ENV,
     },
 }
 
@@ -327,6 +332,7 @@ class SettingsManager:
         self.app_settings = app_settings
         self._pending_restart = False
         self._last_saved_keys: tuple[str, ...] = ()
+        self._last_llm_test: dict[str, Any] | None = None
 
     # ------------------------------------------------------------------ 读取
     def _process_env(self) -> Mapping[str, str]:
@@ -386,6 +392,8 @@ class SettingsManager:
             REVIEW_TIMEOUT_ENV: "review_timeout_s",
             MAX_STORED_REVIEWS_ENV: "max_stored_reviews",
             LIVE_BUDGET_DEFAULT_ENV: "live_budget_default_cny",
+            ENABLE_DEEP_SCAN_ENV: "enable_deep_scan",
+            CA_BUNDLE_ENV: "ca_bundle_path",
         }.get(field.env_key)
         if attr is None or not hasattr(settings, attr):
             return None
@@ -554,6 +562,105 @@ class SettingsManager:
             "missing": app_missing,
         }
 
+    @staticmethod
+    def _llm_signature(provider: str | None, model: str | None, base_url: str | None) -> str:
+        return "|".join(
+            [
+                (provider or "").strip().lower(),
+                (model or "").strip(),
+                (base_url or "").strip().rstrip("/"),
+            ]
+        )
+
+    def _remember_llm_test(self, settings: ApiSettings, status_code: int, payload: Mapping[str, Any]) -> None:
+        ok = status_code == 200 and bool(payload.get("ok") or payload.get("success"))
+        raw_error = payload.get("error")
+        error = raw_error if isinstance(raw_error, Mapping) else {}
+        self._last_llm_test = {
+            "signature": self._llm_signature(
+                settings.llm_provider, settings.llm_model_name, settings.llm_base_url
+            ),
+            "ok": ok,
+            "provider": settings.llm_provider or "",
+            "model": str(payload.get("model") or settings.llm_model_name or ""),
+            "configured_model": (settings.llm_model_name or "").strip(),
+            "checked_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "latency_ms": payload.get("latency_ms"),
+            "category": None if ok else str(payload.get("category") or error.get("code") or ""),
+            "code": None if ok else str(error.get("code") or ""),
+            "message": str(payload.get("message") or ("LLM 连接测试成功" if ok else "LLM 连接测试失败")),
+        }
+
+    def llm_test_status(self, settings: ApiSettings | None = None) -> dict[str, Any]:
+        """返回当前生效模型的连接状态摘要（不包含任何密钥）。"""
+        effective = settings
+        if effective is None:
+            try:
+                effective = self.effective_settings()
+            except SettingsError:
+                effective = None
+        if effective is None or not effective.live_llm_configured:
+            return {
+                "connection": "offline",
+                "connection_label": "未配置真实模型（离线 stub）",
+                "ok": None,
+                "provider": (effective.llm_provider if effective else "") or "",
+                "model": (effective.llm_model_name if effective else "") or "",
+                "base_url_configured": bool(effective.llm_base_url) if effective else False,
+                "last_tested_at": None,
+                "latency_ms": None,
+                "category": None,
+                "code": None,
+                "message": "",
+            }
+        signature = self._llm_signature(
+            effective.llm_provider, effective.llm_model_name, effective.llm_base_url
+        )
+        test = self._last_llm_test
+        if not isinstance(test, dict) or test.get("signature") != signature:
+            return {
+                "connection": "untested",
+                "connection_label": "已配置 · 待测试",
+                "ok": None,
+                "provider": effective.llm_provider or "",
+                "model": (effective.llm_model_name or "").strip(),
+                "base_url_configured": bool(effective.llm_base_url),
+                "last_tested_at": None,
+                "latency_ms": None,
+                "category": None,
+                "code": None,
+                "message": "",
+            }
+        if test.get("ok"):
+            return {
+                "connection": "ok",
+                "connection_label": "连接正常",
+                "ok": True,
+                "provider": str(test.get("provider") or effective.llm_provider or ""),
+                "model": str(test.get("model") or effective.llm_model_name or ""),
+                "configured_model": (effective.llm_model_name or "").strip(),
+                "base_url_configured": bool(effective.llm_base_url),
+                "last_tested_at": test.get("checked_at"),
+                "latency_ms": test.get("latency_ms"),
+                "category": None,
+                "code": None,
+                "message": "LLM 连接测试成功",
+            }
+        return {
+            "connection": "error",
+            "connection_label": "连接失败",
+            "ok": False,
+            "provider": str(test.get("provider") or effective.llm_provider or ""),
+            "model": str(test.get("model") or effective.llm_model_name or ""),
+            "configured_model": (effective.llm_model_name or "").strip(),
+            "base_url_configured": bool(effective.llm_base_url),
+            "last_tested_at": test.get("checked_at"),
+            "latency_ms": test.get("latency_ms"),
+            "category": test.get("category"),
+            "code": test.get("code"),
+            "message": test.get("message") or "LLM 连接测试失败",
+        }
+
     def snapshot(self) -> dict[str, Any]:
         fields = self._resolved_fields()
         try:
@@ -604,7 +711,8 @@ class SettingsManager:
             "secrets_masked": True,
             "restart_required": bool(self._pending_restart),
             "last_saved_keys": list(self._last_saved_keys),
-            "notice": "密钥仅显示是否已配置，不回显明文；配置变更通常需要重启工作台或受管 Worker。",
+            "llm_test": self.llm_test_status(),
+            "notice": "密钥仅显示是否已配置，不回显明文；模型配置保存后即时生效，其余配置变更通常需要重启工作台或受管 Worker。",
         }
 
     # ------------------------------------------------------------------ 更新
@@ -739,6 +847,19 @@ class SettingsManager:
             settings = self._build_test_settings(overrides)
         except SettingsError as exc:
             return 400, _llm_error_payload(400, "LLM_CONFIG_INVALID", "missing_config", exc.message)
+        status_code, payload = self._run_llm_test(
+            settings, transport=transport, timeout_override_s=timeout_override_s
+        )
+        self._remember_llm_test(settings, status_code, payload)
+        return status_code, payload
+
+    def _run_llm_test(
+        self,
+        settings: ApiSettings,
+        *,
+        transport: httpx.BaseTransport | None = None,
+        timeout_override_s: float | None = None,
+    ) -> tuple[int, dict[str, Any]]:
         missing = settings.llm_missing()
         if missing:
             return 400, _llm_error_payload(
@@ -781,6 +902,9 @@ class SettingsManager:
             "timeout": httpx.Timeout(timeout_s),
             "follow_redirects": False,
         }
+        ca_bundle = settings.ca_bundle_path or resolve_ca_bundle(self.effective_env())
+        if ca_bundle:
+            client_kwargs["verify"] = ca_bundle
         if transport is not None:
             client_kwargs["transport"] = transport
         try:
@@ -788,6 +912,16 @@ class SettingsManager:
                 response = client.post(endpoint, json=payload, headers=headers)
         except httpx.TimeoutException:
             return 504, _llm_error_payload(504, "LLM_TIMEOUT", "timeout", "LLM 连接测试超时，请检查网络或增大超时时间")
+        except httpx.ConnectError as exc:
+            text = str(exc).lower()
+            if any(marker in text for marker in ("certificate", "cert verify", "ssl", "tls")):
+                return 502, _llm_error_payload(
+                    502,
+                    "LLM_TLS_ERROR",
+                    "tls_error",
+                    "LLM HTTPS 证书校验失败：请关闭 HTTPS 加速/代理拦截，或在设置 → 高级参数配置受信任的 CA 证书（REPOGUARD_CA_BUNDLE）",
+                )
+            return 502, _llm_error_payload(502, "LLM_NETWORK_ERROR", "network_error", "无法连接 LLM 服务，请检查 Base URL、代理与网络")
         except httpx.HTTPError:
             return 502, _llm_error_payload(502, "LLM_NETWORK_ERROR", "network_error", "无法连接 LLM 服务，请检查 Base URL 与网络")
         latency_ms = int(round((time.monotonic() - started) * 1000))

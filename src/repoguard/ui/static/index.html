@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>RepoGuard 本地工作台</title>
-  <link rel="stylesheet" href="/ui/assets/styles.css">
+  <link rel="stylesheet" href="/ui/assets/styles.css?v=__ASSET_VERSION__">
 </head>
 <body>
   <div class="app-shell">
@@ -18,53 +18,29 @@
         </div>
       </div>
       <nav class="nav" aria-label="主导航">
-        <button type="button" class="nav-item is-active" data-view="dashboard">
+        <button type="button" class="nav-item is-active" data-nav="dashboard" data-default-view="dashboard">
           <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
           <span class="nav-label">启动中心</span>
         </button>
-        <button type="button" class="nav-item" data-view="scan">
+        <button type="button" class="nav-item" data-nav="scan" data-default-view="scan">
           <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="m9 9 3 3-3 3"/><path d="M13 15h3"/></svg>
           <span class="nav-label">代码扫描</span>
         </button>
-        <button type="button" class="nav-item" data-view="workbench">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4"/><path d="m16 8 4 4-4 4"/><path d="m13.5 5-3 14"/></svg>
-          <span class="nav-label">逐行扫描</span>
-        </button>
-        <button type="button" class="nav-item" data-view="github">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 7.5v9"/><path d="M18 11.5c0 3-3 3.5-6 3.5H9"/></svg>
-          <span class="nav-label">GitHub 与 Worker</span>
-        </button>
-        <button type="button" class="nav-item" data-view="eval">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h11v16H4V9"/><path d="m8 12 2.5 2.5L15 10"/></svg>
-          <span class="nav-label">评测任务</span>
-        </button>
-        <button type="button" class="nav-item" data-view="index">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>
-          <span class="nav-label">索引任务</span>
-        </button>
-        <button type="button" class="nav-item" data-view="mcp">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7V4M15 7V4"/><rect x="6" y="7" width="12" height="7" rx="2"/><path d="M12 14v3a3 3 0 0 0 3 3h1"/></svg>
-          <span class="nav-label">MCP 配置</span>
-        </button>
-        <button type="button" class="nav-item" data-view="settings">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
-          <span class="nav-label">设置与模型</span>
-        </button>
-        <button type="button" class="nav-item" data-view="skills">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.6 5.4L20 11l-5.4 2.6L12 19l-2.6-5.4L4 11l5.4-2.6L12 3Z"/></svg>
-          <span class="nav-label">能力中心</span>
-        </button>
-        <button type="button" class="nav-item" data-view="quality">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
-          <span class="nav-label">质量看板</span>
-        </button>
-        <button type="button" class="nav-item" data-view="docker">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="7" rx="2"/><path d="M7 9V6h4v3M13 9V6h4v3M7 16v2M12 16v3M17 16v2"/></svg>
-          <span class="nav-label">部署与 Docker</span>
-        </button>
-        <button type="button" class="nav-item" data-view="history">
+        <button type="button" class="nav-item" data-nav="history" data-default-view="history">
           <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.6"/><path d="M4 4v4.6h4.6"/><path d="M12 8v4.5l3 1.8"/></svg>
-          <span class="nav-label">历史记录</span>
+          <span class="nav-label">历史与质量</span>
+        </button>
+        <button type="button" class="nav-item" data-nav="tasks" data-default-view="eval">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h11v16H4V9"/><path d="m8 12 2.5 2.5L15 10"/></svg>
+          <span class="nav-label">任务中心</span>
+        </button>
+        <button type="button" class="nav-item" data-nav="integrations" data-default-view="github">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 7.5v9"/><path d="M18 11.5c0 3-3 3.5-6 3.5H9"/></svg>
+          <span class="nav-label">集成与服务</span>
+        </button>
+        <button type="button" class="nav-item" data-nav="config" data-default-view="skills">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.6 5.4L20 11l-5.4 2.6L12 19l-2.6-5.4L4 11l5.4-2.6L12 3Z"/></svg>
+          <span class="nav-label">能力与设置</span>
         </button>
       </nav>
       <div class="sidebar-note">
@@ -97,14 +73,14 @@
         <section id="view-dashboard" class="view" aria-labelledby="top-title">
           <div class="hero-card">
             <div>
-              <div class="eyebrow">P2 · IntelliJ、私有仓库与可选服务管理</div>
-              <h2>先看运行状态，再开始一次本地代码审查</h2>
-              <p>支持 diff / git 范围审查，以及 IDE 当前文件/选区、本地文件/文件夹、GitHub 公开与私有仓库（GitHub App / 本地 PAT）的统一扫描；可管理本地 Worker、评测与索引任务、MCP 配置和模型设置。</p>
+              <div class="eyebrow">本地代码审查工作台</div>
+              <h2>先看运行状态，再开始一次代码审查</h2>
+              <p>支持 diff / git 范围审查，以及 IDE 当前文件/选区、本地文件/文件夹、GitHub 公开与私有仓库的统一扫描；任务、MCP 与模型配置已收拢到对应入口。</p>
             </div>
             <div class="hero-actions">
               <button type="button" class="btn btn-primary" data-goto="workbench">开始逐行扫描</button>
               <button type="button" class="btn" data-goto="scan">diff / git 扫描</button>
-              <button type="button" class="btn" data-goto="history">查看历史记录</button>
+              <button type="button" class="btn btn-ghost" data-goto="history">历史记录</button>
             </div>
           </div>
 
@@ -125,12 +101,12 @@
         </section>
 
         <section id="view-scan" class="view is-hidden" aria-label="代码扫描">
-          <div class="section-head">
-            <div>
-              <div class="eyebrow">P0 可用能力</div>
-              <h2>本地代码扫描</h2>
-              <p>只审查本次提供的 diff 或 git 提交差异，不执行仓库代码、不自动修改代码。</p>
-            </div>
+          <nav class="subnav" aria-label="代码扫描方式">
+            <button type="button" class="subnav-item is-active" data-view="scan">diff / git 范围</button>
+            <button type="button" class="subnav-item" data-view="workbench">逐行扫描（IDE / 本地 / GitHub）</button>
+          </nav>
+          <div class="section-head page-lead-row">
+            <p class="page-lead">只审查本次提供的 diff 或 git 提交差异，不执行仓库代码、不自动修改代码。</p>
             <div class="mode-switch" role="tablist" aria-label="扫描方式">
               <button type="button" class="mode-btn is-active" data-scan-mode="diff" role="tab" aria-selected="true">上传 / 粘贴 diff</button>
               <button type="button" class="mode-btn" data-scan-mode="git" role="tab" aria-selected="false">本地 git 范围</button>
@@ -248,12 +224,12 @@
         </section>
 
         <section id="view-workbench" class="view is-hidden" aria-label="逐行扫描工作台">
-          <div class="section-head">
-            <div>
-              <div class="eyebrow">P1 · 统一扫描与逐行可视化</div>
-              <h2>逐行代码扫描</h2>
-              <p>从 IntelliJ / VS Code 当前缓冲区（含未保存修改）、本地文件/文件夹或 GitHub 公开/私有仓库创建统一扫描快照；只读展示源码与逐行状态，不执行仓库代码、不自动修复。</p>
-            </div>
+          <nav class="subnav" aria-label="代码扫描方式">
+            <button type="button" class="subnav-item" data-view="scan">diff / git 范围</button>
+            <button type="button" class="subnav-item is-active" data-view="workbench">逐行扫描（IDE / 本地 / GitHub）</button>
+          </nav>
+          <div class="section-head page-lead-row">
+            <p class="page-lead">从 IDE 当前缓冲区、本地文件/文件夹或 GitHub 公开/私有仓库创建统一扫描快照；只读展示源码与逐行状态，不执行仓库代码、不自动修复。</p>
             <div class="mode-switch" role="tablist" aria-label="扫描来源">
               <button type="button" class="mode-btn is-active" data-wb-source="ide" role="tab" aria-selected="true">IDE 当前文件/选区</button>
               <button type="button" class="mode-btn" data-wb-source="local" role="tab" aria-selected="false">本地文件/文件夹</button>
@@ -268,12 +244,44 @@
                 <span id="wb-ide-summary" class="muted">正在读取 IDE Bridge 状态...</span>
                 <button type="button" id="wb-ide-refresh" class="btn btn-ghost btn-small">刷新连接状态</button>
               </div>
-              <div id="wb-ide-context" class="wb-ide-context">尚未检测到 IDE 活动文件。推荐免插件方式：在项目根目录运行 python -m repoguard ide setup 生成 VS Code 任务与 IntelliJ 外部工具，保存文件后在 IDE 中触发“RepoGuard: 扫描当前文件/选区”，工作台会自动打开结果。也可继续使用下方可选扩展/插件连接方式。</div>
-              <div class="inline-actions">
-                <button type="button" id="wb-ide-scan-current" class="btn btn-primary btn-small">通过扩展扫描当前文件</button>
-                <button type="button" id="wb-ide-scan-selection" class="btn btn-small">通过扩展扫描选区</button>
+              <div id="wb-ide-context" class="wb-ide-context">尚未检测到 IDE 活动文件。无需插件：可直接在下方选择磁盘文件与起止行扫描，或在项目根目录运行 python -m repoguard ide setup 生成 VS Code 任务与 IntelliJ 外部工具后在 IDE 中触发。</div>
+              <div class="wb-ide-disk-box">
+                <div class="wb-ide-disk-head">
+                  <strong>免插件扫描当前文件 / 选区</strong>
+                  <span class="muted">读取磁盘上已保存的 .java 或 MyBatis Mapper .xml 文件，不依赖任何 IDE 扩展</span>
+                </div>
+                <div class="field-row two-col">
+                  <div class="field">
+                    <label class="field-label" for="wb-ide-path">文件路径</label>
+                    <div class="path-input-row">
+                      <input id="wb-ide-path" type="text" maxlength="4096" autocomplete="off" placeholder="例如 D:\projects\my-service\src\main\java\A.java">
+                      <button type="button" id="wb-ide-pick-btn" class="btn btn-small">选择文件</button>
+                    </div>
+                    <span class="field-help">未保存的修改请先在 IDE 中 Ctrl+S；也可以继续使用 IDE 任务/外部工具触发并读取选区。</span>
+                  </div>
+                  <div class="field">
+                    <span class="field-label">选区行号（可选，留空扫描整文件）</span>
+                    <div class="wb-line-range">
+                      <input id="wb-ide-line-start" type="number" min="1" step="1" placeholder="起始行" aria-label="选区起始行">
+                      <input id="wb-ide-line-end" type="number" min="1" step="1" placeholder="结束行" aria-label="选区结束行">
+                    </div>
+                    <span class="field-help">同时填写起止行即只审查选区；仅对单个文件生效。</span>
+                  </div>
+                </div>
+                <div class="inline-actions">
+                  <button type="button" id="wb-ide-disk-scan-btn" class="btn btn-primary btn-small">免插件扫描文件 / 选区</button>
+                  <span class="field-help">无需连接 IDE 扩展；扫描期间只读、不执行仓库代码。</span>
+                </div>
               </div>
-              <p class="notice">免插件配置（推荐）：运行 start.bat 完成环境初始化后，双击 setup-ide.bat（或执行 python -m repoguard ide setup --project 你的Java项目）会写入 .vscode/tasks.json 与 .idea/tools/External Tools.xml，无需安装任何扩展/插件。在 Java 项目根目录启动工作台（python -m repoguard ui），然后用 VS Code 的“RepoGuard: 扫描当前文件/选区”任务（默认 Ctrl+Shift+B 扫描当前文件）或 IntelliJ 的 Tools → External Tools → RepoGuard 触发；扫描结果会自动打开。免插件方式读取已保存的磁盘文件（VS Code 已设置 task.saveBeforeRun=always，IntelliJ 请使用自动保存或先 Ctrl+S）。仍可选择下方“IDE 当前文件/选区”的扩展/插件方式读取未保存缓冲区；未连接时仅扫描磁盘文件，无法读取未保存内容，可复制文件路径:行号到 IDE 打开。详见 docs/ide-zero-plugin.md。</p>
+              <div class="wb-ide-plugin-row">
+                <span class="field-label">IDE 扩展 / 插件直连（可选）</span>
+                <div class="inline-actions">
+                  <button type="button" id="wb-ide-scan-current" class="btn btn-small" disabled>插件：扫描当前文件</button>
+                  <button type="button" id="wb-ide-scan-selection" class="btn btn-small" disabled>插件：扫描选区</button>
+                </div>
+                <span class="field-help">仅在 IDE 扩展/插件已连接时可用，可读取未保存缓冲区；未连接时请使用上方免插件扫描或 IDE 任务/外部工具。</span>
+              </div>
+              <p class="notice">免插件配置（推荐）：运行 setup-ide.bat（或 <code>python -m repoguard ide setup --project 你的Java项目</code>）会写入 .vscode/tasks.json 与 .idea/tools/External Tools.xml，无需安装任何扩展/插件，在 IDE 中触发“RepoGuard: 扫描当前文件/选区”即可自动打开结果；扩展/插件方式可读取未保存缓冲区，未连接时仅扫描磁盘文件，无法读取未保存内容，可复制文件路径:行号到 IDE 打开。详见 docs/ide-zero-plugin.md。</p>
             </div>
 
             <div id="wb-source-local" class="field-group is-hidden">
@@ -350,7 +358,7 @@
               <div class="section-head compact">
                 <div>
                   <h3>规则范围</h3>
-                  <p class="panel-sub">默认所有规则；可按技能选择对应规则组，或按需手动勾选。规则未命中只表示未命中当前规则，不代表代码绝对安全。</p>
+                  <p class="panel-sub">默认启用全部规则；可按技能规则组快速选择，或手动勾选。</p>
                 </div>
                 <div class="inline-actions">
                   <button type="button" id="wb-rules-select-all" class="btn btn-ghost btn-small">全选</button>
@@ -363,7 +371,7 @@
                   <select id="wb-skill-select">
                     <option value="">自定义 / 全部规则</option>
                   </select>
-                  <span class="field-help">来自能力中心的内置清单（只引用既有规则/工具/Prompt，不执行脚本）；禁用技能不可用于扫描。</span>
+                  <span class="field-help">来自能力中心；已禁用的技能不可选择。</span>
                 </label>
                 <div class="field">
                   <span class="field-label">能力中心</span>
@@ -386,7 +394,7 @@
                   </select>
                 </label>
                 <label class="field">
-                  <span class="field-label">Agent 后端（仅“规则 + Agent 复核”生效）</span>
+                  <span class="field-label">Agent 后端（仅 Agent 复核模式）</span>
                   <select id="wb-agent-backend">
                     <option value="offline">离线 stub（非真实模型，不发起外部请求）</option>
                     <option value="live">真实 LLM（需完整配置）</option>
@@ -405,7 +413,7 @@
                 </label>
                 <label class="field">
                   <span class="field-label">最大 LLM 调用次数（可选）</span>
-                  <input id="wb-max-llm-calls" class="input-number" type="number" min="0" step="1" placeholder="例如 6">
+                  <input id="wb-max-llm-calls" class="input-number" type="number" min="1" max="100" step="1" placeholder="1-100，留空不限">
                 </label>
               </div>
               <div id="wb-live-warning" class="alert alert-warn is-hidden"></div>
@@ -506,15 +514,16 @@
 
 
         <section id="view-github" class="view is-hidden" aria-label="GitHub 与 Worker">
-          <div class="section-head">
-            <div>
-              <div class="eyebrow">P2 · 私有仓库与可选服务</div>
-              <h2>GitHub 认证与 Worker 服务</h2>
-              <p>查看公开 / GitHub App / PAT 认证就绪状态，并显式启停本机 Worker；只允许管理白名单内的 worker 服务，不执行仓库代码。</p>
-            </div>
+          <nav class="subnav" aria-label="集成与服务">
+            <button type="button" class="subnav-item is-active" data-view="github">GitHub 与 Worker</button>
+            <button type="button" class="subnav-item" data-view="mcp">MCP 配置</button>
+            <button type="button" class="subnav-item" data-view="docker">部署与 Docker</button>
+          </nav>
+          <div class="section-head page-lead-row">
+            <p class="page-lead">查看公开 / GitHub App / PAT 认证就绪状态，并显式启停本机 Worker；只允许管理白名单内的 worker 服务，不执行仓库代码。</p>
             <div class="inline-actions">
               <button type="button" id="gh-refresh-btn" class="btn btn-small">刷新 GitHub 与队列</button>
-              <button type="button" class="btn btn-small" data-goto="settings">设置与模型</button>
+              <button type="button" class="btn btn-small" data-goto="settings">配置认证</button>
               <button type="button" class="btn btn-small" data-goto="workbench">前往 GitHub 扫描</button>
             </div>
           </div>
@@ -611,12 +620,12 @@
         </section>
 
         <section id="view-eval" class="view is-hidden" aria-label="评测任务">
-          <div class="section-head">
-            <div>
-              <div class="eyebrow">P2 · 固定白名单评测任务</div>
-              <h2>离线评测任务</h2>
-              <p>使用固定 CLI 参数启动评测，任务目录与报告保存在 .repoguard/tasks/&lt;id&gt;/；test split 默认禁止，需显式确认。</p>
-            </div>
+          <nav class="subnav" aria-label="任务中心">
+            <button type="button" class="subnav-item is-active" data-view="eval">评测任务</button>
+            <button type="button" class="subnav-item" data-view="index">索引任务</button>
+          </nav>
+          <div class="section-head page-lead-row">
+            <p class="page-lead">使用固定 CLI 参数启动评测，任务目录与报告保存在 .repoguard/tasks/&lt;id&gt;/；test split 默认禁止，需显式确认。</p>
           </div>
           <form id="eval-form" class="panel form-panel" novalidate>
             <div class="field-row three-col">
@@ -685,12 +694,12 @@
         </section>
 
         <section id="view-index" class="view is-hidden" aria-label="索引任务">
-          <div class="section-head">
-            <div>
-              <div class="eyebrow">P2 · 固定白名单索引任务</div>
-              <h2>仓库索引任务</h2>
-              <p>为所选仓库根目录构建只读索引缓存（默认 .repoguard/index），不执行仓库代码，不返回完整源码或敏感配置。</p>
-            </div>
+          <nav class="subnav" aria-label="任务中心">
+            <button type="button" class="subnav-item" data-view="eval">评测任务</button>
+            <button type="button" class="subnav-item is-active" data-view="index">索引任务</button>
+          </nav>
+          <div class="section-head page-lead-row">
+            <p class="page-lead">为所选仓库根目录构建只读索引缓存（默认 .repoguard/index），不执行仓库代码，不返回完整源码或敏感配置。</p>
           </div>
           <form id="index-form" class="panel form-panel" novalidate>
             <div class="field-row two-col">
@@ -740,65 +749,66 @@
         </section>
 
         <section id="view-mcp" class="view is-hidden" aria-label="MCP 配置">
-          <div class="section-head">
-            <div>
-              <div class="eyebrow">P2 · MCP 配置助手</div>
-              <h2>MCP 只读服务配置</h2>
-              <p>基于同一份 MCP 工具定义（5 个只读工具）生成 stdio 客户端配置，并可执行只读自检（initialize / list_tools / 安全工具调用摘要）。</p>
-            </div>
+          <nav class="subnav" aria-label="集成与服务">
+            <button type="button" class="subnav-item" data-view="github">GitHub 与 Worker</button>
+            <button type="button" class="subnav-item is-active" data-view="mcp">MCP 配置</button>
+            <button type="button" class="subnav-item" data-view="docker">部署与 Docker</button>
+          </nav>
+          <div class="section-head page-lead-row">
+            <p class="page-lead">基于同一份 MCP 工具定义（5 个只读工具）生成 stdio 客户端配置，使用当前 Python 以仅本地标准输入输出运行；可一键执行只读自检（initialize / list_tools / 安全工具调用摘要）。</p>
           </div>
-          <div class="panel form-panel">
-            <div class="field-row two-col">
-              <div class="field">
+          <div class="panel mcp-toolbar">
+            <div class="mcp-toolbar-row">
+              <div class="field mcp-repo-field">
                 <label class="field-label" for="mcp-repo-root">仓库根目录</label>
                 <div class="path-input-row">
-                  <input id="mcp-repo-root" type="text" value="." maxlength="4096" autocomplete="off">
+                  <input id="mcp-repo-root" type="text" value="." maxlength="4096" autocomplete="off" placeholder="例如 D:\projects\my-service">
                   <button type="button" id="mcp-repo-pick-btn" class="btn btn-small">选择路径</button>
                 </div>
-                <span class="field-help">必须存在且可读；路径不会越出所选仓库根目录。</span>
+                <span class="field-help">必须存在且可读；所有文件访问都限制在此目录内，修改后请重新生成配置。</span>
               </div>
-              <div class="field">
-                <span class="field-label">操作</span>
-                <div class="inline-actions">
-                  <button type="button" id="mcp-load-btn" class="btn btn-small">生成配置</button>
-                  <button type="button" id="mcp-copy-btn" class="btn btn-small">复制 JSON</button>
-                  <button type="button" id="mcp-selfcheck-btn" class="btn btn-primary btn-small">只读自检</button>
-                </div>
+              <div class="inline-actions mcp-toolbar-actions">
+                <button type="button" id="mcp-load-btn" class="btn btn-primary btn-small">生成配置</button>
+                <button type="button" id="mcp-selfcheck-btn" class="btn btn-small">只读自检</button>
               </div>
             </div>
             <div id="mcp-error" class="alert alert-error is-hidden" role="alert"></div>
             <div id="mcp-selfcheck-result" class="alert is-hidden" role="status"></div>
           </div>
-          <div class="wb-layout p2-two-col">
-            <section class="panel">
+          <div class="mcp-layout">
+            <section class="panel mcp-config-panel">
               <div class="panel-head">
                 <div>
                   <h3>客户端配置片段</h3>
-                  <p class="panel-sub">使用当前 Python 以 stdio 启动 repoguard mcp；仅本地标准输入输出。</p>
+                  <p id="mcp-tool-summary" class="panel-sub">正在加载工具列表...</p>
                 </div>
+                <button type="button" id="mcp-copy-btn" class="btn btn-small">复制 JSON</button>
               </div>
-              <pre id="mcp-config-json" class="log-output">正在生成 MCP 配置...</pre>
-              <ul id="mcp-instructions" class="p2-list"></ul>
+              <pre id="mcp-config-json" class="log-output mcp-config-json">正在生成 MCP 配置...</pre>
+              <details class="mcp-guide">
+                <summary>接入步骤与安全说明</summary>
+                <ul id="mcp-instructions" class="p2-list"></ul>
+              </details>
             </section>
-            <section class="panel">
+            <section class="panel mcp-tools-panel">
               <div class="panel-head">
                 <div>
                   <h3>MCP 只读工具</h3>
-                  <p id="mcp-tool-summary" class="panel-sub">正在加载工具列表...</p>
+                  <p class="panel-sub">工具均为只读，不执行仓库代码或构建命令；run_rule 仅返回规则候选。</p>
                 </div>
               </div>
-              <div id="mcp-tools-list" class="p2-list"></div>
+              <div id="mcp-tools-list" class="mcp-tools-list"></div>
             </section>
           </div>
         </section>
 
         <section id="view-settings" class="view is-hidden" aria-label="设置与模型">
-          <div class="section-head">
-            <div>
-              <div class="eyebrow">P2 · 本地配置与 LLM 连通性</div>
-              <h2>设置与模型</h2>
-              <p>配置来源为进程环境变量 &gt; .env &gt; 默认值；密钥字段仅显示是否已配置，留空表示保持已有值。</p>
-            </div>
+          <nav class="subnav" aria-label="能力与设置">
+            <button type="button" class="subnav-item" data-view="skills">能力中心</button>
+            <button type="button" class="subnav-item is-active" data-view="settings">设置与模型</button>
+          </nav>
+          <div class="section-head page-lead-row">
+            <p class="page-lead">先填模型 4 项即可开始扫描，其余参数保持默认即可。配置来源为进程环境变量 &gt; .env &gt; 默认值；密钥字段仅显示是否已配置，留空表示保持已有值。</p>
             <div class="inline-actions">
               <button type="button" id="settings-refresh-btn" class="btn btn-small">重新读取</button>
               <button type="button" id="settings-save-btn" class="btn btn-primary btn-small">保存到 .env</button>
@@ -809,43 +819,72 @@
           <div id="settings-error" class="alert alert-error is-hidden" role="alert"></div>
           <div id="settings-success" class="alert alert-ok is-hidden" role="status"></div>
           <div id="settings-llm-test-result" class="alert is-hidden" role="status"></div>
-          <p id="settings-notice" class="notice">正在读取本地配置...</p>
-          <div class="panel">
+          <div class="panel settings-overview">
+            <div class="settings-overview-item">
+              <span class="settings-overview-label">模型</span>
+              <strong id="settings-llm-readiness" class="settings-overview-value">正在读取模型就绪状态...</strong>
+            </div>
+            <div class="settings-overview-item">
+              <span class="settings-overview-label">GitHub / 私有仓库</span>
+              <strong id="settings-github-readiness" class="settings-overview-value">正在读取 GitHub 认证就绪状态...</strong>
+            </div>
+            <p id="settings-notice" class="settings-overview-note">正在读取本地配置...</p>
+          </div>
+          <div class="panel settings-panel">
             <div class="panel-head">
               <div>
                 <h3>LLM / 模型</h3>
-                <p id="settings-llm-readiness" class="panel-sub">正在读取模型就绪状态...</p>
+                <p class="panel-sub">常用 4 项：Provider、模型、Base URL、API Key；支持 OpenAI-compatible 协议（DeepSeek、通义千问、智谱、Kimi、OpenAI、Ollama 等）；超时、温度与计费单价在“高级参数”中按需调整。</p>
               </div>
             </div>
-            <div id="settings-llm-fields" class="settings-grid"></div>
+            <div class="settings-model-box">
+              <div class="settings-model-main">
+                <span class="settings-model-label">当前生效模型</span>
+                <strong id="settings-active-model" class="settings-model-name">读取中...</strong>
+                <span id="settings-active-model-status" class="badge badge-grey">待读取</span>
+              </div>
+              <span id="settings-active-model-meta" class="field-help">保存后模型配置即时生效；点击“测试 LLM 连接”可验证真实调用。</span>
+            </div>
+            <div class="settings-template-row">
+              <span class="field-label">快速填入模板</span>
+              <div class="inline-actions" id="settings-llm-templates">
+                <button type="button" class="btn btn-ghost btn-small" data-llm-template="deepseek">DeepSeek</button>
+                <button type="button" class="btn btn-ghost btn-small" data-llm-template="dashscope">通义千问</button>
+                <button type="button" class="btn btn-ghost btn-small" data-llm-template="zhipu">智谱 GLM</button>
+                <button type="button" class="btn btn-ghost btn-small" data-llm-template="moonshot">Kimi</button>
+                <button type="button" class="btn btn-ghost btn-small" data-llm-template="openai">OpenAI</button>
+                <button type="button" class="btn btn-ghost btn-small" data-llm-template="ollama">Ollama 本地</button>
+              </div>
+            </div>
+            <div id="settings-llm-fields" class="settings-fields"></div>
           </div>
-          <div class="panel">
+          <div class="panel settings-panel">
             <div class="panel-head">
               <div>
                 <h3>GitHub 与私有仓库 / Worker</h3>
-                <p id="settings-github-readiness" class="panel-sub">正在读取 GitHub 认证就绪状态...</p>
+                <p class="panel-sub">私有仓库只需 Allowlist + 本地 PAT（或 PAT 文件）；GitHub App、Webhook 与 Worker 参数在“高级参数”中按需调整。</p>
               </div>
             </div>
-            <div id="settings-github-fields" class="settings-grid"></div>
+            <div id="settings-github-fields" class="settings-fields"></div>
           </div>
-          <div class="panel">
+          <div class="panel settings-panel">
             <div class="panel-head">
               <div>
                 <h3>本地服务</h3>
-                <p class="panel-sub">重启工作台/受管 Worker 后生效；不会把配置写入 SQLite 或日志。</p>
+                <p class="panel-sub">按需调整端口与数据库路径即可；重启工作台/受管 Worker 后生效，不会把配置写入 SQLite 或日志。</p>
               </div>
             </div>
-            <div id="settings-service-fields" class="settings-grid"></div>
+            <div id="settings-service-fields" class="settings-fields"></div>
           </div>
         </section>
 
         <section id="view-skills" class="view is-hidden" aria-label="能力中心">
-          <div class="section-head">
-            <div>
-              <div class="eyebrow">P3 · 内部 skill 适配层</div>
-              <h2>能力中心</h2>
-              <p>内置能力描述与配置层：只包装既有 12 条规则、5 个只读工具与 Prompt 引用，不执行清单脚本，不自动修改规则；无效清单会被拒绝并显示原因。</p>
-            </div>
+          <nav class="subnav" aria-label="能力与设置">
+            <button type="button" class="subnav-item is-active" data-view="skills">能力中心</button>
+            <button type="button" class="subnav-item" data-view="settings">设置与模型</button>
+          </nav>
+          <div class="section-head page-lead-row">
+            <p class="page-lead">内置能力描述与配置层：只包装既有 12 条规则、5 个只读工具与 Prompt 引用，不执行清单脚本，不自动修改规则；无效清单会被拒绝并显示原因。</p>
             <div class="inline-actions">
               <button type="button" id="skills-refresh-btn" class="btn btn-small">刷新能力清单</button>
               <button type="button" class="btn btn-small" data-goto="workbench">按技能扫描</button>
@@ -874,12 +913,12 @@
         </section>
 
         <section id="view-quality" class="view is-hidden" aria-label="质量看板">
-          <div class="section-head">
-            <div>
-              <div class="eyebrow">P3 · 质量看板</div>
-              <h2>历史扫描、反馈与评测汇总</h2>
-              <p>汇总历史扫描元数据、反馈统计与 eval 结果；离线 stub/规则结果与 live 结果分开展示，明确样本量、时间范围与限制。</p>
-            </div>
+          <nav class="subnav" aria-label="历史与质量">
+            <button type="button" class="subnav-item" data-view="history">审查记录</button>
+            <button type="button" class="subnav-item is-active" data-view="quality">质量看板</button>
+          </nav>
+          <div class="section-head page-lead-row">
+            <p class="page-lead">汇总历史扫描元数据、反馈统计与 eval 结果；离线 stub/规则结果与 live 结果分开展示，明确样本量、时间范围与限制。</p>
             <div class="inline-actions">
               <button type="button" id="quality-refresh-btn" class="btn btn-small">刷新看板</button>
             </div>
@@ -889,38 +928,38 @@
           <div class="panel">
             <div class="panel-head">
               <div>
-                <h3>历史扫描</h3>
-                <p class="panel-sub">口径：仅统计 scan_runs 元数据摘要素材；不读取源码或 diff</p>
+                <h3>历史扫描与反馈</h3>
+                <p class="panel-sub">仅统计 scan_runs 元数据摘要与反馈记录，不读取源码或 diff；不自动修改规则（auto_rule_changes=false）</p>
               </div>
             </div>
-            <div id="quality-scan-summary"></div>
+            <div class="quality-block">
+              <h4>历史扫描</h4>
+              <p class="panel-sub">口径：仅统计 scan_runs 元数据摘要素材；不读取源码或 diff</p>
+              <div id="quality-scan-summary"></div>
+            </div>
+            <div class="quality-block">
+              <h4>反馈统计</h4>
+              <p class="panel-sub">仅记录 accepted / false_positive / ignored，不自动修改规则</p>
+              <div id="quality-feedback"></div>
+            </div>
           </div>
           <div class="panel">
             <div class="panel-head">
               <div>
-                <h3>反馈统计</h3>
-                <p class="panel-sub">仅记录 accepted / false_positive / ignored，不自动修改规则（auto_rule_changes=false）</p>
+                <h3>评测结果</h3>
+                <p class="panel-sub">离线 stub / 规则结果与 live 真实 LLM 结果分开展示；未实测指标不伪造</p>
               </div>
             </div>
-            <div id="quality-feedback"></div>
-          </div>
-          <div class="panel">
-            <div class="panel-head">
-              <div>
-                <h3>评测结果（离线 stub / 规则）</h3>
-                <p class="panel-sub">离线 stub 与规则基线不代表真实 LLM 效果；test 为冻结留出集</p>
-              </div>
+            <div class="quality-block">
+              <h4>离线 stub / 规则</h4>
+              <p class="panel-sub">离线 stub 与规则基线不代表真实 LLM 效果；test 为冻结留出集</p>
+              <div id="quality-eval-offline" class="history-list"></div>
             </div>
-            <div id="quality-eval-offline" class="history-list"></div>
-          </div>
-          <div class="panel">
-            <div class="panel-head">
-              <div>
-                <h3>评测结果（live 真实 LLM）</h3>
-                <p class="panel-sub">需完整配置并显式运行 live 任务；未实测指标不伪造</p>
-              </div>
+            <div class="quality-block">
+              <h4>live 真实 LLM</h4>
+              <p class="panel-sub">需完整配置并显式运行 live 任务；未实测指标不伪造</p>
+              <div id="quality-eval-live" class="history-list"></div>
             </div>
-            <div id="quality-eval-live" class="history-list"></div>
           </div>
           <div class="panel">
             <div class="panel-head">
@@ -934,12 +973,13 @@
         </section>
 
         <section id="view-docker" class="view is-hidden" aria-label="部署与 Docker">
-          <div class="section-head">
-            <div>
-              <div class="eyebrow">P3 · 可选部署增强</div>
-              <h2>Docker 管理（只读）</h2>
-              <p>仅在检测到 Docker 可用时展示 Compose 状态与日志；不自动启动容器、不自动暴露端口、不创建公网隧道。Docker 不可用时会明确提示并指向 <code>docs/deployment.md</code>。</p>
-            </div>
+          <nav class="subnav" aria-label="集成与服务">
+            <button type="button" class="subnav-item" data-view="github">GitHub 与 Worker</button>
+            <button type="button" class="subnav-item" data-view="mcp">MCP 配置</button>
+            <button type="button" class="subnav-item is-active" data-view="docker">部署与 Docker</button>
+          </nav>
+          <div class="section-head page-lead-row">
+            <p class="page-lead">仅在检测到 Docker 可用时展示 Compose 状态与日志；不自动启动容器、不自动暴露端口、不创建公网隧道。Docker 不可用时会明确提示并指向 <code>docs/deployment.md</code>。</p>
             <div class="inline-actions">
               <button type="button" id="docker-refresh-btn" class="btn btn-small">刷新 Docker 状态</button>
             </div>
@@ -978,12 +1018,12 @@
         </section>
 
         <section id="view-history" class="view is-hidden" aria-label="历史记录">
-          <div class="section-head">
-            <div>
-              <div class="eyebrow">SQLite / 内存存储</div>
-              <h2>历史审查记录</h2>
-              <p>列出已保存的审查报告摘要，点击条目查看完整发现与导出内容。</p>
-            </div>
+          <nav class="subnav" aria-label="历史与质量">
+            <button type="button" class="subnav-item is-active" data-view="history">审查记录</button>
+            <button type="button" class="subnav-item" data-view="quality">质量看板</button>
+          </nav>
+          <div class="section-head page-lead-row">
+            <p class="page-lead">列出已保存的审查报告摘要，点击条目查看完整发现与导出内容。</p>
           </div>
           <div class="panel">
             <div class="filter-bar">
@@ -1084,6 +1124,6 @@
   <noscript>
     <div class="noscript">RepoGuard 本地工作台需要启用 JavaScript。</div>
   </noscript>
-  <script type="module" src="/ui/assets/app.js"></script>
+  <script type="module" src="/ui/assets/app.js?v=__ASSET_VERSION__"></script>
 </body>
 </html>

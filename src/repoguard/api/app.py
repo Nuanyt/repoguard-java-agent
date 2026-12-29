@@ -421,14 +421,34 @@ def create_app(
         current_store = request.app.state.store
         store_backend = getattr(current_store, "backend", "memory")
         store_available = bool(getattr(current_store, "available", True))
+        model_settings = current_settings
+        settings_manager = getattr(request.app.state, "settings_manager", None)
+        model_test: dict[str, Any] = {}
+        if settings_manager is not None:
+            try:
+                model_settings = settings_manager.effective_settings()
+            except Exception:  # noqa: BLE001
+                model_settings = current_settings
+            llm_status = getattr(settings_manager, "llm_test_status", None)
+            if callable(llm_status):
+                try:
+                    model_test = llm_status(model_settings)
+                except Exception:  # noqa: BLE001
+                    model_test = {}
+        live_configured = bool(getattr(model_settings, "live_llm_configured", False))
         payload = {
             "status": "ok",
             "version": SERVICE_VERSION,
             "model": {
-                "provider": current_settings.llm_provider or "offline-stub",
-                "name": current_settings.llm_model_name or "deterministic-offline-stub",
-                "live_configured": bool(current_settings.live_llm_configured),
-                "missing": list(current_settings.llm_missing()),
+                "provider": model_settings.llm_provider or "offline-stub",
+                "name": model_settings.llm_model_name or "deterministic-offline-stub",
+                "live_configured": live_configured,
+                "configured": live_configured,
+                "connection": model_test.get("connection") or ("untested" if live_configured else "offline"),
+                "connection_label": model_test.get("connection_label")
+                or ("已配置 · 待测试" if live_configured else "未配置真实模型（离线 stub）"),
+                "last_tested_at": model_test.get("last_tested_at"),
+                "missing": list(model_settings.llm_missing()),
             },
             "database": {"backend": store_backend, "available": store_available},
             "github": {
@@ -514,6 +534,7 @@ def create_app(
     register_github_webhook_route(api)
     if enable_ui:
         from ..scan.manager import ScanManager
+        from ..tls import resolve_ca_bundle
         from ..ui.ide_bridge import IDEBridge
         from ..ui.mcp_page import MCPConfigAssistant
         from ..ui.router import register_ui
@@ -523,16 +544,6 @@ def create_app(
 
         api.state.ui_enabled = True
         api.state.ui_session_token = secrets.token_urlsafe(32)
-        scan_manager = ScanManager(
-            resolved_store,
-            resolved_factory,
-            default_timeout_s=120.0,
-            github_api_base_url=resolved_settings.github_api_base_url,
-            github_http_timeout_s=float(resolved_settings.github_http_timeout_s),
-            enable_deep_scan=bool(getattr(resolved_settings, "enable_deep_scan", False)),
-        )
-        api.state.scan_manager = scan_manager
-        api.state.ide_bridge = IDEBridge(scan_manager=scan_manager)
         settings_manager = SettingsManager(
             api.state.project_root,
             environ=environ,
@@ -551,6 +562,33 @@ def create_app(
                 return dict(settings_manager.effective_env())
             except Exception:  # noqa: BLE001
                 return {}
+
+        def _ui_backend_factory(use_llm: bool) -> Any:
+            """真实 LLM 后端按当前生效配置（.env + 进程环境）动态构建，保存后无需重启。"""
+            if not use_llm:
+                return OfflineStubBackend()
+            return create_llm_backend_from_env(_effective_env())
+
+        dynamic_factory: BackendFactory = (
+            _ui_backend_factory if backend_factory is None else resolved_factory
+        )
+        if backend_factory is None:
+            api.state.backend_factory = dynamic_factory
+
+        def _github_ca_bundle() -> str | None:
+            return resolve_ca_bundle(_effective_env()) or getattr(resolved_settings, "ca_bundle_path", None)
+
+        scan_manager = ScanManager(
+            resolved_store,
+            dynamic_factory,
+            default_timeout_s=120.0,
+            github_api_base_url=resolved_settings.github_api_base_url,
+            github_http_timeout_s=float(resolved_settings.github_http_timeout_s),
+            github_ca_bundle_provider=_github_ca_bundle,
+            enable_deep_scan=bool(getattr(resolved_settings, "enable_deep_scan", False)),
+        )
+        api.state.scan_manager = scan_manager
+        api.state.ide_bridge = IDEBridge(scan_manager=scan_manager)
 
         api.state.worker_manager = WorkerServiceManager(
             resolved_settings,

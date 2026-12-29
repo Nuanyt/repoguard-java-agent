@@ -21,6 +21,7 @@ from urllib.parse import urlparse
 
 from ..ingest.guards import DEFAULT_MAX_DIFF_BYTES, DEFAULT_MAX_FILES
 from ..storage.db import DEFAULT_DB_PATH
+from ..tls import CA_BUNDLE_ENV
 from ..webhook.github import (
     DEFAULT_GITHUB_API_BASE_URL,
     GitHubAppConfig,
@@ -174,6 +175,7 @@ class ApiSettings:
     github_private_key_path: str | None = None
     github_api_base_url: str = DEFAULT_GITHUB_API_BASE_URL
     github_http_timeout_s: float = 10.0
+    ca_bundle_path: str | None = None
     github_webhook_secret: str | None = field(default=None, repr=False)
     github_allowed_repos: tuple[str, ...] = ()
     github_webhook_max_bytes: int = DEFAULT_GITHUB_WEBHOOK_MAX_BYTES
@@ -526,6 +528,7 @@ def load_api_settings(
             github_private_key_path=_optional_env_str(source, GITHUB_PRIVATE_KEY_PATH_ENV),
             github_api_base_url=github_api_base_url,
             github_http_timeout_s=_env_positive_float(source, GITHUB_HTTP_TIMEOUT_ENV, 10.0),
+            ca_bundle_path=_optional_env_str(source, CA_BUNDLE_ENV),
             github_webhook_secret=_optional_env_str(source, GITHUB_WEBHOOK_SECRET_ENV),
             github_allowed_repos=allowed_repos,
             github_webhook_max_bytes=_env_positive_int(
@@ -578,6 +581,7 @@ __all__ = [
     "DEFAULT_GITHUB_WEBHOOK_MAX_BYTES",
     "DEFAULT_LIVE_BUDGET_CNY",
     "DEFAULT_LLM_TEMPERATURE",
+    "CA_BUNDLE_ENV",
     "DEFAULT_LLM_TIMEOUT_S",
     "DEFAULT_UI_PORT",
     "ENABLE_DEEP_SCAN_ENV",

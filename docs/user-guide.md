@@ -139,20 +139,25 @@ python -m repoguard ui --no-browser --port 8010
 - 首次启动若仓库根目录没有 `.env`：从 `.env.example` 复制并把 `REPOGUARD_API_KEY` 占位符替换为随机值，采用私有权限原子写入且**永不覆盖已有 `.env`**。优先级为：当前进程环境变量 > `.env` > 代码默认值；密钥不会打印在终端、日志、页面或 `/ui/api/status` 响应中。
 - 启动成功后先轮询 `/health` 返回 200，再打开默认浏览器；运行摘要写入 `.repoguard/run/ui.json`（PID、端口、版本、会话 Cookie 元信息，不存 token），正常退出（Ctrl+C）时清理该文件；日志追加到 `.repoguard/logs/ui.log` 并逐行脱敏。
 
-工作台页面（P0 + P1 + P2）：
+工作台页面（6 个主入口 + 页内二级页签，P0 + P1 + P2 + P3）：
 
-| 页面 | 能力 |
-| --- | --- |
-| 启动中心 | 服务版本/监听地址、存储可用性与报告数、离线 stub/真实 LLM 标签、GitHub 配置缺失项、Worker 配置与队列计数、P2 服务/任务/设置/MCP 可用性、脱敏后的最近日志 |
-| 代码扫描（P0） | 上传/粘贴 `.diff` 或 `.patch` 文本；或填写本地 git 仓库路径与 `base`/`head` 引用（也可点击“选择路径”在只读文件夹浏览器中选择包含 `.git` 的仓库目录，手动输入路径同样有效）；选择规则（默认 12 条全选）、`max_findings`、`use_llm`；完成后跳转报告详情 |
-| 逐行扫描（P1/P2） | 来源切换：IDE 当前文件/选区（默认免插件：VS Code 任务与 IntelliJ 外部工具调用 `ide/repoguard_task.py`；可选扩展/插件 Bridge）、本地文件/文件夹、GitHub 仓库（公开 / GitHub App / 本地 PAT，可先 inspect 文件树与分支/commit）；选择规则、`rules_fast`/`agent_review`、离线 stub/真实 LLM、最大发现数、可选 live 预算；查看扫描进度/取消/过期提示、文件与跳过统计、只读分块代码查看器、逐行状态、finding 详情、Agent 时间线与反馈统计 |
-| GitHub 与 Worker（P2） | 认证状态卡片与缺失项、Worker 启动/停止/重启与状态、脱敏运行日志、队列分页与状态筛选、Webhook 地址复制与配置说明（不自动开公网/隧道） |
-| 评测任务（P2） | 固定白名单 eval 任务：数据集默认 `eval/cases_v1.jsonl`、split `dev/val/test`（`test` 需显式警告确认）、rules/agent、offline stub/live 预检、最大发现数/最大成本、进度/取消、stub/live 与 failed/skipped case、JSON/Markdown 下载 |
-| 索引任务（P2） | 固定白名单 index 任务：仓库根目录、缓存目录默认 `.repoguard/index`、`force`、`changed-only`、进度/取消、统计与 JSON/Markdown 下载；不展示源码全文或敏感配置 |
-| MCP 配置（P2） | 基于同一份 5 个只读工具定义生成当前 Python `-m repoguard mcp --repo-root <路径>` 的 stdio 客户端 JSON 配置、复制与说明、只读自检摘要（不展示工具返回内容） |
-| 设置与模型（P2） | 显示配置来源（进程环境变量 > `.env` > 默认值）、密钥掩码、留空保持已有密钥、白名单原子保存到 `.env`（保留注释/未修改项）、LLM 就绪缺失项与分类测试连接、重启提示 |
-| 历史记录 | SQLite/内存报告摘要列表、按仓库名片段与状态过滤、刷新、分页（摘要接口不读取完整 `report_json` 或 diff 原文） |
-| 报告详情 | 元信息、摘要、按严重级别筛选 finding、证据/证据引用/建议/置信度/来源；导出 JSON 与 Markdown（Markdown 复用现有渲染器） |
+左侧主导航收拢为 6 个主入口：**启动中心**、**代码扫描**、**历史与质量**、**任务中心**、**集成与服务**、**能力与设置**；原先分散的页面作为组内页签保留，避免重复入口。
+
+| 主入口 | 页签 / 页面 | 能力 |
+| --- | --- | --- |
+| 启动中心 | 启动中心 | 服务版本/监听地址、存储可用性与报告数、离线 stub/真实 LLM 标签、IDE Bridge 状态、GitHub 与 Worker 状态及队列计数、扩展能力摘要、脱敏后的最近日志（6 张状态卡片按 3 列对齐） |
+| 代码扫描 | diff / git 范围（P0） | 上传/粘贴 `.diff` 或 `.patch` 文本；或填写本地 git 仓库路径与 `base`/`head` 引用（也可点击“选择路径”在只读文件夹浏览器中选择包含 `.git` 的仓库目录，手动输入路径同样有效）；选择规则（默认 12 条全选）、`max_findings`、`use_llm`；完成后跳转报告详情 |
+| 代码扫描 | 逐行扫描（P1/P2） | 来源切换：IDE 当前文件/选区（**页面内免插件磁盘扫描**：选择已保存的 `.java` / MyBatis `.xml` 文件并可填起止行扫描选区；也支持 `setup-ide` 写入的 VS Code 任务与 IntelliJ 外部工具调用 `ide/repoguard_task.py`；可选扩展/插件 Bridge 未连接时按钮禁用）、本地文件/文件夹、GitHub 仓库（公开 / GitHub App / 本地 PAT，可先 inspect 文件树与分支/commit）；选择规则、`rules_fast`/`agent_review`、离线 stub/真实 LLM、最大发现数、可选 live 预算；查看扫描进度/取消/过期提示、文件与跳过统计、只读分块代码查看器、逐行状态、finding 详情、Agent 时间线与反馈统计 |
+| 历史与质量 | 审查记录 | SQLite/内存报告摘要列表、按仓库名片段与状态过滤、刷新、分页（摘要接口不读取完整 `report_json` 或 diff 原文） |
+| 历史与质量 | 质量看板（P3） | 时间范围/样本范围/历史扫描/反馈统计/离线与 live 评测汇总卡片；历史扫描与反馈、评测结果合并为分组面板，口径与限制单独展示；只读、不自动修改规则 |
+| 任务中心 | 评测任务（P2） | 固定白名单 eval 任务：数据集默认 `eval/cases_v1.jsonl`、split `dev/val/test`（`test` 需显式警告确认）、rules/agent、offline stub/live 预检、最大发现数/最大成本、进度/取消、stub/live 与 failed/skipped case、JSON/Markdown 下载 |
+| 任务中心 | 索引任务（P2） | 固定白名单 index 任务：仓库根目录、缓存目录默认 `.repoguard/index`、`force`、`changed-only`、进度/取消、统计与 JSON/Markdown 下载；不展示源码全文或敏感配置 |
+| 集成与服务 | GitHub 与 Worker（P2） | 认证状态卡片与缺失项（缺项显示为友好名称）、Worker 启动/停止/重启与状态、脱敏运行日志、队列分页与状态筛选、Webhook 地址复制与配置说明（不自动开公网/隧道） |
+| 集成与服务 | MCP 配置（P2） | 两栏布局：顶部统一“仓库根目录 + 生成配置 / 只读自检”工具栏；左侧基于同一份 5 个只读工具定义生成当前 Python `-m repoguard mcp --repo-root <路径>` 的 stdio 客户端 JSON 配置与复制（长路径自动换行，接入步骤与安全说明默认折叠）；右侧只读工具紧凑卡片；只读自检只展示摘要，不展示工具返回内容 |
+| 集成与服务 | 部署与 Docker（P3，只读） | 仅在 Docker 可用时展示 Compose 状态与脱敏日志；不自动启动容器、不暴露端口、不创建公网隧道；不可用时指向 `docs/deployment.md` |
+| 能力与设置 | 能力中心（P3） | 内置能力清单、覆盖规则、启用开关（`.repoguard/skills.json`）与被拒绝清单；不执行清单脚本、不修改规则实现 |
+| 能力与设置 | 设置与模型（P2） | 顶部状态摘要（模型是否就绪与缺失项、GitHub 可用认证方式、配置文件路径）；核心字段优先展示（模型 4 项：Provider / 模型 / Base URL / API Key；GitHub：Allowlist / 本地 PAT / PAT 文件；本地服务：端口 / SQLite 路径），其余字段收进“高级参数”折叠区并标注自定义项数（含“自定义 CA 证书”）；LLM 面板提供当前生效模型与连接状态（未配置/待测试/连接正常/连接失败）以及 DeepSeek、通义千问、智谱、Kimi、OpenAI、Ollama 本地快速模板；密钥仅显示是否已配置、留空保持已有值，保存时只提交有变更的字段并原子写入 `.env`；**模型配置保存后即时生效**（监听地址/端口/实验开关等仍按需重启），提供 LLM 分类测试连接（含证书错误提示） |
+| 报告详情 | 报告详情 | 从审查记录进入：元信息、摘要、按严重级别筛选 finding、证据/证据引用/建议/置信度/来源；导出 JSON 与 Markdown（Markdown 复用现有渲染器） |
 
 安全与边界：
 
@@ -162,7 +167,7 @@ python -m repoguard ui --no-browser --port 8010
 
 ### 2.6 统一扫描与逐行可视化（P1）
 
-入口：启动本地工作台后点击左侧 **「逐行扫描」**。完整说明、接口表与手工验收清单见 [`p1-scan-and-ide.md`](p1-scan-and-ide.md)，以下为日常使用摘要。
+入口：启动本地工作台后点击左侧 **「代码扫描」**，再切换到顶部页签 **「逐行扫描（IDE / 本地 / GitHub）」**。完整说明、接口表与手工验收清单见 [`p1-scan-and-ide.md`](p1-scan-and-ide.md)，以下为日常使用摘要。
 
 **三种来源**
 
@@ -190,6 +195,8 @@ P2 在本地工作台补齐以下六项能力，完整接口、错误码、安�
 
 1. **IntelliJ 集成（推荐免插件，无需安装插件）**：优先使用 `setup-ide.bat` / `python -m repoguard ide setup --project <Java项目>` 生成 `.idea/tools/External Tools.xml`，在 IntelliJ 的 `Tools → External Tools → RepoGuard: 扫描当前文件/选区` 触发扫描并自动打开结果页（详见 [`ide-zero-plugin.md`](ide-zero-plugin.md)）。**可选插件方式（安装失败时不影响使用）**：`ide/intellij/`（Java 17 / IntelliJ 2023.3 / MIT），按 [`../ide/intellij/README.md`](../ide/intellij/README.md) 用 Gradle `buildPlugin` 生成 `repoguard-local-bridge-intellij-0.1.0.zip`，在 IntelliJ 中通过磁盘安装或复制到插件目录后重启。插件从本地运行描述文件 `.repoguard/run/ide-bridge.json` 或设置读取回环 host/port/token，只允许连回环；平时只发送当前文件元数据（相对路径、是否未保存、选区/光标），仅用户显式点击“扫描当前文件/扫描选区”时发送 `Document.getText()`（含未保存内容）。`protocol_version=1` 不匹配时拒绝；finding `jump_to` 通过 `OpenFileDescriptor(project, virtualFile, line-1, column-1).navigate(true)` 跳转，失败会回 `jump_ack` 失败并提示复制 `文件路径:行号`。未连接插件时，工作台明确提示**仅扫描磁盘文件，无法读取未保存内容**；完整 IntelliJ 宿主构建/安装/跳转需在目标环境手工验证。
 2. **GitHub 私有仓库**：工作台「逐行扫描」与「GitHub 与 Worker」页可选择 `public` / `GitHub App` / `本地 PAT`。App 模式需配置 `REPOGUARD_GITHUB_APP_ID`、`REPOGUARD_GITHUB_PRIVATE_KEY_PATH`、`REPOGUARD_GITHUB_INSTALLATION_ID` 与精确 `REPOGUARD_GITHUB_ALLOWED_REPOS`（fail-closed，空 allowlist 拒绝所有私有仓库）；PAT 模式从 `REPOGUARD_GITHUB_PAT` 或权限受保护的 `REPOGUARD_GITHUB_PAT_FILE` 读取（建议 fine-grained `contents: read`，不要把 token 写进 `.env` 提交）。支持元数据/分支/commit/文件树/归档读取，扫描记录 `commit_sha` 与 `auth_mode`/`auth_label`；token/私钥/PAT 不进入 SQLite、报告、日志、事件、响应或前端存储。`GITHUB_REPO_NOT_FOUND` 会给出私有仓库权限/安装/allowlist 的排查提示。
+
+   **GitHub 网络请求失败排查**：若错误为 `GITHUB_FETCH_FAILED · GitHub 网络请求失败` 或 `GITHUB_TLS_ERROR`，通常不是仓库或认证问题，而是本机 HTTPS 被加速工具/安全软件/代理拦截（例如 SteamTools / Watt Toolkit 会替换证书），而 Python 默认只信任 certifi 公共根证书。处理方式：关闭对应 HTTPS 加速/代理后重试；或把可信根证书与 `certifi` 合并为 PEM bundle，并在「设置与模型 → 本地服务 → 高级参数 → 自定义 CA 证书」填写路径（或设置 `REPOGUARD_CA_BUNDLE` / `SSL_CERT_FILE`）。`GITHUB_PROXY_ERROR` 请检查 `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY`。另外请确认仓库 owner/repo 拼写正确（例如 `anthropics/...` 而非 `anthopics/...`），并注意 RepoGuard 只扫描 `.java` 与 MyBatis Mapper `.xml`，纯其他语言仓库会显示 0 个可检查文件。
 3. **Worker 服务管理**：仅允许管理 `worker` 白名单服务，使用当前 Python `-m repoguard worker`、固定参数、`shell=False`；状态为 `stopped/starting/running/stopping/error`，运行状态写 `.repoguard/run/worker.json`，日志写 `.repoguard/logs/worker.log`。启动前检查 App ID/私钥/allowlist/数据库，重复启动返回当前状态，停止/重启跨平台处理受管进程树，日志与错误脱敏；工作台还提供分页队列（`/ui/api/jobs` 兼容 `/ui/api/queue/jobs`、`/ui/api/services/worker/jobs`）和 Webhook 地址复制/配置说明（不自动开公网/隧道）。
 4. **eval/index 任务页面**：仅白名单 eval/index 子进程任务，任务目录 `.repoguard/tasks/<id>/`。eval 默认 `eval/cases_v1.jsonl`，可选 `dev/val/test`，其中 `test` 必须显式勾选警告确认（开发调参期不要使用 `test`）；支持 rules/agent、offline stub/live 预检、最大发现数与最大成本、进度/取消、stub/live 及 failed/skipped case、JSON/Markdown 下载。index 支持仓库根、incremental/force/changed-only、默认缓存 `.repoguard/index`、统计与下载；不展示源码全文或敏感配置。
 5. **MCP 配置助手**：从现有 5 个只读 MCP 工具定义生成当前 Python 的 `python -m repoguard mcp --repo-root <路径>` stdio 客户端 JSON 配置片段，校验仓库根存在且为目录，可复制配置与查看客户端说明；只读自检通过受控 stdio 子进程执行 `initialize`/`list_tools` 与一次安全 `search_code` 调用，只展示摘要，不展示工具返回源码，不提供公网 MCP。
@@ -468,13 +475,14 @@ PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q tests/unit/test_v1_e2e.py
 | `/review` 返回 413 / 422 | diff 超出 `REPOGUARD_MAX_DIFF_BYTES`/`REPOGUARD_MAX_FILES`，或请求体含多余字段/非法 diff/未知规则；查看错误 `code`，响应不会回显输入或服务器路径 |
 | `repoguard ui` 启动失败或端口变化 | 仅允许回环地址（`127.0.0.1`/`localhost`/`::1`）；端口被占用会自动尝试后续端口，实际地址以终端输出、`.repoguard/run/ui.json` 或 `.repoguard/logs/ui.log` 为准 |
 | 本地工作台页面提示重新建立会话（401） | 重新访问首页 `http://127.0.0.1:<port>/` 刷新会话 Cookie；不要用其他站点页面或旧标签页调用 `/ui/api/*` |
-| 找不到文件夹扫描/IDE/GitHub/私有仓库/服务/任务/MCP/设置入口 | P1/P2 已在本地工作台开放：`逐行扫描`（本地文件/文件夹、VS Code 与 IntelliJ Bridge、公开/GitHub App/PAT 私有仓库）、`GitHub 与 Worker`、`评测任务`、`索引任务`、`MCP 配置`、`设置与模型`；P3 计划项（桌面安装包、内部 skills、全行 LLM 深审、自动修复）不提供入口 |
+| 找不到文件夹扫描/IDE/GitHub/私有仓库/服务/任务/MCP/设置入口 | 入口已按 6 个主导航合并：`代码扫描`（页签：diff / git 范围、逐行扫描，含本地文件/文件夹、VS Code 与 IntelliJ Bridge、公开/GitHub App/PAT 私有仓库）、`集成与服务`（页签：GitHub 与 Worker、MCP 配置、部署与 Docker）、`任务中心`（页签：评测任务、索引任务）、`历史与质量`（页签：审查记录、质量看板）、`能力与设置`（页签：能力中心、设置与模型）；P3 计划项（桌面安装包、自动修复）不提供入口 |
 | IntelliJ 插件无法构建或连接 | 改用免插件方式：`setup-ide.bat` 或 `python -m repoguard ide setup --project <Java项目>` 写入 `.idea/tools/External Tools.xml`，在 `Tools → External Tools → RepoGuard` 触发（先保存文件，工作台在项目根目录启动）；详见 [`ide-zero-plugin.md`](ide-zero-plugin.md)。如仍需可选插件，需要 JDK 17 与 IntelliJ 2023.3 平台构建 zip 后从磁盘安装；未连接时工作台明确提示仅扫描磁盘文件；`jump_to` 失败时复制 `文件路径:行号` |
 | GitHub 私有仓库返回 `GITHUB_REPO_NOT_FOUND`/认证错误 | 确认仓库在 `REPOGUARD_GITHUB_ALLOWED_REPOS` 精确 allowlist 内；App 模式检查 App ID、PEM 路径、Installation ID 与安装范围；PAT 模式检查 `REPOGUARD_GITHUB_PAT`/`PAT_FILE` 权限与 `contents: read`；错误信息已脱敏，不要粘贴 token |
 | Worker 启动失败/重复启动/停止不掉 | 查看「GitHub 与 Worker」脱敏日志与 `.repoguard/logs/worker.log`；启动前会检查 App ID/私钥/allowlist/数据库；重复启动会返回当前状态；停止/重启会处理受管进程树，超时显示脱敏错误；也可用 `repoguard worker --once` 单独验证队列 |
 | eval 任务提示 test split 需确认或 live 预检失败 | `test` 来自留出仓库并在评估前冻结，开发调参期不得使用，需显式勾选警告确认；live 需先配置 `REPOGUARD_LLM_*` 且预算为有限非负数；可先用 offline stub 验证任务链路 |
 | MCP 自检失败或配置无法复制 | 确认仓库根目录存在且为目录；配置固定使用当前 Python `-m repoguard mcp --repo-root <路径>` 与 stdio；自检只做只读 initialize/list_tools/search_code 摘要，失败时查看分类错误，不提供公网 MCP |
-| 设置保存后未生效或测试连接失败 | 进程环境变量优先级高于 `.env`，部分配置需重启本地工作台；密钥留空表示保持已有值，不要依赖页面回显；LLM 测试按分类返回超时/认证/配置缺失等错误且不回显密钥 |
+| 设置保存后未生效或测试连接失败 | 进程环境变量优先级高于 `.env`；模型（LLM）配置保存后即时生效，监听地址/端口/深审开关等仍需重启本地工作台；`.env` 中 `KEY=` 空值行已修复为按行正确写入；密钥留空表示保持已有值，不要依赖页面回显；LLM 测试按分类返回超时/认证/网络/HTTPS 证书错误且不回显密钥；若提示证书失败，请关闭 HTTPS 加速/代理或在高级参数配置自定义 CA 证书（`REPOGUARD_CA_BUNDLE`） |
+| GitHub 扫描提示网络请求失败 / 证书校验失败 | 多为本机 HTTPS 加速工具（SteamTools/Watt Toolkit）、安全软件或代理拦截证书，Python 默认 certifi 不信任其自签根证书；关闭加速/代理后重试，或把可信根证书与 certifi 合并为 PEM bundle 并配置 `REPOGUARD_CA_BUNDLE`（设置 → 高级参数 → 自定义 CA 证书）后重启；同时核对 owner/repo 拼写（`anthropics` 而非 `anthopics`） |
 | IDE 扩展未连接或描述文件缺失 | 改用免插件方式：`setup-ide.bat` 或 `python -m repoguard ide setup --project <Java项目>` 写入 `.vscode/tasks.json`，在项目根目录启动工作台后用 `Ctrl+Shift+B` 或 `Tasks: Run Task → RepoGuard: 扫描当前文件/选区` 触发；详见 [`ide-zero-plugin.md`](ide-zero-plugin.md)。可选插件方式需确认 `.repoguard/run/ide-bridge.json` 存在并在 VS Code 中执行 `RepoGuard: 连接状态 / 重新连接本地工作台` |
 | 逐行扫描提示结果已过期或源码不可用 | 编辑器内容变化后旧结果仅提示过期、不自动重扫，需手动重新扫描；源码快照仅存于当前进程内存（默认 TTL 900 秒），失败/取消/超时/过期/服务重启后代码查看器返回 `410 SOURCE_EXPIRED`，需重新扫描 |
 | GitHub 公开仓库扫描失败 | 检查仓库是否公开、输入是否为 `owner/repo` 或 `https://github.com/owner/repo`；按错误码区分 404/限流 429/超时 504/过大 413/归档不安全 422；私有仓库请在 P2 认证模式中选择 GitHub App 或本地 PAT 并配置 allowlist |
