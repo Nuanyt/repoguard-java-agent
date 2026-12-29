@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import functools
 import sqlite3
 import threading
 import time
@@ -18,10 +19,50 @@ import uuid
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable
+from typing import Callable, TypeVar
 
 from ..storage import Database, StorageError
 from .receipts import WebhookJob
+
+_T = TypeVar("_T")
+_SQLITE_RETRY_ATTEMPTS = 6
+_SQLITE_RETRY_BASE_DELAY_S = 0.02
+
+
+def _is_transient_sqlite_error(exc: sqlite3.Error) -> bool:
+    message = str(exc).lower()
+    return any(token in message for token in ("readonly", "locked", "busy"))
+
+
+def _run_with_sqlite_retry(operation: Callable[[], _T]) -> _T:
+    """对 Windows/WAL 下偶发的瞬时 SQLite 写锁错误做短退避重试。
+
+    仅重试 ``readonly``/``locked``/``busy`` 三类瞬时错误；每次重试都重新打开连接并
+    回滚未提交事务，不吞掉其他 SQLite 错误。
+    """
+    for attempt in range(_SQLITE_RETRY_ATTEMPTS):
+        try:
+            return operation()
+        except sqlite3.OperationalError as exc:
+            if not _is_transient_sqlite_error(exc) or attempt >= _SQLITE_RETRY_ATTEMPTS - 1:
+                raise
+            time.sleep(_SQLITE_RETRY_BASE_DELAY_S * (2**attempt))
+    raise AssertionError("unreachable")
+
+
+def _retry_sqlite_write(method: Callable[..., _T]) -> Callable[..., _T]:
+    """装饰 SQLite 写方法：瞬时锁错误重试，非瞬时错误仍由方法转成 StorageError。"""
+
+    @functools.wraps(method)
+    def wrapper(*args, **kwargs):
+        return _run_with_sqlite_retry(lambda: method(*args, **kwargs))
+
+    return wrapper
+
+
+def _storage_error(message: str, exc: sqlite3.Error) -> sqlite3.Error | StorageError:
+    """瞬时错误交回重试装饰器；其他 SQLite 错误保持原有安全错误文案。"""
+    return exc if _is_transient_sqlite_error(exc) else StorageError(message)
 
 JOB_STATUSES: tuple[str, ...] = (
     "queued",
@@ -457,6 +498,7 @@ class SqliteJobQueue:
     def available(self) -> bool:
         return self._database.ping()
 
+    @_retry_sqlite_write
     def record(self, job: WebhookJob) -> bool:
         _validate_webhook_job(job)
         now_iso = _format_ts(_utc_now(self._clock))
@@ -521,8 +563,8 @@ class SqliteJobQueue:
                 except Exception:
                     connection.rollback()
                     raise
-        except sqlite3.Error:
-            raise StorageError("保存 Webhook 任务失败") from None
+        except sqlite3.Error as exc:
+            raise _storage_error("保存 Webhook 任务失败", exc) from None
 
     enqueue = record
 
@@ -581,6 +623,7 @@ class SqliteJobQueue:
     def __len__(self) -> int:
         return self.count()
 
+    @_retry_sqlite_write
     def reclaim_expired(self, *, now: float | None = None) -> int:
         now_ts = _utc_now(self._clock) if now is None else float(now)
         now_iso = _format_ts(now_ts)
@@ -597,8 +640,8 @@ class SqliteJobQueue:
                 except Exception:
                     connection.rollback()
                     raise
-        except sqlite3.Error:
-            raise StorageError("回收超时任务失败") from None
+        except sqlite3.Error as exc:
+            raise _storage_error("回收超时任务失败", exc) from None
 
     def _reclaim_in_transaction(
         self,
@@ -639,7 +682,8 @@ class SqliteJobQueue:
         now_ts = _utc_now(self._clock) if now is None else float(now)
         now_iso = _format_ts(now_ts)
         cutoff_iso = _format_ts(now_ts - self.lease_timeout_s)
-        try:
+
+        def _claim_once() -> JobRecord | None:
             with self._database.connection() as connection:
                 connection.execute("BEGIN IMMEDIATE")
                 try:
@@ -682,9 +726,13 @@ class SqliteJobQueue:
                 except Exception:
                     connection.rollback()
                     raise
+
+        try:
+            return _run_with_sqlite_retry(_claim_once)
         except sqlite3.Error:
             raise StorageError("领取任务失败") from None
 
+    @_retry_sqlite_write
     def complete(
         self,
         job_id: int,
@@ -709,10 +757,11 @@ class SqliteJobQueue:
                         """,
                         (run_id, now_iso, int(job_id)),
                     )
-        except sqlite3.Error:
-            raise StorageError("完成任务失败") from None
+        except sqlite3.Error as exc:
+            raise _storage_error("完成任务失败", exc) from None
         return self.get_job(job_id)
 
+    @_retry_sqlite_write
     def mark_failed(
         self,
         job_id: int,
@@ -738,10 +787,11 @@ class SqliteJobQueue:
                         """,
                         (str(error)[:500], run_id, now_iso, int(job_id)),
                     )
-        except sqlite3.Error:
-            raise StorageError("标记任务失败状态失败") from None
+        except sqlite3.Error as exc:
+            raise _storage_error("标记任务失败状态失败", exc) from None
         return self.get_job(job_id)
 
+    @_retry_sqlite_write
     def mark_superseded(
         self,
         job_id: int,
@@ -767,10 +817,11 @@ class SqliteJobQueue:
                         """,
                         (str(reason)[:500], run_id, now_iso, int(job_id)),
                     )
-        except sqlite3.Error:
-            raise StorageError("标记任务 superseded 失败") from None
+        except sqlite3.Error as exc:
+            raise _storage_error("标记任务 superseded 失败", exc) from None
         return self.get_job(job_id)
 
+    @_retry_sqlite_write
     def requeue_or_fail(
         self,
         job_id: int,
@@ -825,18 +876,19 @@ class SqliteJobQueue:
                 except Exception:
                     connection.rollback()
                     raise
-        except sqlite3.Error:
-            raise StorageError("重试/失败记录任务失败") from None
+        except sqlite3.Error as exc:
+            raise _storage_error("重试/失败记录任务失败", exc) from None
         return self.get_job(job_id)
 
+    @_retry_sqlite_write
     def clear(self) -> None:
         try:
             with self._database.connection() as connection:
                 with connection:
                     connection.execute("DELETE FROM jobs")
                     connection.execute("DELETE FROM webhook_deliveries")
-        except sqlite3.Error:
-            raise StorageError("清理任务失败") from None
+        except sqlite3.Error as exc:
+            raise _storage_error("清理任务失败", exc) from None
 
     def close(self) -> None:
         if self._owns_database:

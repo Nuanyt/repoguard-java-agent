@@ -149,8 +149,9 @@ python -m repoguard ui --no-browser --port 8010
 | 代码扫描 | diff / git 范围（P0） | 上传/粘贴 `.diff` 或 `.patch` 文本；或填写本地 git 仓库路径与 `base`/`head` 引用（也可点击“选择路径”在只读文件夹浏览器中选择包含 `.git` 的仓库目录，手动输入路径同样有效）；选择规则（默认 12 条全选）、`max_findings`、`use_llm`；完成后跳转报告详情 |
 | 代码扫描 | 逐行扫描（P1/P2） | 来源切换：IDE 当前文件/选区（**页面内免插件磁盘扫描**：选择已保存的 `.java` / MyBatis `.xml` 文件并可填起止行扫描选区；也支持 `setup-ide` 写入的 VS Code 任务与 IntelliJ 外部工具调用 `ide/repoguard_task.py`；可选扩展/插件 Bridge 未连接时按钮禁用）、本地文件/文件夹、GitHub 仓库（公开 / GitHub App / 本地 PAT，可先 inspect 文件树与分支/commit）；选择规则、`rules_fast`/`agent_review`、离线 stub/真实 LLM、最大发现数、可选 live 预算；查看扫描进度/取消/过期提示、文件与跳过统计、只读分块代码查看器、逐行状态、finding 详情、Agent 时间线与反馈统计 |
 | 历史与质量 | 审查记录 | SQLite/内存报告摘要列表、按仓库名片段与状态过滤、刷新、分页（摘要接口不读取完整 `report_json` 或 diff 原文） |
-| 历史与质量 | 质量看板（P3） | 时间范围/样本范围/历史扫描/反馈统计/离线与 live 评测汇总卡片；历史扫描与反馈、评测结果合并为分组面板，口径与限制单独展示；只读、不自动修改规则 |
+| 历史与质量 | 质量看板（P3） | 时间范围/样本范围/历史扫描/反馈统计/离线与 live 评测汇总卡片；新增“运行可观测性（成本 / 降级 / 耗时）”卡片：扫描成本/降级率/平均耗时/P95、live 评测成本/降级/平均延迟/Schema 合法率；支持导出反馈回归候选集（仅导出，不自动改规则）；历史扫描与反馈、评测结果合并为分组面板，口径与限制单独展示 |
 | 高级与实验室 | 设置与模型 | 顶部状态摘要（模型是否就绪与缺失项、GitHub 可用认证方式、配置文件路径）；核心字段优先展示（模型 4 项：Provider / 模型 / Base URL / API Key；GitHub：Allowlist / 本地 PAT / PAT 文件；本地服务：端口 / SQLite 路径），其余字段收进“高级参数”折叠区；LLM 面板提供**当前生效模型、档位（免费/付费/本地）、适配器与连接状态**以及 DeepSeek/通义/智谱 GLM-4.7-Flash（免费）/Kimi/OpenAI/Ollama 快速模板；模型配置保存后即时生效，提供 LLM 分类测试连接（含证书错误提示） |
+| 高级与实验室 | 环境自检 | 只读检查监听端口/回环、代理环境变量、TLS/CA 证书与模型配置/连接状态；可运行 TLS 探测（默认 `api.github.com:443`，只握手不发送业务请求），不返回密钥 |
 | 高级与实验室 | 能力中心（P3） | 内置能力清单、覆盖规则、启用开关（`.repoguard/skills.json`）与被拒绝清单；不执行清单脚本、不修改规则实现 |
 | 高级与实验室 | 评测任务（P2） | 固定白名单 eval 任务：数据集默认 `eval/cases_v1.jsonl`、split `dev/val/test`（`test` 需显式警告确认）、rules/agent、offline stub/live 预检、最大发现数/最大成本、进度/取消、stub/live 与 failed/skipped case、JSON/Markdown 下载 |
 | 高级与实验室 | 索引任务（P2） | 固定白名单 index 任务：仓库根目录、缓存目录默认 `.repoguard/index`、`force`、`changed-only`、进度/取消、统计与 JSON/Markdown 下载；不展示源码全文或敏感配置 |
@@ -500,8 +501,9 @@ PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q tests/unit/test_v1_e2e.py
 - P3 增强与实验：内置 skills 只包装既有规则/只读工具/Prompt，不执行清单脚本；全行 LLM 深审默认关闭、需显式确认，受目标行/批次数/单次超时/成本上限约束，超限降级停止，真实 live 指标待实测；Docker 页仅固定只读命令，不自动启动容器/暴露公网/创建隧道；质量看板只读聚合，`auto_rule_changes=false`；桌面壳仅评估未交付。
 - P3 不包含：桌面安装包/壳交付、第三方可执行 skill/插件、自动修复或执行仓库代码；真实全行深审 live 质量/成本/延迟、真实 Docker daemon 运行与桌面壳安装体验未在本开发环境验证，需按 [`p3-enhancements.md`](p3-enhancements.md) 与 [`p3-experimental-report.md`](p3-experimental-report.md) 验收。
 - 不提交 `.env`、`*.db`、`.repoguard/`、`.secrets/`、`*.pem`、真实 API Key 或 GitHub 私钥；若怀疑泄漏，立即轮换相关密钥。
-- 评测基准 v1 的正例仍为受控合成 diff，`real_only` 正向指标为 N/A；offline stub 指标不代表真实 LLM 效果；真实 LLM 召回/F1/误报/P95/成本尚未在本环境留档。
-- 真实 GitHub App 安装与在线 PR 评论、真实 LLM live eval、5 分钟演示视频与 Docker daemon 实际构建需按 [`release-v0.2.0.md`](release-v0.2.0.md) 与 [`deployment.md`](deployment.md) 在个人环境完成。
+- 评测基准 v1 的正例仍为受控合成 diff，`real_only` 正向指标为 N/A；offline stub 指标不代表真实 LLM 效果；真实 LLM 已在 val 24 条上留档小样本对比（GLM-4.7-Flash 免费通道，适配后 Schema 合法率 92.9%/降级率 20.8%，见 [`live-eval-v1.md`](live-eval-v1.md)），但真实 PR 盲标、付费模型对比与大规模泛化仍未验证。
+- 真实 GitHub App 安装与在线 PR 评论、真实 IntelliJ 插件宿主交互、5 分钟演示视频与 Docker daemon 实际构建需按 [`release-v0.2.0.md`](release-v0.2.0.md) 与 [`deployment.md`](deployment.md) 在个人环境完成。
+- 安全与可观测性边界：`.git`/`.hg`/`.svn`/`.repoguard` 元数据目录已纳入敏感路径拒绝读取；结构化运行日志写入 `.repoguard/logs/ui.jsonl`（仅元数据、按键/值脱敏、尚未自动轮转）；本地回环鉴权不是多用户认证；依赖扫描使用 `scripts/dependency_audit.py`（当前 91 包 0 已知漏洞）。详见 [`security-threat-model.md`](security-threat-model.md)、[`observability.md`](observability.md) 与 [`dependency-audit.md`](dependency-audit.md)。
 
 ## 相关文档
 
@@ -518,6 +520,12 @@ PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q tests/unit/test_v1_e2e.py
 - [`adr/0005-p1-scan-and-ide-bridge.md`](adr/0005-p1-scan-and-ide-bridge.md)：P1 统一扫描与 IDE Bridge 架构决策
 - [`adr/0006-p2-intellij-private-services.md`](adr/0006-p2-intellij-private-services.md)：P2 IntelliJ、私有仓库与可选服务管理架构决策
 - [`p3-enhancements.md`](p3-enhancements.md)：P3 内置 skills、全行 LLM 深审实验、只读 Docker 页、质量看板、接口与手工验收
+- [`live-eval-v1.md`](live-eval-v1.md) / [`model-adaptation.md`](model-adaptation.md)：真实模型 Live 小样本对比与付费/免费/本地模型适配策略
+- [`retrieval-ablation.md`](retrieval-ablation.md) / [`agent-flow.md`](agent-flow.md)：索引检索注入对照与 Agent 四阶段执行摘要/反思轨迹/反馈回归导出
+- [`scale-benchmark.md`](scale-benchmark.md)：`sky-take-out` 与 `spring-petclinic` 端到端规模与性能基准
+- [`test-modernization.md`](test-modernization.md)：前端 ES 模块拆分、Playwright E2E 与行为/静态测试占比
+- [`install-and-diagnostics.md`](install-and-diagnostics.md)：`uv tool` 安装脚本、Docker 冒烟脚本与环境自检页
+- [`security-threat-model.md`](security-threat-model.md) / [`observability.md`](observability.md) / [`dependency-audit.md`](dependency-audit.md)：威胁模型与红队回归、结构化日志与质量看板指标、依赖漏洞扫描报告
 - [`p3-experimental-report.md`](p3-experimental-report.md)：P3 全行深审离线 stub/mock 验证记录与待实测项
 - [`adr/0007-p3-enhancements-experiments.md`](adr/0007-p3-enhancements-experiments.md)：P3 增强与实验架构决策及桌面壳评估
 - [`ide-zero-plugin.md`](ide-zero-plugin.md)：IDE 免插件一键配置（VS Code 任务 / IntelliJ 外部工具）与使用说明

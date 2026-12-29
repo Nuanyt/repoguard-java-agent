@@ -12,7 +12,23 @@
 
 1. **可验证的审查链路**：规则候选 + 有界只读工具 + 提示注入隔离 + 引文校验 + 严格 JSON Schema；模型编造的行号/引文会被 Verifier 丢弃并在报告中披露原因；全程不执行候选仓库代码、不自动修复。
 2. **真实模型可用且结果可核对**：同一套核心功能支持付费 API（DeepSeek / 通义 / Kimi / OpenAI / 付费 GLM）、免费 API（GLM-4.7-Flash 等）与本地 Ollama；免费思考模型自动关闭 thinking、支持 429 退避与截断扩容。val 24 条小样本 Live 对比中，适配后 Schema 合法率从 21.4% 提升到 92.9%、降级率从 58.3% 降到 20.8%、输出 token 降低约 78%（[`docs/live-eval-v1.md`](docs/live-eval-v1.md)）。
-3. **可落地的工程完整度**：700+ 自动化测试（约 86% 语句覆盖率）、ruff/compileall、本地回环 UI 安全、SQLite 队列/Worker、GitHub App/PAT、MCP、IDE 免插件任务、Docker 只读页；所有降级、截断、丢弃与费用均有可见记录。
+3. **可落地的工程完整度**：770+ 自动化测试（含 Playwright 浏览器 E2E 与 Node 模块单测，约 86% 语句覆盖率）、ruff/compileall、本地回环 UI 安全、SQLite 队列/Worker（并发写锁瞬时错误自动重试）、GitHub App/PAT、MCP、IDE 免插件任务、Docker 只读页、环境自检、结构化日志与质量看板；所有降级、截断、丢弃与费用均有可见记录。
+
+## 持续改进落地（P0 / P1 / P2）
+
+按“可信评测 → 模型适配 → 主线收束 → 检索增强 → Agent 流程 → 规模基准 → 前端与测试 → 部署体验 → 安全可观测”顺序逐项落地，每项均有可复现命令、测试或报告：
+
+| 优先级 | 方向 | 落地结果与证据 |
+|---|---|---|
+| P0 | 可信 Live 评测 | 新增 `repoguard eval-compare`，在 val 24 条上对比规则基线与规则+Agent 真实模型；记录 P/R/F1、Schema 失败率、降级率、P50/P95、token/成本与样本局限 → [`docs/live-eval-v1.md`](docs/live-eval-v1.md) |
+| P0 | 付费/免费模型适配 | 新增 `model_policy.py`：按模型档位决策（付费 API / 免费 API / 本地），免费思考模型关闭 thinking、429 指数退避、截断扩容重试、reasoning token 计入预算；设置页显示适配策略并可一键切换模板 → [`docs/model-adaptation.md`](docs/model-adaptation.md) |
+| P0 | 主线剪枝与叙事 | 主导航收束为「启动中心 / 代码扫描 / 历史与质量 / 高级与实验室」，低频与实验能力收进高级页签；README 以定位、架构、核心结果和真实排障故事开头 |
+| P1 | 索引/RAG 服务扫描 | Reviewer 注入基于 AST/BM25 的相关代码上下文（事务边界、调用链、相关类/配置），扫描复用预建索引缓存；无检索 vs 有检索对照见 [`docs/retrieval-ablation.md`](docs/retrieval-ablation.md) |
+| P1 | 强化 Agent 流程 | 扫描页展示四阶段 Agent 执行摘要：任务拆解 → 模型适配决策 → 执行推进 → 结果校验；时间线包含 Planner 重试/降级、Reviewer 反思、Verifier 丢弃原因；质量看板可导出反馈回归候选集（只导出、不自动改规则）→ [`docs/agent-flow.md`](docs/agent-flow.md) |
+| P1 | 规模与性能基准 | `scripts/bench_scale.py` 对 `sky-take-out` 与 `spring-petclinic` 做端到端基准：文件上限、耗时、跳过原因、内存、成本、冷/热索引对比 → [`docs/scale-benchmark.md`](docs/scale-benchmark.md) |
+| P2 | 前端与测试现代化 | 前端拆出 ES 模块（`ui-shared.js`、`agent-flow.js`）+ Node 模块单测；Playwright 驱动系统 Edge 覆盖导航、路径弹窗、本地 Agent 扫描、设置/质量看板/环境自检；行为/静态/E2E 测试占比见 [`docs/test-modernization.md`](docs/test-modernization.md) |
+| P2 | 部署与体验 | 新增「环境自检」页（端口、代理、TLS/CA 探测、模型配置与连接状态）；`uv tool install --editable .` 安装脚本、Docker Compose 冒烟脚本 → [`docs/install-and-diagnostics.md`](docs/install-and-diagnostics.md) |
+| P2 | 安全与可观测性 | 威胁模型/红队回归、`pip-audit` 依赖扫描（91 包 0 已知漏洞）、结构化 `ui.jsonl` 日志与质量看板成本/降级率/平均耗时/P95 → [`docs/security-threat-model.md`](docs/security-threat-model.md)、[`docs/observability.md`](docs/observability.md)、[`docs/dependency-audit.md`](docs/dependency-audit.md) |
 
 ## 为什么做这个项目
 
@@ -288,22 +304,23 @@ python -m pytest -q
 python -m pytest -q --cov=repoguard --cov-report=term-missing:skip-covered
 ```
 
-当前结果：**720 passed, 2 skipped**，Python 语句覆盖率 **86%**（20851 stmts / 2866 miss）；所有单测与集成测试离线运行（LLM 使用离线 stub/本地 mock，GitHub API 使用 `httpx.MockTransport`）。安全用例覆盖路径穿越、提示注入边界、密钥脱敏、非法 API 请求、Schema 坏输出与降级路径、GitHub App JWT/token 缓存与权限清单、Webhook 验签/超限/重放/allowlist 日志脱敏、SQLite 任务队列并发领取/租约回收/幂等、发布器 HEAD 过期保护/摘要 upsert/422 降级/429/403/5xx 退避与去重、反馈评论指令解析/验签/权限/归属/重放幂等/鉴权 API 与统计、Compose/CI/部署静态校验、live eval 预算上限、V1 端到端离线联调，以及 P0 本地图形工作台的 Host/Origin/会话 Cookie/自定义请求头/API 边界、.env 生成与密钥不落日志、diff/Git 范围审查、历史筛选与导出测试；P1 覆盖统一扫描模型/事件脱敏、规则快扫与逐行状态、本地目录跳过原因与限制、GitHub 公开仓库 SHA 固定/归档安全/错误映射、扫描 API 生命周期/SSE/取消/超时/过期/恢复/反馈、IDE Bridge 握手/token/未保存/选区/过期/跳转与 VS Code 扩展静态边界；P2 覆盖 IntelliJ 模拟客户端协议/中文路径/未保存/选区/跳转与插件静态安全、GitHub 私有仓库 App/PAT/allowlist/脱敏、Worker 服务状态机/进程树/队列、eval/index 任务白名单/test split 确认/取消/下载、MCP 单一事实来源/只读自检、设置来源/掩码/原子保存/LLM 测试连接及 P2 前端静态约束；P3 覆盖内置 skills 清单引用校验/无效拒绝/启用持久化/API/扫描规则组映射、全行深审默认关闭/确认/提示注入隔离/有效与伪造证据/行块与成本限制/取消/Schema 失败降级/离线 stub 与 mock、Docker 只读状态与脱敏日志、质量看板离线/live 分组及 P3 前端静态约束；另覆盖代码扫描本地仓库路径的只读文件夹浏览与“选择路径”弹窗静态约束。本地另用真实 `uvicorn` + `curl` 验证了 Webhook 合法（202）、重放（200）、篡改/缺头（401）、超大（413）与不支持事件（204），并在隔离目录冒烟验证了 `repoguard ui` 启动、页面/接口鉴权与优雅退出。详见 [`docs/test-coverage.md`](docs/test-coverage.md)、[`docs/p1-scan-and-ide.md`](docs/p1-scan-and-ide.md)、[`docs/p2-intellij-private-services.md`](docs/p2-intellij-private-services.md) 与 [`docs/p3-enhancements.md`](docs/p3-enhancements.md)。
+当前结果：**773 passed, 2 skipped**（775 collected），Python 语句覆盖率 **86%**（21996 stmts / 3012 miss）；所有单测与集成测试离线运行（LLM 使用离线 stub/本地 mock，GitHub API 使用 `httpx.MockTransport`）；前端关键路径另有 Playwright + 系统 Edge E2E 与 Node ES 模块单测。安全用例覆盖路径穿越、提示注入边界、密钥脱敏、`.git` 等元数据目录拒绝读取、非法 API 请求、Schema 坏输出与降级路径、GitHub App JWT/token 缓存与权限清单、Webhook 验签/超限/重放/allowlist 日志脱敏、SQLite 任务队列并发领取/租约回收/幂等/Windows WAL 瞬时锁重试、发布器 HEAD 过期保护/摘要 upsert/422 降级/429/403/5xx 退避与去重、反馈评论指令解析/验签/权限/归属/重放幂等/鉴权 API 与统计、Compose/CI/部署静态校验、live eval 预算上限、V1 端到端离线联调，以及 P0 本地图形工作台的 Host/Origin/会话 Cookie/自定义请求头/API 边界、.env 生成与密钥不落日志、diff/Git 范围审查、历史筛选与导出测试；P1 覆盖统一扫描模型/事件脱敏、规则快扫与逐行状态、本地目录跳过原因与限制、GitHub 公开仓库 SHA 固定/归档安全/错误映射、扫描 API 生命周期/SSE/取消/超时/过期/恢复/反馈、IDE Bridge 握手/token/未保存/选区/过期/跳转与 VS Code 扩展静态边界；P2 覆盖 IntelliJ 模拟客户端协议/中文路径/未保存/选区/跳转与插件静态安全、GitHub 私有仓库 App/PAT/allowlist/脱敏、Worker 服务状态机/进程树/队列、eval/index 任务白名单/test split 确认/取消/下载、MCP 单一事实来源/只读自检、设置来源/掩码/原子保存/LLM 测试连接及 P2 前端静态约束；P3 覆盖内置 skills 清单引用校验/无效拒绝/启用持久化/API/扫描规则组映射、全行深审默认关闭/确认/提示注入隔离/有效与伪造证据/行块与成本限制/取消/Schema 失败降级/离线 stub 与 mock、Docker 只读状态与脱敏日志、质量看板离线/live 分组及 P3 前端静态约束；后续改进路线另覆盖真实模型适配/小样本 Live 对比、索引检索注入与 A/B、Agent 四阶段摘要/反思轨迹/反馈回归导出、环境自检、结构化日志脱敏与看板成本/降级率/耗时、红队用例与依赖扫描。本地另用真实 `uvicorn` + `curl` 验证了 Webhook 合法（202）、重放（200）、篡改/缺头（401）、超大（413）与不支持事件（204），并在隔离目录冒烟验证了 `repoguard ui` 启动、页面/接口鉴权与优雅退出。详见 [`docs/test-coverage.md`](docs/test-coverage.md)、[`docs/p1-scan-and-ide.md`](docs/p1-scan-and-ide.md)、[`docs/p2-intellij-private-services.md`](docs/p2-intellij-private-services.md) 与 [`docs/p3-enhancements.md`](docs/p3-enhancements.md)。
 
 ## 已知局限
 
 - **评测样本为受控合成数据**：v1 的 120 条虽有 5 仓库与 60 个合成 PR 切片组，但 70 条正样本仍为受控合成 diff，没有真实 PR 正例，`real_only` 正向指标为 N/A；不能用 `with_synthetic` 满分声称真实效果。
-- **尚未留档真实 LLM 指标**：当前 agent 评测为确定性离线 stub；live 运行需要 API Key，成本/延迟/幻觉率/稳定性待测量。
+- **真实 LLM Live 评测样本仍小**：已留档 val 24 条（GLM-4.7-Flash 免费通道，规则 vs 规则+Agent），适配后 Schema 合法率 92.9%、降级率 20.8%；尚未覆盖真实 PR 盲标、多模型/付费模型对比与更大规模仓库，不能把该结果外推为真实泛化效果（[`docs/live-eval-v1.md`](docs/live-eval-v1.md)）。
 - **MVP 范围有限**：仅 Java/Spring Boot diff 静态分析；不编译/运行仓库代码，不做自动修复，不处理纯文本/Python/Go 等项目；向量检索未启用。
 - **上下文受限**：索引/检索基于 diff head 重构文本与一跳关系，不等价于完整仓库构建/类型解析；Planner 可能因候选上限省略部分候选（在报告中可见）。
 - **演示视频**：5 分钟录屏脚本见 [`docs/demo-script.md`](docs/demo-script.md)；由于当前开发环境无图形录屏/ffmpeg 工具，仓库暂未附带录制好的视频文件，需按脚本在本机录制。
 - **API 安全模型**：提供单 API Key 与最小输入边界，不是多租户/细粒度权限系统；公网部署需自行加 TLS、网关与限流。
 - **GitHub App 真实安装与在线发布**：本环境无法完成需要 GitHub 账号浏览器授权的 App 注册与测试仓库安装；已提供最小权限清单、配置、认证/allowlist/验签/幂等、SQLite 任务队列/Worker、摘要与行内评论发布器、评论指令反馈入口及离线 MockTransport 测试（含 422/403/429/5xx、HEAD 推进与反馈权限/幂等场景），真实安装与在线评论发布步骤见 [`docs/github-app.md`](docs/github-app.md)。
-- **Docker 验证**：镜像构建/运行依赖本机 Docker daemon；当前开发环境无 Docker，已做静态校验但未在本机实际构建运行。
-- **P1 真实环境未验证项**：真实 VS Code 扩展宿主中的连接/右键扫描/跳转交互、真实 GitHub 在线网络与限流、真实 LLM live 扫描尚未在本开发环境验证（协议/桥接单测与 `httpx.MockTransport` 已覆盖离线路径）；本环境无浏览器/jsdom/Playwright，前端仅做 DOM 引用/端点/危险 API 静态约束与 Node 语法检查，建议按 [`docs/p1-scan-and-ide.md`](docs/p1-scan-and-ide.md) 手工验收清单在目标机器验证。
-- **P2 真实环境未验证项**：真实 IntelliJ IDEA 宿主中的插件构建/安装/界面交互与跳转（本机 JDK 8、无 IntelliJ Platform 构建缓存，仅做 Java 源码/描述符/Gradle 静态检查与模拟客户端协议测试）、真实 GitHub 私有仓库 App/PAT 在线权限、真实 Worker 进程树启停、真实浏览器 DOM 自动化与真实 LLM live 调用均需按 [`docs/p2-intellij-private-services.md`](docs/p2-intellij-private-services.md) 第 9 节手工验收；测试全部离线/mock，不声称真实模型效果。
+- **Docker 验证**：镜像构建/运行依赖本机 Docker daemon；当前开发环境无 Docker，`scripts/docker_smoke.py` 会明确返回 SKIP（退出码 2），已完成 Compose YAML/安全选项静态校验但未在本机实际构建运行。
+- **P1 真实环境未验证项**：真实 VS Code 扩展宿主中的连接/右键扫描/跳转交互与真实 IntelliJ 宿主插件仍需按手工清单验证；真实 GitHub 在线网络/限流已在本地验证公开仓库 inspect/扫描（自定义 CA 场景），但未做持续在线回归。前端关键路径已由 `tests/e2e/test_playwright_ui.py`（Playwright + 系统 Edge）覆盖，不再是“仅静态约束”。
+- **P2 真实环境未验证项**：真实 IntelliJ IDEA 宿主中的插件构建/安装/界面交互与跳转（本机 JDK 8、无 IntelliJ Platform 构建缓存，仅做 Java 源码/描述符/Gradle 静态检查与模拟客户端协议测试）、真实 GitHub 私有仓库 App/PAT 在线权限、真实 Worker 进程树启停仍需按 [`docs/p2-intellij-private-services.md`](docs/p2-intellij-private-services.md) 第 9 节手工验收；真实模型连通性已通过本地 mock 服务端到端验证，GLM 免费通道的小样本实测见 [`docs/live-eval-v1.md`](docs/live-eval-v1.md)。
 - **P2 范围限制**：Worker 启停仅管理白名单 `worker`，任务页仅接受固定白名单 eval/index 参数；源码快照/临时归档仍按 P1 生命周期清理，不写入 SQLite/日志。
 - **P3 实验与未验证项**：全行 LLM 深审默认关闭且仅归入现有 12 条规则分类，真实 live 质量/成本/延迟待实测；内部 skills 仅为内置清单描述层，不支持第三方可执行插件；Docker 管理页只读且当前环境无 Docker daemon，仅以 mock 测试验证不可用/可用/日志脱敏路径；桌面壳/安装包仅完成评估未交付，需未来立项后按干净机器安装/升级/证书检查验收；详见 [`docs/adr/0007-p3-enhancements-experiments.md`](docs/adr/0007-p3-enhancements-experiments.md) 与 [`docs/p3-experimental-report.md`](docs/p3-experimental-report.md)。
+- **安全与可观测性残余风险**：本地回环鉴权不是多用户认证，不要把工作台暴露公网；自定义 CA bundle 只应信任明确的本地证书；结构化日志尚未自动轮转；`pip-audit` 只覆盖当前虚拟环境已知漏洞；完整清单见 [`docs/security-threat-model.md`](docs/security-threat-model.md) 与 [`docs/observability.md`](docs/observability.md)。
 
 ## 演示脚本
 

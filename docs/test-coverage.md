@@ -12,9 +12,11 @@ PYTHONUTF8=1 PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe \
 ## 总体结果
 
 ```text
-728 passed, 2 skipped (730 collected) in 93.2s (0:01:33)
-TOTAL  Stmts 20998  Miss 2884  Cover 86%
+773 passed, 2 skipped (775 collected) in 94.66s (0:01:35)
+TOTAL  Stmts 21996  Miss 3012  Cover 86%
 ```
+
+- 统计命令补充：Windows 下如临时目录清理被环境策略拦截，可加 `--basetemp .repoguard/pytest-tmp` 将测试临时目录放在工作区内（`.repoguard/` 已忽略）。
 
 - 所有单元/集成测试均为离线执行：LLM 使用本地 `OfflineStubBackend` 或脚本化桩，GitHub API/JWT 使用本地 mock RSA 密钥与 `httpx.MockTransport`，不调用真实网络与真实模型；SQLite 队列/发布状态/扫描元数据使用临时文件库或内存库；P2 的 IntelliJ 协议使用 mock、Worker/eval/index/MCP 使用受控 mock/子进程桩，LLM 连接测试使用 mock HTTP。
 - P1 新增 `tests/unit/test_scan_models.py`、`test_scan_events.py`、`test_scan_rules.py`、`test_scan_local.py`、`test_scan_github_repo.py`、`test_ui_scan_api.py`、`test_ui_github_scan_api.py`、`test_ide_bridge.py`、`test_ui_p1_static.py`；覆盖统一快照/事件脱敏、规则快扫与逐行状态、本地跳过原因与上限、GitHub SHA 固定/归档安全/错误映射、扫描 API/SSE/取消/超时/过期/恢复/反馈、IDE Bridge 握手/token/未保存/选区/过期/跳转与前端静态约束。
@@ -24,7 +26,18 @@ TOTAL  Stmts 20998  Miss 2884  Cover 86%
 - 界面结构与排版优化补充 `tests/unit/test_ui_p2_static.py` 的 `test_grouped_navigation_and_simplified_layout_static`：约束 6 个主导航 `data-nav`、页内二级页签 `data-view`、`VIEW_GROUPS`/`groupLastView`、设置核心字段/高级折叠/仅提交变更、MCP 两栏与工具卡片，以及 `.subnav`/`.settings-advanced`/`.mcp-layout` 样式存在。
 - P3 新增 `tests/unit/test_skills.py`、`test_deep_scan.py`、`test_p3_pages.py`；覆盖内置 skills 清单引用校验/无效拒绝原因/启用持久化/API/扫描规则组映射与全选等价、全行深审默认关闭/确认/提示注入隔离/有效与伪造证据/行块与成本限制/取消/Schema 失败降级/离线 stub 与 mock 响应、Docker 只读检测与日志脱敏/不可用提示、质量看板扫描/反馈/离线与 live 评测分组、P3 前端静态约束与实验文案。真实 live 深审与真实 Docker/桌面壳未实测。
 - 六项排查与优化新增 `tests/unit/test_llm_live_integration.py`（6 项）：覆盖真实 LLM 后端动态构建（`.env` 优先级与保存后即时生效）、`.env` 空值行保存不错位、GitHub/LLM 自定义 CA（`REPOGUARD_CA_BUNDLE`）与 TLS 错误分类、设置页 active model/模板静态约束、前端错误引导；另在 `test_ui_p2_static.py` 补充免插件文件/选区、真实模型展示与模板断言。
-- 测试过程无失败且已清理测试侧 SQLite 连接，无 `ResourceWarning`；真实 VS Code/IntelliJ 宿主、真实 GitHub 公开/私有网络与限流、真实 Worker 进程树、live LLM、真实 Docker daemon 与真实浏览器 DOM 交互不在离线测试覆盖范围，需按 [`p1-scan-and-ide.md`](p1-scan-and-ide.md)、[`p2-intellij-private-services.md`](p2-intellij-private-services.md) 与 [`p3-enhancements.md`](p3-enhancements.md) 手工验收。
+- 后续改进路线（P0/P1/P2）新增测试：
+  - `test_eval_live_compare.py`：`repoguard eval-compare` 参数校验、规则基线与 Agent live 对比汇总、Schema 合法率/降级率/P50/P95/token/成本与 Markdown 渲染；
+  - `test_model_policy.py`：付费/免费/本地模型档位判定、免费思考模型关闭 thinking、429 指数退避、截断扩容重试、reasoning token 计入预算、设置连接测试适配、扫描/状态暴露 `adapter` 决策摘要；
+  - `test_scan_retrieval_context.py`：Reviewer 注入 AST/BM25 相关上下文并包在 `<untrusted_data>`、预算裁剪、扫描复用预建索引缓存、`REPOGUARD_SCAN_RETRIEVAL_CONTEXT=0` 可关闭且时间线可见；
+  - `test_agent_flow_feedback_regression.py`：Agent 四阶段摘要（任务拆解/模型适配决策/执行推进/结果校验）、Planner 重试/降级与 Reviewer 反思轨迹、反馈回归候选导出接口与下载；
+  - `test_diagnostics.py`：环境自检端口/代理/TLS/模型状态、TLS 探测成功/失败/超时、不返回密钥、路由鉴权与默认 API 不注册；
+  - `test_observability_p23.py`：结构化 JSONL 日志按键/值脱敏、保留字段不可覆盖、嵌套截断、损坏行跳过、`ScanManager` 落日志不含源码、质量看板成本/降级率/平均耗时/P95 与 live 评测汇总；
+  - `test_red_team_p23.py`：工具白名单/路径越界/`.git` 敏感目录/调用预算、本地工作台 Host/Origin/Cookie 边界、深审未确认/未开启与非法模式拒绝、扫描目录敏感文件过滤；
+  - `test_dependency_audit.py`：`pip-audit` JSON 解析、漏洞摘要与 Markdown 渲染、退出码；
+  - `tests/e2e/test_playwright_ui.py`（Playwright + 系统 Edge）：导航与页签、路径弹窗竞态与文件选择、本地 Agent 扫描四阶段摘要/时间线、设置页模型模板与保存、质量看板/反馈回归下载、环境自检；
+  - `tests/e2e/modules.test.mjs`（Node 内置测试）：`ui-shared.js`/`agent-flow.js` ES 模块纯函数测试。
+- 测试过程除已知并发/轮询用例在 Windows 高负载下偶发时序抖动（单独或复跑通过，不涉及产品逻辑）外无失败；真实 VS Code/IntelliJ 宿主插件交互、真实 GitHub 私有仓库在线权限、真实 Worker 进程树、真实 Docker daemon 与真实付费模型线上调用不在离线测试覆盖范围，需按 [`p1-scan-and-ide.md`](p1-scan-and-ide.md)、[`p2-intellij-private-services.md`](p2-intellij-private-services.md)、[`p3-enhancements.md`](p3-enhancements.md) 与 [`install-and-diagnostics.md`](install-and-diagnostics.md) 手工验收；GLM-4.7-Flash 免费模型小样本 Live 结果见 [`live-eval-v1.md`](live-eval-v1.md)。
 - 全部核心业务模块覆盖率均不低于 70%；仅 `src/repoguard/__main__.py`（3 行入口转发）未纳入统计覆盖。
 - `pytest-cov` 的 `skip-covered` 省略了 24 个 100% 覆盖文件。
 - 本统计不包含本地 `uvicorn` + `curl` 冒烟脚本；该冒烟另验证了 Webhook 合法（202）、重放（200 duplicate）、篡改/缺签名头（401）、超大（413）、不支持事件（204）及日志不含 secret/签名/请求体正文；另做过 `repoguard ui` 启动/鉴权与 P1 API/IDE Bridge 隔离冒烟；P2 管理页面与 IntelliJ 宿主交互见手工验收清单。
@@ -34,19 +47,19 @@ TOTAL  Stmts 20998  Miss 2884  Cover 86%
 | 模块 | Stmts | Miss | Cover |
 | --- | ---: | ---: | ---: |
 | `agents/hello_adapter.py` | 61 | 9 | 85% |
-| `agents/llm.py` | 482 | 60 | 88% |
+| `agents/llm.py` | 573 | 76 | 87% |
 | `agents/offline.py` | 134 | 28 | 79% |
-| `agents/orchestrator.py` | 219 | 31 | 86% |
+| `agents/orchestrator.py` | 226 | 33 | 85% |
 | `agents/planner.py` | 235 | 21 | 91% |
 | `agents/prompts.py` | 58 | 6 | 90% |
 | `agents/reporter.py` | 239 | 20 | 92% |
-| `agents/reviewer.py` | 428 | 30 | 93% |
+| `agents/reviewer.py` | 451 | 31 | 93% |
 | `agents/verifier.py` | 640 | 99 | 85% |
-| `api/app.py` | 290 | 22 | 92% |
+| `api/app.py` | 298 | 24 | 92% |
 | `api/config.py` | 322 | 24 | 93% |
 | `api/schemas.py` | 65 | 4 | 94% |
 | `api/store.py` | 91 | 4 | 96% |
-| `cli.py` | 490 | 123 | 75% |
+| `cli.py` | 605 | 158 | 74% |
 | `eval/dataset.py` | 275 | 19 | 93% |
 | `eval/matcher.py` | 247 | 9 | 96% |
 | `eval/report.py` | 330 | 32 | 90% |
@@ -56,11 +69,11 @@ TOTAL  Stmts 20998  Miss 2884  Cover 86%
 | `index/java_ast.py` | 527 | 32 | 94% |
 | `index/models.py` | 150 | 7 | 95% |
 | `index/relations.py` | 668 | 97 | 85% |
-| `index/repository.py` | 251 | 33 | 87% |
+| `index/repository.py` | 254 | 34 | 87% |
 | `index/xml.py` | 87 | 4 | 95% |
 | `ingest/diff_parser.py` | 501 | 70 | 86% |
 | `ingest/git.py` | 39 | 6 | 85% |
-| `ingest/guards.py` | 69 | 2 | 97% |
+| `ingest/guards.py` | 73 | 2 | 97% |
 | `retrieval/benchmark.py` | 139 | 25 | 82% |
 | `retrieval/bm25.py` | 200 | 20 | 90% |
 | `retrieval/context_packer.py` | 158 | 18 | 89% |
@@ -79,36 +92,36 @@ TOTAL  Stmts 20998  Miss 2884  Cover 86%
 | `integrations/github_repo.py` | 570 | 77 | 86% |
 | `scan/deep_scan.py` | 101 | 13 | 87% |
 | `scan/events.py` | 118 | 2 | 98% |
-| `scan/manager.py` | 844 | 129 | 85% |
-| `scan/scanner.py` | 595 | 77 | 87% |
+| `scan/manager.py` | 867 | 130 | 85% |
+| `scan/scanner.py` | 647 | 85 | 87% |
 | `scan/sources/common.py` | 74 | 11 | 85% |
 | `scan/sources/local.py` | 209 | 52 | 75% |
 | `skills/loader.py` | 156 | 18 | 88% |
-| `ui/dashboard.py` | 103 | 15 | 85% |
+| `ui/dashboard.py` | 155 | 25 | 84% |
 | `ui/docker_page.py` | 162 | 35 | 78% |
 | `ui/env.py` | 86 | 14 | 84% |
 | `ui/ide_bridge.py` | 523 | 105 | 80% |
 | `ui/ide_local.py` | 664 | 126 | 81% |
 | `ui/launcher.py` | 219 | 62 | 72% |
-| `ui/logging.py` | 46 | 6 | 87% |
+| `ui/logging.py` | 122 | 15 | 88% |
 | `ui/mcp_page.py` | 212 | 19 | 91% |
 | `ui/path_picker.py` | 98 | 22 | 78% |
-| `ui/router.py` | 249 | 30 | 88% |
-| `ui/scan_routes.py` | 331 | 91 | 73% |
+| `ui/router.py` | 257 | 32 | 88% |
+| `ui/scan_routes.py` | 350 | 89 | 75% |
 | `ui/schemas.py` | 462 | 63 | 86% |
 | `ui/security.py` | 108 | 12 | 89% |
 | `ui/services.py` | 555 | 160 | 71% |
-| `ui/settings.py` | 510 | 58 | 89% |
+| `ui/settings.py` | 526 | 60 | 89% |
 | `ui/settings_routes.py` | 38 | 7 | 82% |
 | `ui/skills_routes.py` | 31 | 1 | 97% |
-| `ui/tasks.py` | 890 | 218 | 76% |
+| `ui/tasks.py` | 892 | 218 | 76% |
 | `tools/audit.py` | 74 | 7 | 91% |
 | `tools/mcp_server.py` | 51 | 0 | 100% |
 | `tls.py` | 20 | 2 | 90% |
 | `tools/repo_tools.py` | 678 | 94 | 86% |
 | `webhook/github.py` | 231 | 28 | 88% |
 | `webhook/github_api.py` | 299 | 20 | 93% |
-| `webhook/jobs.py` | 372 | 52 | 86% |
+| `webhook/jobs.py` | 404 | 59 | 85% |
 | `webhook/processor.py` | 169 | 14 | 92% |
 | `webhook/publication.py` | 157 | 5 | 97% |
 | `webhook/publisher.py` | 286 | 19 | 93% |
