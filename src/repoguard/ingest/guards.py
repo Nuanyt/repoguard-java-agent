@@ -83,6 +83,7 @@ SENSITIVE_FILENAMES = frozenset(
 )
 
 _ENV_TEMPLATE_SUFFIXES = (".example", ".sample", ".template")
+_SENSITIVE_DIR_SEGMENTS = frozenset({".git", ".hg", ".svn", ".repoguard"})
 _GIT_REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/@{}~^:-]*$")
 
 
@@ -134,7 +135,11 @@ def is_sensitive_path(path: str) -> bool:
     """判断路径是否属于不应送入模型/日志的密钥或凭证文件。"""
     normalized = canonical_repo_path(path)
     lowered = normalized.lower()
-    name = lowered.rsplit("/", 1)[-1]
+    parts = lowered.split("/")
+    if any(segment in _SENSITIVE_DIR_SEGMENTS for segment in parts[:-1]):
+        # .git/config、.git-credentials 所在的仓库元数据目录可能含远端凭据。
+        return True
+    name = parts[-1]
     if name in SENSITIVE_FILENAMES:
         return True
     if name.startswith(".env."):

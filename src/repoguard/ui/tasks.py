@@ -185,6 +185,8 @@ def _summary_from_eval_report(report: Mapping[str, Any], params: Mapping[str, An
     metadata = report.get("metadata") if isinstance(report.get("metadata"), Mapping) else {}
     data_summary = report.get("data_summary") if isinstance(report.get("data_summary"), Mapping) else {}
     cost = report.get("cost") if isinstance(report.get("cost"), Mapping) else {}
+    diagnostics = report.get("diagnostics") if isinstance(report.get("diagnostics"), Mapping) else {}
+    latency = report.get("latency") if isinstance(report.get("latency"), Mapping) else {}
     scopes = report.get("scopes") if isinstance(report.get("scopes"), Mapping) else {}
     real_scope = scopes.get("real_only") if isinstance(scopes.get("real_only"), Mapping) else {}
     scope_summary = real_scope.get("summary") if isinstance(real_scope.get("summary"), Mapping) else {}
@@ -247,6 +249,15 @@ def _summary_from_eval_report(report: Mapping[str, Any], params: Mapping[str, An
             "failed_cases": failed_cases,
             "skipped_cases": skipped_in_cases,
             "total_cost_cny": float(cost.get("total_cost_cny") or 0.0),
+            "avg_cost_per_case_cny": cost.get("avg_cost_per_case_cny"),
+            "llm_calls": int(cost.get("llm_calls") or 0),
+            "token_in": int(cost.get("token_in") or 0),
+            "token_out": int(cost.get("token_out") or 0),
+            "latency_p50_ms": latency.get("p50_ms"),
+            "latency_p95_ms": latency.get("p95_ms"),
+            "degraded_runs": int(diagnostics.get("degraded_runs") or 0),
+            "schema_valid_rate_final": diagnostics.get("schema_valid_rate_final"),
+            "schema_valid_rate_first": diagnostics.get("schema_valid_rate_first"),
             "max_cost_cny": params.get("max_cost_cny"),
             "model": str(model_meta.get("name") or ""),
             "test_holdout": split == "test",

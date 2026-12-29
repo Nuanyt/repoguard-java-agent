@@ -923,6 +923,10 @@ function bindPathPickerEvents() {
   }
   if ($("path-picker-go-btn")) $("path-picker-go-btn").addEventListener("click", goPathPicker);
   if ($("path-picker-path-input")) {
+    // 用户手动输入路径后，作废仍在途的旧目录请求，避免旧响应覆盖输入或列表。
+    $("path-picker-path-input").addEventListener("input", () => {
+      state.pathPicker.token += 1;
+    });
     $("path-picker-path-input").addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
         event.preventDefault();
@@ -5143,6 +5147,18 @@ function renderQualityDashboard(data) {
     value: `离线任务 ${offline.task_count ?? 0} · live 任务 ${live.task_count ?? 0}`,
     details: ["离线 stub / 规则基线单独展示", "live 指标需真实配置与评测留档，未实测不伪造"],
   }));
+  const obs = data.observability || {};
+  meta.append(createCard({
+    title: "运行可观测性（成本 / 降级 / 耗时）",
+    badgeText: "只读汇总",
+    badgeClass: "badge-info",
+    value: `扫描成本 ${formatMoney(obs.scan_total_cost_cny ?? 0)} CNY · 降级率 ${obs.scan_degrade_rate == null ? "N/A" : `${Math.round((obs.scan_degrade_rate || 0) * 1000) / 10}%`}`,
+    details: [
+      `扫描平均耗时 ${obs.scan_avg_duration_ms == null ? "N/A" : `${Math.round(obs.scan_avg_duration_ms)} ms`} · P95 ${obs.scan_p95_duration_ms == null ? "N/A" : `${Math.round(obs.scan_p95_duration_ms)} ms`} · LLM 调用 ${obs.scan_llm_calls ?? 0}`,
+      `live 评测成本 ${formatMoney(obs.live_eval_total_cost_cny ?? 0)} CNY · 降级 ${obs.live_eval_degraded_runs ?? 0} 次 · 平均 P50 ${obs.live_eval_avg_latency_p50_ms == null ? "N/A" : `${Math.round(obs.live_eval_avg_latency_p50_ms)} ms`}`,
+      `live 评测 Schema 合法率 ${obs.live_eval_avg_schema_valid_rate_final == null ? "N/A" : `${Math.round(obs.live_eval_avg_schema_valid_rate_final * 1000) / 10}%`} · 离线评测任务 ${obs.offline_eval_task_count ?? 0}`,
+    ],
+  }));
   const scanNode = $("quality-scan-summary");
   if (scanNode) {
     scanNode.replaceChildren();
@@ -5154,6 +5170,8 @@ function renderQualityDashboard(data) {
       list.append(el("li", "", `按状态：${Object.entries(scans.by_status || {}).map(([k, v]) => `${k}=${v}`).join("、") || "无"}`));
       list.append(el("li", "", `按来源：${Object.entries(scans.by_source || {}).map(([k, v]) => `${k}=${v}`).join("、") || "无"}`));
       list.append(el("li", "", `按模式：${Object.entries(scans.by_mode || {}).map(([k, v]) => `${k}=${v}`).join("、") || "无"}`));
+      list.append(el("li", "", `成本：${formatMoney(scans.total_cost_cny ?? 0)} CNY · LLM 调用 ${scans.llm_calls ?? 0} 次 · 调用 LLM 的扫描 ${scans.llm_called_scans ?? 0} 次`));
+      list.append(el("li", "", `降级：${scans.degraded_scans ?? 0}/${scans.total ?? 0}（${scans.degrade_rate == null ? "N/A" : `${Math.round(scans.degrade_rate * 1000) / 10}%`}） · 平均耗时 ${scans.avg_duration_ms == null ? "N/A" : `${Math.round(scans.avg_duration_ms)} ms`} · P95 ${scans.p95_duration_ms == null ? "N/A" : `${Math.round(scans.p95_duration_ms)} ms`}（样本 ${scans.duration_sample_count ?? 0}）`));
       scanNode.append(list);
     }
   }
@@ -5190,7 +5208,7 @@ function renderQualityDashboard(data) {
       item.append(head);
       const metrics = task.metrics || {};
       const metricText = Object.keys(metrics).length ? Object.entries(metrics).map(([k, v]) => `${k}=${v === null ? "N/A" : v}`).join(" · ") : "暂无指标摘要";
-      item.append(el("div", "history-meta", `mode=${task.mode || "-"} · backend=${task.agent_backend || "-"} · split=${task.split || "-"} · 样本 ${task.case_count ?? 0} 例 · 失败 ${task.failed_cases ?? 0} · 跳过 ${task.skipped_cases ?? 0} · 成本 ${formatMoney(task.total_cost_cny)} CNY`));
+      item.append(el("div", "history-meta", `mode=${task.mode || "-"} · backend=${task.agent_backend || "-"} · split=${task.split || "-"} · 样本 ${task.case_count ?? 0} 例 · 失败 ${task.failed_cases ?? 0} · 跳过 ${task.skipped_cases ?? 0} · 成本 ${formatMoney(task.total_cost_cny)} CNY · 降级 ${task.degraded_runs ?? 0} · 平均 P50 ${task.latency_p50_ms == null ? "N/A" : `${Math.round(task.latency_p50_ms)} ms`} · Schema 合法率 ${task.schema_valid_rate_final == null ? "N/A" : `${Math.round(task.schema_valid_rate_final * 1000) / 10}%`}`));
       item.append(el("div", "history-meta", metricText));
       container.append(item);
     }

@@ -603,6 +603,7 @@ def create_app(
             github_http_timeout_s=float(resolved_settings.github_http_timeout_s),
             github_ca_bundle_provider=_github_ca_bundle,
             enable_deep_scan=bool(getattr(resolved_settings, "enable_deep_scan", False)),
+            structured_log_root=api.state.project_root,
         )
         api.state.scan_manager = scan_manager
         api.state.ide_bridge = IDEBridge(scan_manager=scan_manager)

@@ -207,6 +207,7 @@ class ScanManager:
         github_transport: Any | None = None,
         github_ca_bundle_provider: Callable[[], str | None] | None = None,
         enable_deep_scan: bool = False,
+        structured_log_root: str | Path | None = None,
     ) -> None:
         if (
             isinstance(max_concurrent, bool)
@@ -233,7 +234,24 @@ class ScanManager:
         self.github_transport = github_transport
         self.github_ca_bundle_provider = github_ca_bundle_provider
         self.enable_deep_scan = bool(enable_deep_scan)
+        self.structured_log_root = structured_log_root
         self.recover_interrupted()
+
+    def _structured_log(self, event: str, *, level: str = "info", **fields: Any) -> None:
+        """结构化运行日志（仅元数据，不写源码/diff/密钥）；未配置目录或失败时静默。"""
+        if self.structured_log_root is None:
+            return
+        try:
+            from ..ui.logging import append_structured_log
+
+            append_structured_log(
+                event,
+                level=level,
+                fields=fields,
+                project_root=self.structured_log_root,
+            )
+        except Exception:  # noqa: BLE001 - 日志失败不影响扫描
+            return
 
     def _ensure_mode_allowed(self, mode: str) -> None:
         if mode == "deep_scan" and not self.enable_deep_scan:
@@ -1226,6 +1244,30 @@ class ScanManager:
                 record.expires_at = ""
             self._persist_locked(record)
             elapsed_ms = int((time.monotonic() - record.created_monotonic) * 1000.0)
+            budget_info = self._budget_info(record)
+            model_info = record.model if isinstance(record.model, dict) else {}
+            adapter_info = model_info.get("adapter") if isinstance(model_info.get("adapter"), dict) else {}
+            self._structured_log(
+                "scan_completed",
+                level="warning" if record.status == "degraded" else "info",
+                scan_id=record.scan_id,
+                source=record.source,
+                mode=record.mode,
+                status=record.status,
+                report_id=record.report_id,
+                elapsed_ms=elapsed_ms,
+                candidates=int((record.stats or {}).get("candidates", 0) or 0),
+                confirmed=int((record.stats or {}).get("confirmed", 0) or 0),
+                skipped_files=int((record.stats or {}).get("skipped_files", 0) or 0),
+                degraded=bool(record.degraded),
+                degrade_reason=record.degrade_reason,
+                llm_called=bool(record.llm_called),
+                llm_calls=int(budget_info.get("llm_calls", 0) or 0),
+                cost_cny=float(budget_info.get("cost_cny", 0.0) or 0.0),
+                model=model_info.get("name"),
+                adapter=adapter_info.get("adapter"),
+                tier=adapter_info.get("tier"),
+            )
             self._emit_locked(
                 record,
                 "scan_completed",
@@ -1261,6 +1303,15 @@ class ScanManager:
         self._cleanup_source_locked(record)
         self._persist_locked(record)
         elapsed_ms = int((time.monotonic() - record.created_monotonic) * 1000.0)
+        self._structured_log(
+            "scan_cancelled",
+            level="warning",
+            scan_id=record.scan_id,
+            source=record.source,
+            mode=record.mode,
+            status="cancelled",
+            elapsed_ms=elapsed_ms,
+        )
         self._emit_locked(
             record,
             "scan_cancelled",
@@ -1292,6 +1343,16 @@ class ScanManager:
         if persist:
             self._persist_locked(record)
         elapsed_ms = int((time.monotonic() - record.created_monotonic) * 1000.0)
+        self._structured_log(
+            "scan_failed",
+            level="error",
+            scan_id=record.scan_id,
+            source=record.source,
+            mode=record.mode,
+            status="failed",
+            code=code,
+            elapsed_ms=elapsed_ms,
+        )
         self._emit_locked(
             record,
             "error",
