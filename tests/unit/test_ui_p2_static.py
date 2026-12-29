@@ -201,14 +201,17 @@ def test_p2_pages_copy_explicit_security_scope_and_fallback_wording():
 
 
 def test_grouped_navigation_and_simplified_layout_static():
-    """导航合并为 6 个主入口、页内二级页签、MCP 两栏与设置核心/高级分层。"""
+    """导航收束为 4 个主入口：扫描→结果→历史/质量为主线，其余收进高级与实验室。"""
     html, js, css = _static_texts()
-    for nav in ("dashboard", "scan", "history", "tasks", "integrations", "config"):
+    for nav in ("dashboard", "scan", "history", "advanced"):
         assert f'data-nav="{nav}"' in html, nav
+    for old_nav in ("tasks", "integrations", "config"):
+        assert f'data-nav="{old_nav}"' not in html, old_nav
     for view in ("scan", "workbench", "history", "quality", "eval", "index", "github", "mcp", "docker", "skills", "settings"):
         assert f'data-view="{view}"' in html, view
     assert html.count('class="subnav-item') >= 11
     assert "VIEW_GROUPS" in js and "groupLastView" in js
+    assert 'advanced: { nav: "advanced", views: ["settings", "skills", "eval", "index", "github", "mcp", "docker"] }' in js
     assert "SETTINGS_CORE_FIELDS" in js and "settings-advanced" in js and "changedOnly" in js
     assert "mcp-layout" in html and "mcp-tool-card" in js
     assert ".subnav {" in css and ".settings-advanced {" in css and ".mcp-layout {" in css

@@ -30,17 +30,9 @@
           <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.6"/><path d="M4 4v4.6h4.6"/><path d="M12 8v4.5l3 1.8"/></svg>
           <span class="nav-label">历史与质量</span>
         </button>
-        <button type="button" class="nav-item" data-nav="tasks" data-default-view="eval">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h11v16H4V9"/><path d="m8 12 2.5 2.5L15 10"/></svg>
-          <span class="nav-label">任务中心</span>
-        </button>
-        <button type="button" class="nav-item" data-nav="integrations" data-default-view="github">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 7.5v9"/><path d="M18 11.5c0 3-3 3.5-6 3.5H9"/></svg>
-          <span class="nav-label">集成与服务</span>
-        </button>
-        <button type="button" class="nav-item" data-nav="config" data-default-view="skills">
-          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.6 5.4L20 11l-5.4 2.6L12 19l-2.6-5.4L4 11l5.4-2.6L12 3Z"/></svg>
-          <span class="nav-label">能力与设置</span>
+        <button type="button" class="nav-item" data-nav="advanced" data-default-view="settings">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+          <span class="nav-label">高级与实验室</span>
         </button>
       </nav>
       <div class="sidebar-note">
@@ -50,7 +42,7 @@
       <div class="sidebar-footer">
         <span id="sidebar-version">版本 -</span>
         <span class="dot" aria-hidden="true"></span>
-        <span>P3</span>
+        <span>核心闭环</span>
       </div>
     </aside>
 
@@ -73,9 +65,9 @@
         <section id="view-dashboard" class="view" aria-labelledby="top-title">
           <div class="hero-card">
             <div>
-              <div class="eyebrow">本地代码审查工作台</div>
-              <h2>先看运行状态，再开始一次代码审查</h2>
-              <p>支持 diff / git 范围审查，以及 IDE 当前文件/选区、本地文件/文件夹、GitHub 公开与私有仓库的统一扫描；任务、MCP 与模型配置已收拢到对应入口。</p>
+              <div class="eyebrow">可验证的 Java / Spring Boot PR Review Agent</div>
+              <h2>从扫描到结果复盘，一条主线完成只读代码审查</h2>
+              <p>规则预筛 → Agent 复核（付费/免费/本地模型适配决策可见）→ 服务端校验 → 结构化报告。评测、索引、Worker、MCP 与 Docker 收进「高级与实验室」，按需使用。</p>
             </div>
             <div class="hero-actions">
               <button type="button" class="btn btn-primary" data-goto="workbench">开始逐行扫描</button>
@@ -514,7 +506,11 @@
 
 
         <section id="view-github" class="view is-hidden" aria-label="GitHub 与 Worker">
-          <nav class="subnav" aria-label="集成与服务">
+          <nav class="subnav" aria-label="高级与实验室">
+            <button type="button" class="subnav-item" data-view="settings">设置与模型</button>
+            <button type="button" class="subnav-item" data-view="skills">能力中心</button>
+            <button type="button" class="subnav-item" data-view="eval">评测任务</button>
+            <button type="button" class="subnav-item" data-view="index">索引任务</button>
             <button type="button" class="subnav-item is-active" data-view="github">GitHub 与 Worker</button>
             <button type="button" class="subnav-item" data-view="mcp">MCP 配置</button>
             <button type="button" class="subnav-item" data-view="docker">部署与 Docker</button>
@@ -620,9 +616,14 @@
         </section>
 
         <section id="view-eval" class="view is-hidden" aria-label="评测任务">
-          <nav class="subnav" aria-label="任务中心">
+          <nav class="subnav" aria-label="高级与实验室">
+            <button type="button" class="subnav-item" data-view="settings">设置与模型</button>
+            <button type="button" class="subnav-item" data-view="skills">能力中心</button>
             <button type="button" class="subnav-item is-active" data-view="eval">评测任务</button>
             <button type="button" class="subnav-item" data-view="index">索引任务</button>
+            <button type="button" class="subnav-item" data-view="github">GitHub 与 Worker</button>
+            <button type="button" class="subnav-item" data-view="mcp">MCP 配置</button>
+            <button type="button" class="subnav-item" data-view="docker">部署与 Docker</button>
           </nav>
           <div class="section-head page-lead-row">
             <p class="page-lead">使用固定 CLI 参数启动评测，任务目录与报告保存在 .repoguard/tasks/&lt;id&gt;/；test split 默认禁止，需显式确认。</p>
@@ -694,9 +695,14 @@
         </section>
 
         <section id="view-index" class="view is-hidden" aria-label="索引任务">
-          <nav class="subnav" aria-label="任务中心">
+          <nav class="subnav" aria-label="高级与实验室">
+            <button type="button" class="subnav-item" data-view="settings">设置与模型</button>
+            <button type="button" class="subnav-item" data-view="skills">能力中心</button>
             <button type="button" class="subnav-item" data-view="eval">评测任务</button>
             <button type="button" class="subnav-item is-active" data-view="index">索引任务</button>
+            <button type="button" class="subnav-item" data-view="github">GitHub 与 Worker</button>
+            <button type="button" class="subnav-item" data-view="mcp">MCP 配置</button>
+            <button type="button" class="subnav-item" data-view="docker">部署与 Docker</button>
           </nav>
           <div class="section-head page-lead-row">
             <p class="page-lead">为所选仓库根目录构建只读索引缓存（默认 .repoguard/index），不执行仓库代码，不返回完整源码或敏感配置。</p>
@@ -749,7 +755,11 @@
         </section>
 
         <section id="view-mcp" class="view is-hidden" aria-label="MCP 配置">
-          <nav class="subnav" aria-label="集成与服务">
+          <nav class="subnav" aria-label="高级与实验室">
+            <button type="button" class="subnav-item" data-view="settings">设置与模型</button>
+            <button type="button" class="subnav-item" data-view="skills">能力中心</button>
+            <button type="button" class="subnav-item" data-view="eval">评测任务</button>
+            <button type="button" class="subnav-item" data-view="index">索引任务</button>
             <button type="button" class="subnav-item" data-view="github">GitHub 与 Worker</button>
             <button type="button" class="subnav-item is-active" data-view="mcp">MCP 配置</button>
             <button type="button" class="subnav-item" data-view="docker">部署与 Docker</button>
@@ -803,9 +813,14 @@
         </section>
 
         <section id="view-settings" class="view is-hidden" aria-label="设置与模型">
-          <nav class="subnav" aria-label="能力与设置">
-            <button type="button" class="subnav-item" data-view="skills">能力中心</button>
+          <nav class="subnav" aria-label="高级与实验室">
             <button type="button" class="subnav-item is-active" data-view="settings">设置与模型</button>
+            <button type="button" class="subnav-item" data-view="skills">能力中心</button>
+            <button type="button" class="subnav-item" data-view="eval">评测任务</button>
+            <button type="button" class="subnav-item" data-view="index">索引任务</button>
+            <button type="button" class="subnav-item" data-view="github">GitHub 与 Worker</button>
+            <button type="button" class="subnav-item" data-view="mcp">MCP 配置</button>
+            <button type="button" class="subnav-item" data-view="docker">部署与 Docker</button>
           </nav>
           <div class="section-head page-lead-row">
             <p class="page-lead">先填模型 4 项即可开始扫描，其余参数保持默认即可。配置来源为进程环境变量 &gt; .env &gt; 默认值；密钥字段仅显示是否已配置，留空表示保持已有值。</p>
@@ -879,9 +894,14 @@
         </section>
 
         <section id="view-skills" class="view is-hidden" aria-label="能力中心">
-          <nav class="subnav" aria-label="能力与设置">
-            <button type="button" class="subnav-item is-active" data-view="skills">能力中心</button>
+          <nav class="subnav" aria-label="高级与实验室">
             <button type="button" class="subnav-item" data-view="settings">设置与模型</button>
+            <button type="button" class="subnav-item is-active" data-view="skills">能力中心</button>
+            <button type="button" class="subnav-item" data-view="eval">评测任务</button>
+            <button type="button" class="subnav-item" data-view="index">索引任务</button>
+            <button type="button" class="subnav-item" data-view="github">GitHub 与 Worker</button>
+            <button type="button" class="subnav-item" data-view="mcp">MCP 配置</button>
+            <button type="button" class="subnav-item" data-view="docker">部署与 Docker</button>
           </nav>
           <div class="section-head page-lead-row">
             <p class="page-lead">内置能力描述与配置层：只包装既有 12 条规则、5 个只读工具与 Prompt 引用，不执行清单脚本，不自动修改规则；无效清单会被拒绝并显示原因。</p>
@@ -973,7 +993,11 @@
         </section>
 
         <section id="view-docker" class="view is-hidden" aria-label="部署与 Docker">
-          <nav class="subnav" aria-label="集成与服务">
+          <nav class="subnav" aria-label="高级与实验室">
+            <button type="button" class="subnav-item" data-view="settings">设置与模型</button>
+            <button type="button" class="subnav-item" data-view="skills">能力中心</button>
+            <button type="button" class="subnav-item" data-view="eval">评测任务</button>
+            <button type="button" class="subnav-item" data-view="index">索引任务</button>
             <button type="button" class="subnav-item" data-view="github">GitHub 与 Worker</button>
             <button type="button" class="subnav-item" data-view="mcp">MCP 配置</button>
             <button type="button" class="subnav-item is-active" data-view="docker">部署与 Docker</button>

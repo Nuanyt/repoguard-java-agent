@@ -1,8 +1,18 @@
-# RepoGuard: Java/Spring Boot PR Review Agent
+# RepoGuard：可验证的 Java / Spring Boot PR Review Agent
 
-Java/Spring Boot PR 审查 Agent：**确定性规则预筛 + AST/BM25 检索 + 有界只读工具 + Planner/Reviewer/Verifier/Reporter + 自建离线评测**。
+> 面向 Java / Spring Boot 的只读代码审查工作台：**规则预筛 → Agent 复核 → 服务端证据校验 → 结构化报告**；支持付费 API、免费 API 与本地模型，适配决策可见、结果可复核、过程不执行仓库代码。
 
-> 状态：V1（v0.2.0）+ P0/P1/P2/P3 本地工作台已实现，非生产就绪。当前评测基于合成基准 v1（120 条，test 冻结）与离线 stub，真实 LLM 效果尚未留档；详见[已知局限](#已知局限)、[`docs/eval-report-v2.md`](docs/eval-report-v2.md)、[`docs/release-v0.2.0.md`](docs/release-v0.2.0.md)、[`docs/p2-intellij-private-services.md`](docs/p2-intellij-private-services.md) 与 [`docs/p3-enhancements.md`](docs/p3-enhancements.md)。
+> 状态：v0.2.0 + 本地工作台（主线收束为「扫描 → 结果 → 历史/质量」，其余能力收进「高级与实验室」）。离线基准 120 条（test 冻结）；真实 LLM 小样本 Live 评测见 [`docs/live-eval-v1.md`](docs/live-eval-v1.md)（24 条 val 集，适配后 Schema 合法率 92.9%、降级率 20.8%，**样本小、非真实 PR 泛化结论**）；模型适配见 [`docs/model-adaptation.md`](docs/model-adaptation.md)。
+
+## 一句话定位
+
+**给 Java/Spring Boot 仓库用的、能解释证据的本地 PR 审查 Agent**：普通工具只提示“可能有风险”，RepoGuard 先由 12 条业务语义规则精确定位候选，再让 Agent 拆解任务、选择模型适配策略、调用只读工具核实证据，最后由服务端 Verifier 逐条校验路径/行号/引文，只把站得住脚的发现写进报告。
+
+## 三个核心结果
+
+1. **可验证的审查链路**：规则候选 + 有界只读工具 + 提示注入隔离 + 引文校验 + 严格 JSON Schema；模型编造的行号/引文会被 Verifier 丢弃并在报告中披露原因；全程不执行候选仓库代码、不自动修复。
+2. **真实模型可用且结果可核对**：同一套核心功能支持付费 API（DeepSeek / 通义 / Kimi / OpenAI / 付费 GLM）、免费 API（GLM-4.7-Flash 等）与本地 Ollama；免费思考模型自动关闭 thinking、支持 429 退避与截断扩容。val 24 条小样本 Live 对比中，适配后 Schema 合法率从 21.4% 提升到 92.9%、降级率从 58.3% 降到 20.8%、输出 token 降低约 78%（[`docs/live-eval-v1.md`](docs/live-eval-v1.md)）。
+3. **可落地的工程完整度**：700+ 自动化测试（约 86% 语句覆盖率）、ruff/compileall、本地回环 UI 安全、SQLite 队列/Worker、GitHub App/PAT、MCP、IDE 免插件任务、Docker 只读页；所有降级、截断、丢弃与费用均有可见记录。
 
 ## 为什么做这个项目
 
@@ -11,9 +21,9 @@ Spring/MyBatis 项目里，事务自调用失效、循环 N+1、MyBatis `${}` �
 RepoGuard 的做法是：
 
 - **先确定性预筛**：12 条纯规则只在 diff 新增/修改行产出候选，结果可复现；
-- **再让 Agent 核实**：Planner 规划优先级，Reviewer 仅通过白名单只读工具查代码/索引/规则，Verifier 在服务端校验路径、行号与引文是否真实存在；
+- **再让 Agent 核实**：Agent 先做任务拆解（Planner 规划优先级与批次），再按模型档位做适配决策（免费推理模型关闭思考、429 退避、截断扩容），随后由 Reviewer 通过白名单只读工具查代码/索引/规则；Verifier 在服务端做结果校验；
 - **最后确定性出报告**：Reporter 生成严格符合 JSON Schema 的 `report.json` 与 `report.md`，降级/截断/丢弃原因全部可见；
-- **不执行候选仓库代码**：MVP 只做静态解析与只读文本/索引访问，不编译、不运行、不自动修复。
+- **不执行候选仓库代码**：只做静态解析与只读文本/索引访问，不编译、不运行、不自动修复。
 
 ## 30 秒 Demo
 
@@ -77,7 +87,7 @@ repoguard eval --dataset eval/cases_v1.jsonl --split val --mode agent --agent-ba
 
 配置变量见 [`.env.example`](.env.example)。除 `repoguard ui` 启动器外，程序读取进程环境变量（不捆绑 `.env` 文件）；`repoguard ui` / `start.bat` / `start.sh` 会在首次运行时读取或生成仓库根目录 `.env`（优先级：进程环境变量 > `.env` > 默认值，已有 `.env` 不会被覆盖）。真实 LLM 需设置 `REPOGUARD_LLM_PROVIDER`、`REPOGUARD_LLM_MODEL`、`REPOGUARD_LLM_API_KEY`（以及可选 `REPOGUARD_LLM_BASE_URL` 等），再使用 `--agent-backend live`。**不要提交真实 `.env` 或 API Key。**
 
-## 本地图形工作台（P0 + P1 + P2）
+## 本地图形工作台（主线：扫描 → 结果 → 历史/质量）
 
 无需记忆命令行参数，可直接启动仅本机回环访问的图形工作台：
 
@@ -123,21 +133,39 @@ python -m repoguard ui --no-browser   # 脚本/远程终端不自动打开浏览
 
 ```mermaid
 flowchart LR
-    D[PR/本地 git diff 或 diff 文件] --> I[ingest<br/>diff 解析 + 输入守卫]
+    subgraph SRC[输入来源]
+      D[PR/本地 git diff 或 diff 文件]
+      F[IDE 当前文件/选区 · 本地文件/文件夹 · GitHub 公开/私有仓库]
+    end
+    D --> I[ingest<br/>diff 解析 + 输入守卫]
+    F --> S[统一扫描快照<br/>只读内存 TTL]
     I --> R[rules<br/>12 条确定性规则候选]
-    R --> P[Planner<br/>分组/优先级]
-    P --> RV[Reviewer<br/>有界工具循环]
+    S --> R
+    R --> P[Agent · 任务拆解 Planner<br/>分组/优先级/批次]
+    P --> MP[模型适配决策 ModelAdaptationPolicy<br/>付费/免费/本地 · thinking/JSON/重试/并发]
+    MP --> RV[Agent · 执行推进 Reviewer<br/>有界只读工具循环 + 批量执行]
     IDX[index + retrieval<br/>AST/XML/配置索引 + BM25] --> T[tools + Gateway<br/>只读工具/白名单/审计]
     T --> RV
     RV --> LLM[LLMBackend 适配层<br/>offline stub / live LLM]
-    RV --> V[Evidence Verifier<br/>Schema/行号/引文/作用域校验]
+    RV --> V[Agent · 结果校验 Verifier<br/>Schema/行号/引文/作用域校验]
     V --> RP[Reporter<br/>确定性去重/排序/报告 Schema]
-    RP --> OUT[report.json / report.md]
-    OUT --> CLI[CLI: review/serve/eval]
+    RP --> OUT[report.json / report.md / 逐行结果]
+    OUT --> W[本地工作台<br/>扫描 → 结果 → 历史/质量]
+    OUT --> CLI[CLI: review/serve/eval-compare]
     OUT --> API[FastAPI /review + SQLite WAL]
 ```
 
-更完整的组件职责、数据流、安全控制与边界见 [`docs/architecture.md`](docs/architecture.md)。
+更完整的组件职责、数据流、安全控制与边界见 [`docs/architecture.md`](docs/architecture.md)。模型适配策略矩阵见 [`docs/model-adaptation.md`](docs/model-adaptation.md)。
+
+## 真实排障故事（工程判断示例）
+
+| 现场问题 | 根因定位 | 修复与验证 |
+|---|---|---|
+| GitHub 仓库扫描弹 `GITHUB_FETCH_FAILED · 网络请求失败`，但浏览器能访问 GitHub | 本机 HTTPS 加速工具用自签根证书拦截 `api.github.com`，Python `httpx` 只信任 certifi，TLS 校验失败；并非仓库或认证问题 | 新增 `tls.py` 支持 `REPOGUARD_CA_BUNDLE`；GitHub 请求错误细分为 `GITHUB_TLS_ERROR`/`GITHUB_PROXY_ERROR` 并给出可操作提示；用合并 CA bundle 实测 inspect 与真实仓库扫描通过 |
+| 设置页保存 DeepSeek/GLM 后状态仍显示离线或 `live_llm_configured=false` | `.env` 空值行保存正则把换行吞进分组导致值错位；扫描器/状态接口只读启动时配置，设置保存未即时生效 | 修复 `.env` 生成正则；`SettingsManager.effective_env()` 动态构建 live 后端与状态；本地 mock OpenAI 端到端验证保存、连接测试、状态与界面一致 |
+| `glm-4.7-flash` 连接成功但 Agent 复核真实调用 429/JSON 截断，Schema 合法率仅 21% | GLM-4.7-Flash 默认深度思考占满 `max_tokens`，`content` 为空；免费通道限流且只有 1 次立即重试 | 新增 `model_policy.py`：免费思考模型关闭 `thinking`、429 指数退避（含 Retry-After）、并发 1、截断自动扩容；val 24 条 Live 复测 Schema 合法率 92.9%、降级率 20.8% |
+| 左侧菜单点击无反应、二级页签显示为原生按钮 | 首页 `no-store` 但静态资源被浏览器缓存：新版 HTML 配旧 `app.js`/`styles.css` | 静态资源加 `no-store` 与基于 mtime 的 `?v=` 版本号；真实无头浏览器点击 6 个导航与页签回归通过 |
+| IDE 菜单没有 External Tools / 顶部显示 IDE 未连接但扫描成功 | 配置在 IDEA 项目已打开时写入未热加载；免插件任务通过一次性 HTTP 提交，不建立 WebSocket 长连接 | 文档明确需 Close Project 重开或手动添加；顶栏在免插件任务扫描后显示 `IDE：免插件已扫描` 并解释与实时桥接的区别 |
 
 ### 安全边界（摘要）
 
@@ -148,7 +176,9 @@ flowchart LR
 - **脱敏**：配置索引值、工具输出、LLM 错误文本中的密钥/Token/凭据脱敏；SQLite 不保存完整 diff 或源码快照；
 - **鉴权**：`/health` 公开；配置 `REPOGUARD_API_KEY` 或非 localhost 绑定时 `/review` 相关接口要求 `X-API-Key`。
 
-## 评测结果（截至 2026-12-21）
+## 评测结果（离线基准截至 2026-12-21；Live 小样本见 `docs/live-eval-v1.md`）
+
+> 真实模型 Live 对比已补充：规则基线 vs 规则 + Agent（GLM-4.7-Flash，val 24 条）见 [`docs/live-eval-v1.md`](docs/live-eval-v1.md)。适配前 Schema 合法率 21.4% / 降级率 58.3%，适配后 92.9% / 20.8%；该结果仅代表受控小样本，不能外推为真实 PR 泛化效果。
 
 口径：[`docs/eval-rubric.md`](docs/eval-rubric.md) v0.1；基准集 v1.0：**120 条**（70 正 / 50 负，82 个标签；dev 72 / val 24 / test 24；5 仓库、60 合成 PR 切片组），正样本全为按规则 v0.1 构造的**受控合成 diff**，test 24 条来自留出仓库并在评估前冻结。完整报告、V1 目标线核对与失败分析见 [`docs/eval-report-v2.md`](docs/eval-report-v2.md)；v0 历史记录见 [`docs/eval-report-v1.md`](docs/eval-report-v1.md)。
 
