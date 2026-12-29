@@ -22,6 +22,7 @@ from typing import Any, Mapping, MutableMapping
 import httpx
 from dotenv import dotenv_values
 
+from ..agents.model_policy import decide_model_policy, policy_summary
 from ..api.config import (
     API_HOST_ENV,
     API_KEY_ENV,
@@ -591,6 +592,19 @@ class SettingsManager:
             "message": str(payload.get("message") or ("LLM 连接测试成功" if ok else "LLM 连接测试失败")),
         }
 
+    def _llm_adapter_for(self, provider: str | None, model: str | None, base_url: str | None) -> dict[str, Any]:
+        try:
+            env = self.effective_env()
+        except Exception:  # noqa: BLE001 - 适配摘要失败不影响主流程
+            env = {}
+        policy = decide_model_policy(
+            model or "",
+            provider=provider or "openai-compatible",
+            base_url=base_url or "",
+            environ=env,
+        )
+        return policy_summary(policy)
+
     def llm_test_status(self, settings: ApiSettings | None = None) -> dict[str, Any]:
         """返回当前生效模型的连接状态摘要（不包含任何密钥）。"""
         effective = settings
@@ -599,6 +613,11 @@ class SettingsManager:
                 effective = self.effective_settings()
             except SettingsError:
                 effective = None
+        adapter = self._llm_adapter_for(
+            effective.llm_provider if effective else None,
+            effective.llm_model_name if effective else None,
+            effective.llm_base_url if effective else None,
+        )
         if effective is None or not effective.live_llm_configured:
             return {
                 "connection": "offline",
@@ -612,6 +631,7 @@ class SettingsManager:
                 "category": None,
                 "code": None,
                 "message": "",
+                "adapter": adapter,
             }
         signature = self._llm_signature(
             effective.llm_provider, effective.llm_model_name, effective.llm_base_url
@@ -630,6 +650,7 @@ class SettingsManager:
                 "category": None,
                 "code": None,
                 "message": "",
+                "adapter": adapter,
             }
         if test.get("ok"):
             return {
@@ -645,6 +666,7 @@ class SettingsManager:
                 "category": None,
                 "code": None,
                 "message": "LLM 连接测试成功",
+                "adapter": adapter,
             }
         return {
             "connection": "error",
@@ -659,6 +681,7 @@ class SettingsManager:
             "category": test.get("category"),
             "code": test.get("code"),
             "message": test.get("message") or "LLM 连接测试失败",
+            "adapter": adapter,
         }
 
     def snapshot(self) -> dict[str, Any]:
@@ -679,6 +702,11 @@ class SettingsManager:
             "model": (settings.llm_model_name if settings is not None else fields[LLM_MODEL_ENV]["value"]) or "",
             "base_url": (settings.llm_base_url if settings is not None else fields[LLM_BASE_URL_ENV]["value"]) or "",
             "api_key_configured": bool(settings.llm_api_key) if settings is not None else bool(fields[LLM_API_KEY_ENV]["configured"]),
+            "adapter": self._llm_adapter_for(
+                (settings.llm_provider if settings is not None else fields[LLM_PROVIDER_ENV]["value"]) or "",
+                (settings.llm_model_name if settings is not None else fields[LLM_MODEL_ENV]["value"]) or "",
+                (settings.llm_base_url if settings is not None else fields[LLM_BASE_URL_ENV]["value"]) or "",
+            ),
             "requires_restart": True,
         }
         github_section = {"requires_restart": True, **self._github_readiness(settings, fields)}
@@ -885,13 +913,22 @@ class SettingsManager:
         timeout_s = float(timeout_override_s if timeout_override_s is not None else min(float(settings.llm_timeout_s), 15.0))
         if timeout_s <= 0:
             timeout_s = 1.0
+        policy = decide_model_policy(
+            settings.llm_model_name,
+            provider=provider,
+            base_url=base_url,
+            environ=self.effective_env(),
+        )
         payload: dict[str, Any] = {
             "model": settings.llm_model_name,
             "messages": [{"role": "user", "content": "ping"}],
-            "temperature": float(settings.llm_temperature),
-            "max_tokens": 5,
-            "stream": False,
         }
+        if policy.send_temperature:
+            payload["temperature"] = float(settings.llm_temperature)
+        payload[policy.token_param] = 16 if policy.thinking_disabled else 5
+        payload["stream"] = False
+        if policy.send_thinking_param:
+            payload["thinking"] = {"type": "disabled" if policy.thinking_disabled else "enabled"}
         headers = {
             "Authorization": f"Bearer {settings.llm_api_key}",
             "Content-Type": "application/json",
@@ -977,6 +1014,7 @@ class SettingsManager:
             "provider": settings.llm_provider,
             "model": model_name,
             "latency_ms": latency_ms,
+            "adapter": policy_summary(policy),
             "stats": {
                 "prompt_tokens": prompt_tokens,
                 "completion_tokens": completion_tokens,

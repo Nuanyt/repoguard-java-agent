@@ -415,6 +415,31 @@ function renderStatusError(error) {
   cards.append(card);
 }
 
+function modelTierLabel(tier) {
+  return ({
+    free_api: "免费 API",
+    paid_api: "付费 API",
+    local: "本地模型",
+    offline_stub: "离线 stub",
+    unknown: "未知档位",
+  })[String(tier || "unknown")] || "未知档位";
+}
+
+function modelTierShort(tier) {
+  return ({ free_api: "免费", paid_api: "付费", local: "本地", offline_stub: "离线" })[String(tier || "")] || "";
+}
+
+function modelAdapterBrief(adapter) {
+  const info = adapter && typeof adapter === "object" ? adapter : {};
+  const parts = [];
+  if (info.tier) parts.push(modelTierLabel(info.tier));
+  if (info.adapter) parts.push(`适配 ${info.adapter}`);
+  if (info.thinking_disabled) parts.push("已关闭思考");
+  if (info.max_retries != null) parts.push(`重试 ${info.max_retries} 次`);
+  if (info.concurrency_limit) parts.push(`并发 ${info.concurrency_limit}`);
+  return parts.join(" · ");
+}
+
 function renderHeader(status) {
   $("sidebar-version").textContent = `版本 ${status.version || "-"}`;
   const model = status.model || {};
@@ -423,11 +448,13 @@ function renderHeader(status) {
   const connLabel = model.connection_label
     || ({ ok: "连接正常", error: "连接失败", untested: "已配置 · 待测试", offline: "离线 stub" }[connection] || connection);
   const modelName = live ? (model.name || "未命名模型") : "未配置（离线 stub）";
+  const tierShort = live ? modelTierShort(model.adapter && model.adapter.tier) : "";
   const modelChip = $("model-chip");
-  modelChip.textContent = `模型：${shortText(modelName, 28)}${live ? ` · ${connLabel}` : ""}`;
+  modelChip.textContent = `模型：${shortText(modelName, 28)}${live ? ` · ${connLabel}${tierShort ? ` · ${tierShort}` : ""}` : ""}`;
   modelChip.className = `chip ${connection === "ok" ? "chip-ok" : connection === "error" ? "chip-danger" : live ? "chip-info" : "chip-muted"}`;
+  const adapterInfo = model.adapter && typeof model.adapter === "object" ? model.adapter : {};
   modelChip.title = live
-    ? `当前生效模型：${modelName}（${model.provider || "-"}）· ${connLabel}${model.last_tested_at ? ` · 最近测试 ${formatTime(model.last_tested_at)}` : ""}`
+    ? `当前生效模型：${modelName}（${model.provider || "-"}）· ${connLabel}${model.last_tested_at ? ` · 最近测试 ${formatTime(model.last_tested_at)}` : ""}${adapterInfo.decision_reason ? ` · ${adapterInfo.decision_reason}` : ""}`
     : "未配置真实大模型，当前使用离线 stub；请在“能力与设置 → 设置与模型”中配置并测试连接";
 
   const database = status.database || {};
@@ -4523,12 +4550,12 @@ function friendlyConfigKeys(keys) {
 const LLM_HTTPS_SCHEME = ["ht", "tps", "://"].join("");
 const LLM_HTTP_SCHEME = ["ht", "tp", "://"].join("");
 const LLM_TEMPLATES = {
-  deepseek: { provider: "openai-compatible", model: "deepseek-chat", base_url: `${LLM_HTTPS_SCHEME}api.deepseek.com/v1` },
-  dashscope: { provider: "openai-compatible", model: "qwen-plus", base_url: `${LLM_HTTPS_SCHEME}dashscope.aliyuncs.com/compatible-mode/v1` },
-  zhipu: { provider: "openai-compatible", model: "glm-4.7-flash", base_url: `${LLM_HTTPS_SCHEME}open.bigmodel.cn/api/paas/v4` },
-  moonshot: { provider: "openai-compatible", model: "moonshot-v1-8k", base_url: `${LLM_HTTPS_SCHEME}api.moonshot.cn/v1` },
-  openai: { provider: "openai-compatible", model: "gpt-4o-mini", base_url: `${LLM_HTTPS_SCHEME}api.openai.com/v1` },
-  ollama: { provider: "openai-compatible", model: "qwen2.5-coder:7b", base_url: `${LLM_HTTP_SCHEME}127.0.0.1:11434/v1`, api_key: "ollama" },
+  deepseek: { label: "DeepSeek", tier: "paid_api", provider: "openai-compatible", model: "deepseek-chat", base_url: `${LLM_HTTPS_SCHEME}api.deepseek.com/v1` },
+  dashscope: { label: "通义千问", tier: "paid_api", provider: "openai-compatible", model: "qwen-plus", base_url: `${LLM_HTTPS_SCHEME}dashscope.aliyuncs.com/compatible-mode/v1` },
+  zhipu: { label: "智谱 GLM-4.7-Flash", tier: "free_api", provider: "openai-compatible", model: "glm-4.7-flash", base_url: `${LLM_HTTPS_SCHEME}open.bigmodel.cn/api/paas/v4` },
+  moonshot: { label: "Kimi", tier: "paid_api", provider: "openai-compatible", model: "moonshot-v1-8k", base_url: `${LLM_HTTPS_SCHEME}api.moonshot.cn/v1` },
+  openai: { label: "OpenAI", tier: "paid_api", provider: "openai-compatible", model: "gpt-4o-mini", base_url: `${LLM_HTTPS_SCHEME}api.openai.com/v1` },
+  ollama: { label: "Ollama 本地", tier: "local", provider: "openai-compatible", model: "qwen2.5-coder:7b", base_url: `${LLM_HTTP_SCHEME}127.0.0.1:11434/v1`, api_key: "ollama" },
 };
 
 function applyLlmTemplate(key) {
@@ -4550,7 +4577,7 @@ function applyLlmTemplate(key) {
   ];
   if (tpl.api_key) setValue("REPOGUARD_LLM_API_KEY", tpl.api_key);
   if (filled.some(Boolean)) {
-    toast(`已填入 ${key} 模板，请补充 API Key 后点击“测试 LLM 连接”并保存`);
+    toast(`已填入 ${tpl.label || key}（${modelTierLabel(tpl.tier)}）模板，请补充 API Key 后点击“测试 LLM 连接”并保存`);
   } else {
     toast("请先等待设置页加载完成");
   }
@@ -4669,8 +4696,13 @@ function renderSettingsPage(data) {
       statusBadge.className = `badge ${connection === "ok" ? "badge-ok" : connection === "error" ? "badge-danger" : llm.ready ? "badge-info" : "badge-grey"}`;
     }
     const metaParts = [];
+    const adapter = llm.adapter || llmTest.adapter || {};
     if (llm.ready) {
       metaParts.push(`Provider：${llm.provider || "-"}`);
+      if (adapter.tier) metaParts.push(`档位：${modelTierLabel(adapter.tier)}`);
+      if (adapter.adapter) metaParts.push(`适配：${adapter.adapter}`);
+      if (adapter.thinking_disabled) metaParts.push("思考已关闭");
+      if (adapter.max_retries != null) metaParts.push(`重试：${adapter.max_retries} 次`);
       if (llm.base_url) metaParts.push(`Base URL：${llm.base_url}`);
       if (llmTest.last_tested_at) {
         const latency = llmTest.latency_ms != null ? `，${llmTest.latency_ms} ms` : "";
@@ -4683,7 +4715,11 @@ function renderSettingsPage(data) {
       metaParts.push(`还缺：${missingText || "Provider / 模型 / Base URL / API Key"}`);
       metaParts.push("填写并保存后即时生效");
     }
-    if ($("settings-active-model-meta")) $("settings-active-model-meta").textContent = metaParts.join(" · ");
+    const metaNode = $("settings-active-model-meta");
+    if (metaNode) {
+      metaNode.textContent = metaParts.join(" · ");
+      metaNode.title = adapter.decision_reason || "";
+    }
   }
   if ($("settings-llm-readiness")) {
     const missing = Array.isArray(llm.missing) ? llm.missing : [];

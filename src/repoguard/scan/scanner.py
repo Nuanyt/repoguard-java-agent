@@ -209,7 +209,16 @@ def _backend_model(backend: Any) -> dict[str, Any]:
         temp_value = 0.0
     if temp_value != temp_value:
         temp_value = 0.0
-    return {"provider": provider, "name": name, "temperature": temp_value}
+    payload: dict[str, Any] = {"provider": provider, "name": name, "temperature": temp_value}
+    adapter_getter = getattr(backend, "adaptation_policy", None)
+    if callable(adapter_getter):
+        try:
+            adapter = adapter_getter()
+            if isinstance(adapter, dict) and adapter:
+                payload["adapter"] = adapter
+        except Exception:  # noqa: BLE001 - 状态摘要失败不影响扫描主流程
+            pass
+    return payload
 
 
 def _backend_kind(backend: Any) -> str:

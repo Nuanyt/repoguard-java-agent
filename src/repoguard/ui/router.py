@@ -298,6 +298,22 @@ def register_ui(api: FastAPI) -> None:
         deep_scan_info = deep_scan_limits_payload()
         deep_scan_info["enabled"] = bool(getattr(current_settings, "enable_deep_scan", False))
         deep_scan_info["live_configured"] = live_configured
+        from ..agents.model_policy import decide_model_policy, policy_summary
+
+        policy_env: dict[str, str] = {}
+        if settings_manager is not None:
+            try:
+                policy_env = settings_manager.effective_env()
+            except Exception:  # noqa: BLE001
+                policy_env = {}
+        model_adapter = policy_summary(
+            decide_model_policy(
+                getattr(live_llm_settings, "llm_model_name", None) or "",
+                provider=getattr(live_llm_settings, "llm_provider", None) or "openai-compatible",
+                base_url=getattr(live_llm_settings, "llm_base_url", None) or "",
+                environ=policy_env,
+            )
+        )
         payload = {
             "status": "ok",
             "version": SERVICE_VERSION,
@@ -318,6 +334,7 @@ def register_ui(api: FastAPI) -> None:
                 "latency_ms": model_test.get("latency_ms"),
                 "base_url_configured": bool(getattr(live_llm_settings, "llm_base_url", None)),
                 "missing": llm_missing,
+                "adapter": model_adapter,
             },
             "database": {
                 "backend": getattr(store, "backend", "memory"),
@@ -346,6 +363,7 @@ def register_ui(api: FastAPI) -> None:
                 "base_url_configured": bool(
                     getattr(live_llm_settings, "llm_base_url", None) or llm_snapshot.get("base_url")
                 ),
+                "adapter": model_adapter,
             },
             "github_auth": {
                 "modes": github_auth.get("auth_modes", []),

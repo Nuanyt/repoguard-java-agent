@@ -20,6 +20,7 @@ from typing import Any, Callable, Mapping, Sequence
 import httpx
 from jsonschema import Draft202012Validator, SchemaError
 
+from .model_policy import ModelAdaptationPolicy, decide_model_policy, policy_summary
 from .prompts import compute_prompt_hash
 
 
@@ -50,10 +51,12 @@ class LLMError(RuntimeError):
         *,
         code: str | None = None,
         status_code: int | None = None,
+        retry_after_s: float | None = None,
     ) -> None:
         if code is not None:
             self.code = code
         self.status_code = status_code
+        self.retry_after_s = retry_after_s
         super().__init__(_sanitize_error_message(message))
 
 
@@ -443,6 +446,7 @@ class BaseLLMBackend(ABC):
         self.retry_backoff = float(retry_backoff)
         self.temperature = float(temperature)
         self._sleep = sleep or time.sleep
+        self.max_backoff_s = 30.0
         self._records: list[LLMCallRecord] = []
         self._schema_failures = 0
         self._lock = threading.RLock()
@@ -545,7 +549,7 @@ class BaseLLMBackend(ABC):
                 break
             except LLMTransientError as exc:
                 if attempts <= self.max_retries:
-                    self._sleep(self.retry_backoff * (2 ** (attempts - 1)))
+                    self._sleep(self._retry_delay(exc, attempts))
                     continue
                 self._record_error(
                     started,
@@ -559,7 +563,7 @@ class BaseLLMBackend(ABC):
             except TimeoutError as exc:
                 timeout_error = LLMTimeoutError(f"provider call timed out after {effective_timeout:g}s")
                 if attempts <= self.max_retries:
-                    self._sleep(self.retry_backoff * (2 ** (attempts - 1)))
+                    self._sleep(self._retry_delay(timeout_error, attempts))
                     continue
                 self._record_error(
                     started,
@@ -739,6 +743,16 @@ class BaseLLMBackend(ABC):
             self._records.clear()
             self._schema_failures = 0
 
+    def _retry_delay(self, exc: LLMError, attempts: int) -> float:
+        """指数退避；若服务端返回 Retry-After 则取较大值并受 max_backoff_s 限制。"""
+        delay = self.retry_backoff * (2 ** max(0, attempts - 1))
+        retry_after = getattr(exc, "retry_after_s", None)
+        if isinstance(retry_after, (int, float)) and retry_after == retry_after and retry_after > 0:
+            delay = max(delay, float(retry_after))
+        if self.max_backoff_s > 0:
+            delay = min(delay, self.max_backoff_s)
+        return max(0.0, delay)
+
     def close(self) -> None:
         """释放底层客户端；默认无操作。"""
 
@@ -786,8 +800,46 @@ class BaseLLMBackend(ABC):
         return max(0, int(round((time.perf_counter() - started) * 1000)))
 
 
+_MODEL_SEMAPHORE_LOCK = threading.Lock()
+_MODEL_SEMAPHORES: dict[str, threading.Semaphore] = {}
+
+
+def _model_semaphore(base_url: str, model: str, limit: int | None) -> threading.Semaphore | None:
+    if not limit or limit <= 0:
+        return None
+    key = f"{base_url}|{model}"
+    with _MODEL_SEMAPHORE_LOCK:
+        semaphore = _MODEL_SEMAPHORES.get(key)
+        if semaphore is None:
+            semaphore = threading.Semaphore(int(limit))
+            _MODEL_SEMAPHORES[key] = semaphore
+        return semaphore
+
+
+def _parse_retry_after(value: str | None) -> float | None:
+    if not value:
+        return None
+    text = value.strip()
+    try:
+        seconds = float(text)
+        return max(0.0, seconds) if seconds == seconds else None
+    except ValueError:
+        pass
+    try:
+        from email.utils import parsedate_to_datetime
+        from datetime import datetime, timezone
+
+        parsed = parsedate_to_datetime(text)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        delta = (parsed - datetime.now(timezone.utc)).total_seconds()
+        return max(0.0, delta)
+    except Exception:  # noqa: BLE001 - 无法解析的 Retry-After 按无提供处理
+        return None
+
+
 class OpenAICompatibleBackend(BaseLLMBackend):
-    """备用 OpenAI-compatible ``/chat/completions`` 适配器（使用 httpx，可注入测试 client）。"""
+    """OpenAI-compatible ``/chat/completions`` 适配器（付费/免费/本地策略由 ModelAdaptationPolicy 决定）。"""
 
     provider = "openai-compatible"
 
@@ -802,28 +854,34 @@ class OpenAICompatibleBackend(BaseLLMBackend):
         trust_env: bool = False,
         verify: Any | None = None,
         timeout: float = 30.0,
-        max_retries: int = 1,
-        retry_backoff: float = 0.5,
+        max_retries: int | None = None,
+        retry_backoff: float | None = None,
         sleep: Callable[[float], None] | None = None,
         temperature: float = 0.0,
         cache: LLMResponseCache | None = None,
         pricing: TokenPricing | None = None,
+        policy: ModelAdaptationPolicy | None = None,
     ) -> None:
         if not isinstance(api_key, str) or not api_key.strip():
             raise LLMConfigError("api_key is required for openai-compatible backend")
         if not isinstance(base_url, str) or not base_url.strip().startswith(("http://", "https://")):
             raise LLMConfigError("base_url must be an http(s) URL for openai-compatible backend")
+        resolved_policy = policy or decide_model_policy(
+            model, provider="openai-compatible", base_url=base_url
+        )
+        self.policy = resolved_policy
         super().__init__(
             model=model,
             provider=self.provider,
             cache=cache,
             pricing=pricing,
             timeout=timeout,
-            max_retries=max_retries,
-            retry_backoff=retry_backoff,
+            max_retries=resolved_policy.max_retries if max_retries is None else max_retries,
+            retry_backoff=resolved_policy.retry_backoff_s if retry_backoff is None else retry_backoff,
             sleep=sleep,
             temperature=temperature,
         )
+        self.max_backoff_s = resolved_policy.max_backoff_s
         self._api_key = api_key.strip()
         self._base_url = base_url.strip().rstrip("/")
         self._owns_client = (http_client is None) if owns_client is None else owns_client
@@ -840,6 +898,31 @@ class OpenAICompatibleBackend(BaseLLMBackend):
             return self._base_url
         return self._base_url + "/chat/completions"
 
+    def adaptation_policy(self) -> dict[str, Any]:
+        return policy_summary(self.policy)
+
+    def _build_payload(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        response_format: Mapping[str, Any] | None,
+        temperature: float,
+        max_tokens: int | None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": messages,
+        }
+        if self.policy.send_temperature:
+            payload["temperature"] = temperature
+        if max_tokens is not None:
+            payload[self.policy.token_param] = max_tokens
+        if response_format is not None and self.policy.json_mode:
+            payload["response_format"] = dict(response_format)
+        if self.policy.send_thinking_param and self.model:
+            payload["thinking"] = {"type": "disabled" if self.policy.thinking_disabled else "enabled"}
+        return payload
+
     def _invoke_provider(
         self,
         messages: list[dict[str, str]],
@@ -849,72 +932,109 @@ class OpenAICompatibleBackend(BaseLLMBackend):
         max_tokens: int | None,
         timeout: float,
     ) -> RawCompletion:
-        payload: dict[str, Any] = {
-            "model": self.model,
-            "messages": messages,
-            "temperature": temperature,
-        }
-        if max_tokens is not None:
-            payload["max_tokens"] = max_tokens
-        if response_format is not None:
-            payload["response_format"] = dict(response_format)
-        headers = {
-            "Authorization": f"Bearer {self._api_key}",
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        }
-        try:
-            response = self._client.post(
-                self.endpoint,
-                json=payload,
-                headers=headers,
-                timeout=timeout,
+        effective_max_tokens = max_tokens
+        inner_attempt = 0
+        total_in = 0
+        total_out = 0
+        while True:
+            payload = self._build_payload(
+                messages,
+                response_format=response_format,
+                temperature=temperature,
+                max_tokens=effective_max_tokens,
             )
-        except httpx.TimeoutException as exc:
-            raise LLMTimeoutError(f"openai-compatible request timed out after {timeout:g}s") from exc
-        except httpx.HTTPError as exc:
-            raise LLMTransientError(f"openai-compatible transport error: {type(exc).__name__}") from exc
+            headers = {
+                "Authorization": f"Bearer {self._api_key}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            }
+            semaphore = _model_semaphore(self._base_url, self.model, self.policy.concurrency_limit)
+            try:
+                if semaphore is not None:
+                    with semaphore:
+                        response = self._client.post(
+                            self.endpoint, json=payload, headers=headers, timeout=timeout
+                        )
+                else:
+                    response = self._client.post(
+                        self.endpoint, json=payload, headers=headers, timeout=timeout
+                    )
+            except httpx.TimeoutException as exc:
+                raise LLMTimeoutError(f"openai-compatible request timed out after {timeout:g}s") from exc
+            except httpx.HTTPError as exc:
+                raise LLMTransientError(
+                    f"openai-compatible transport error: {type(exc).__name__}",
+                    retry_after_s=self.policy.retry_backoff_s or None,
+                ) from exc
 
-        status = response.status_code
-        if status == 429 or status >= 500:
-            raise LLMTransientError(
-                f"openai-compatible HTTP {status}",
-                status_code=status,
+            status = response.status_code
+            if status == 429:
+                retry_after = _parse_retry_after(response.headers.get("retry-after"))
+                raise LLMTransientError(
+                    "openai-compatible HTTP 429",
+                    status_code=status,
+                    retry_after_s=retry_after if retry_after is not None else self.policy.retry_backoff_s,
+                )
+            if status >= 500:
+                raise LLMTransientError(f"openai-compatible HTTP {status}", status_code=status)
+            if status >= 400:
+                raise LLMProviderError(f"openai-compatible HTTP {status}", status_code=status)
+            try:
+                data = response.json()
+            except ValueError as exc:
+                raise LLMProviderError("provider returned invalid JSON", code="LLM_INVALID_RESPONSE") from exc
+            if not isinstance(data, dict):
+                raise LLMProviderError("provider response must be a JSON object", code="LLM_INVALID_RESPONSE")
+            choices = data.get("choices")
+            if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+                raise LLMProviderError("provider response missing choices", code="LLM_INVALID_RESPONSE")
+            choice = choices[0]
+            message = choice.get("message")
+            if not isinstance(message, dict):
+                raise LLMProviderError("provider response missing message", code="LLM_INVALID_RESPONSE")
+            content = message.get("content")
+            if content is None:
+                content = ""
+            if not isinstance(content, str):
+                raise LLMProviderError("provider message content must be text", code="LLM_INVALID_RESPONSE")
+            reasoning = message.get("reasoning_content") or message.get("reasoning")
+            reasoning_text = reasoning if isinstance(reasoning, str) else ""
+            usage = data.get("usage")
+            usage = usage if isinstance(usage, dict) else {}
+            token_in = _coerce_int(usage.get("prompt_tokens", usage.get("input_tokens")))
+            token_out = _coerce_int(usage.get("completion_tokens", usage.get("output_tokens")))
+            total_in += token_in
+            total_out += token_out
+            finish_reason = str(choice.get("finish_reason") or "")
+            model_name = str(data.get("model") or self.model)
+
+            truncated_json = False
+            if response_format is not None:
+                if not content.strip():
+                    truncated_json = True
+                elif finish_reason == "length":
+                    try:
+                        _parse_json_text(content)
+                    except Exception:  # noqa: BLE001 - 截断内容无法解析
+                        truncated_json = True
+            if truncated_json and self.policy.expand_on_truncate and effective_max_tokens is not None and inner_attempt < 1:
+                expanded = min(self.policy.max_tokens_cap, max(effective_max_tokens * 2, 256))
+                if expanded > effective_max_tokens:
+                    effective_max_tokens = expanded
+                    inner_attempt += 1
+                    continue
+            if not content.strip() and reasoning_text:
+                raise LLMTransientError(
+                    "openai-compatible returned empty content (reasoning only)",
+                    status_code=status,
+                )
+            return RawCompletion(
+                text=content,
+                token_in=total_in,
+                token_out=total_out,
+                finish_reason=finish_reason,
+                model=model_name,
             )
-        if status >= 400:
-            raise LLMProviderError(
-                f"openai-compatible HTTP {status}",
-                status_code=status,
-            )
-        try:
-            data = response.json()
-        except ValueError as exc:
-            raise LLMProviderError("provider returned invalid JSON", code="LLM_INVALID_RESPONSE") from exc
-        if not isinstance(data, dict):
-            raise LLMProviderError("provider response must be a JSON object", code="LLM_INVALID_RESPONSE")
-        choices = data.get("choices")
-        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
-            raise LLMProviderError("provider response missing choices", code="LLM_INVALID_RESPONSE")
-        choice = choices[0]
-        message = choice.get("message")
-        if not isinstance(message, dict):
-            raise LLMProviderError("provider response missing message", code="LLM_INVALID_RESPONSE")
-        content = message.get("content")
-        if content is None:
-            content = ""
-        if not isinstance(content, str):
-            raise LLMProviderError("provider message content must be text", code="LLM_INVALID_RESPONSE")
-        usage = data.get("usage")
-        usage = usage if isinstance(usage, dict) else {}
-        token_in = _coerce_int(usage.get("prompt_tokens", usage.get("input_tokens")))
-        token_out = _coerce_int(usage.get("completion_tokens", usage.get("output_tokens")))
-        return RawCompletion(
-            text=content,
-            token_in=token_in,
-            token_out=token_out,
-            finish_reason=str(choice.get("finish_reason") or ""),
-            model=str(data.get("model") or self.model),
-        )
 
     def close(self) -> None:
         if self._owns_client:
@@ -980,11 +1100,18 @@ def create_llm_backend_from_env(env: Mapping[str, str] | None = None) -> BaseLLM
     output_price = _env_float(source, "REPOGUARD_LLM_OUTPUT_CNY_PER_1K", 0.0)
     cache_path = source.get("REPOGUARD_LLM_CACHE_PATH") or None
     cache = LLMResponseCache(path=cache_path) if cache_path else None
+    policy = decide_model_policy(
+        model,
+        provider=provider,
+        base_url=base_url or "",
+        environ=source,
+    )
     extra_kwargs: dict[str, Any] = {}
     if provider.strip().lower() in {"openai-compatible", "openai_compatible", "openai"}:
         ca_bundle = resolve_ca_bundle(source)
         if ca_bundle:
             extra_kwargs["verify"] = ca_bundle
+        extra_kwargs["policy"] = policy
     return create_llm_backend(
         provider,
         model=model,

@@ -436,6 +436,22 @@ def create_app(
                 except Exception:  # noqa: BLE001
                     model_test = {}
         live_configured = bool(getattr(model_settings, "live_llm_configured", False))
+        from ..agents.model_policy import decide_model_policy, policy_summary
+
+        policy_env: dict[str, str] = {}
+        if settings_manager is not None:
+            try:
+                policy_env = settings_manager.effective_env()
+            except Exception:  # noqa: BLE001
+                policy_env = {}
+        model_adapter = policy_summary(
+            decide_model_policy(
+                getattr(model_settings, "llm_model_name", None) or "",
+                provider=getattr(model_settings, "llm_provider", None) or "openai-compatible",
+                base_url=getattr(model_settings, "llm_base_url", None) or "",
+                environ=policy_env,
+            )
+        )
         payload = {
             "status": "ok",
             "version": SERVICE_VERSION,
@@ -449,6 +465,7 @@ def create_app(
                 or ("已配置 · 待测试" if live_configured else "未配置真实模型（离线 stub）"),
                 "last_tested_at": model_test.get("last_tested_at"),
                 "missing": list(model_settings.llm_missing()),
+                "adapter": model_adapter,
             },
             "database": {"backend": store_backend, "available": store_available},
             "github": {

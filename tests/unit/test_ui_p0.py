@@ -254,6 +254,11 @@ def test_ui_status_exposes_capabilities_without_secrets(tmp_path):
     assert body["status"] == "ok"
     assert body["version"] == SERVICE_VERSION
     assert body["service"] == {"host": "127.0.0.1", "port": 8000, "loopback_only": True}
+    adapter = body["model"].pop("adapter")
+    assert adapter["tier"] == "paid_api"
+    assert adapter["adapter"] == "openai_compatible_json"
+    assert adapter["thinking_disabled"] is False
+    assert "付费 API" in adapter["decision_reason"]
     assert body["model"] == {
         "provider": "openai-compatible",
         "name": "demo-model",
@@ -266,6 +271,7 @@ def test_ui_status_exposes_capabilities_without_secrets(tmp_path):
         "base_url_configured": True,
         "missing": [],
     }
+    assert body["llm"]["adapter"]["tier"] == "paid_api"
     assert body["database"] == {
         "backend": "memory",
         "available": True,

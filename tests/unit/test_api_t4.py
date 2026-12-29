@@ -79,6 +79,9 @@ def test_health_is_public_and_reports_model_database_without_secrets():
     body = response.json()
     assert body["status"] == "ok"
     assert body["version"]
+    assert body["model"]["adapter"]["tier"] == "paid_api"
+    assert body["model"]["adapter"]["adapter"] == "openai_compatible_json"
+    body["model"].pop("adapter")
     assert body["model"] == {
         "provider": "openai-compatible",
         "name": "demo-model",
@@ -94,6 +97,8 @@ def test_health_is_public_and_reports_model_database_without_secrets():
     assert "test-key-not-real" not in response.text
 
     default_health = _client(ApiSettings()).get("/health").json()
+    assert default_health["model"]["adapter"]["tier"] == "offline_stub"
+    default_health["model"].pop("adapter")
     assert default_health["model"] == {
         "provider": "offline-stub",
         "name": "deterministic-offline-stub",
