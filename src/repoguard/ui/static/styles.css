@@ -4388,6 +4388,147 @@ input[type="file"]::file-selector-button:hover {
 }
 
 /* --------------------------------------------------------------------------
+   Sidebar sections & grouped advanced tabs
+   -------------------------------------------------------------------------- */
+.nav {
+  gap: 12px;
+}
+
+.nav-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 8px 9px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.42);
+  border: 1px solid rgba(170, 210, 248, 0.34);
+  box-shadow: 0 4px 14px rgba(66, 136, 214, 0.04);
+}
+
+.nav-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 3px;
+  color: #7e9ab7;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+}
+
+.nav-section-title::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, rgba(143, 184, 226, 0.42), rgba(143, 184, 226, 0));
+}
+
+.nav-section .nav-item {
+  width: 100%;
+}
+
+.subnav.subnav-grouped {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 6px 0;
+  width: fit-content;
+  max-width: 100%;
+  padding: 7px 10px;
+  border-radius: 16px;
+  margin-bottom: -4px;
+}
+
+.subnav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 1px 12px 1px 8px;
+}
+
+.subnav-group:first-child {
+  padding-left: 2px;
+}
+
+.subnav-group:last-child {
+  padding-right: 2px;
+}
+
+.subnav-group + .subnav-group {
+  margin-left: 2px;
+  padding-left: 14px;
+  border-left: 1px solid rgba(184, 215, 246, 0.75);
+}
+
+.subnav-group-label {
+  padding: 0 6px;
+  color: #7898b9;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.subnav-group-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.subnav-grouped .subnav-item {
+  padding: 7px 12px;
+  font-size: 13px;
+}
+
+@media (max-width: 1120px) {
+  .nav-section {
+    padding: 9px 6px 8px;
+  }
+
+  .nav-section-title {
+    padding: 0 10px 3px;
+  }
+}
+
+@media (max-width: 900px) {
+  .nav {
+    gap: 8px;
+    width: 100%;
+    align-items: center;
+  }
+
+  .nav-section {
+    width: 100%;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 4px;
+    border-radius: 14px;
+  }
+
+  .nav-section-title {
+    display: none;
+  }
+
+  .nav-section .nav-item {
+    width: 48px;
+  }
+
+  .subnav.subnav-grouped {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .subnav-group {
+    flex: 0 0 auto;
+  }
+}
+
+/* --------------------------------------------------------------------------
    Reduced motion: skip enter/transition animations
    -------------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {

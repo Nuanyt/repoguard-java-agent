@@ -215,6 +215,15 @@ def test_grouped_navigation_and_simplified_layout_static():
     assert "SETTINGS_CORE_FIELDS" in js and "settings-advanced" in js and "changedOnly" in js
     assert "mcp-layout" in html and "mcp-tool-card" in js
     assert ".subnav {" in css and ".settings-advanced {" in css and ".mcp-layout {" in css
+    # 左侧主导航拆为 2 个功能分区；高级与实验室 8 个页签按功能边界拆为 3 个视觉分组（不改变 data-view/data-nav 逻辑）。
+    assert html.count('class="nav-section"') == 2
+    for label in ("审查主线", "扩展与实验"):
+        assert label in html
+    assert html.count('class="subnav subnav-grouped"') == 8
+    assert html.count('class="subnav-group"') == 24
+    for label in ("模型与自检", "能力与评测", "集成与部署"):
+        assert label in html
+    assert ".nav-section {" in css and ".subnav.subnav-grouped {" in css and ".subnav-group + .subnav-group {" in css
 
 
 def test_ide_zero_plugin_llm_controls_and_quality_eval_layout_static():
