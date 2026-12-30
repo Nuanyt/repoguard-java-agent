@@ -1,6 +1,6 @@
 # 测试与覆盖率报告（T4-5 / T5-1 ～ T5-8 / P0 / P1 / P2 / P3）
 
-- 统计日期：2026-12-29
+- 统计日期：2026-12-30
 - 环境：Windows 10/11，Python 3.13.0，项目虚拟环境 `.venv`
 - 执行命令：
 
@@ -12,8 +12,8 @@ PYTHONUTF8=1 PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe \
 ## 总体结果
 
 ```text
-773 passed, 2 skipped (775 collected) in 94.66s (0:01:35)
-TOTAL  Stmts 21996  Miss 3012  Cover 86%
+774 passed, 2 skipped (776 collected) in 139.01s (0:02:19)
+TOTAL  Stmts 22004  Miss 3013  Cover 86%
 ```
 
 - 统计命令补充：Windows 下如临时目录清理被环境策略拦截，可加 `--basetemp .repoguard/pytest-tmp` 将测试临时目录放在工作区内（`.repoguard/` 已忽略）。
@@ -23,7 +23,7 @@ TOTAL  Stmts 21996  Miss 3012  Cover 86%
 - P2 新增 `tests/unit/test_intellij_bridge.py`、`test_github_private.py`、`test_worker_service.py`、`test_tasks_eval_index.py`、`test_mcp_page.py`、`test_settings_llm.py`、`test_ui_p2_static.py`；覆盖 IntelliJ 协议（中文路径/未保存内容/选区/`jump_to`/失败 ack/回环与 `protocol_version`）、GitHub 私有 `public/app/pat` 认证/allowlist/脱敏/错误映射/清理、Worker 白名单启停/日志/队列/进程树 mock、eval/index 任务参数/进度/取消/结果下载/`test` split 警告、MCP 配置一致性/只读自检/路径不泄漏、设置来源/掩码/留空保持/原子 `.env` 写入/LLM 分类错误、P2 前端静态约束与安全文案。
 - IDE 免插件集成新增 `tests/unit/test_ide_local.py`；覆盖一键配置（VS Code `tasks.json`/`settings.json`、IntelliJ `External Tools.xml`、JSONC 合并、保留旧任务/工具、幂等与非法文件不覆盖）、选区文本推导、真实本地 HTTP 工作台下的 `ide_vscode`/`ide_intellij` 全文件与选区扫描、运行文件发现、路径/参数校验、未连接插件时 `code`/`idea64` 跳转兜底与 409 降级、CLI `setup` 入口及前端深链/入口静态约束。
 - 工作台路径选择补充 `tests/unit/test_path_picker.py`；覆盖“代码扫描 → 本地 git 范围”的只读文件夹浏览接口（子目录排序/隐藏目录过滤/`.git` 标记/父目录/截断/主目录默认值）、`UI_HEADER_REQUIRED`/`UI_SESSION_REQUIRED`/`no-store` 与非法路径错误，以及前端“选择路径”入口与弹窗控件静态约束。
-- 界面结构与排版优化补充 `tests/unit/test_ui_p2_static.py` 的 `test_grouped_navigation_and_simplified_layout_static`：约束 6 个主导航 `data-nav`、页内二级页签 `data-view`、`VIEW_GROUPS`/`groupLastView`、设置核心字段/高级折叠/仅提交变更、MCP 两栏与工具卡片，以及 `.subnav`/`.settings-advanced`/`.mcp-layout` 样式存在。
+- 界面结构与排版优化补充 `tests/unit/test_ui_p2_static.py` 的 `test_grouped_navigation_and_simplified_layout_static`：约束 4 个主导航 `data-nav`、左侧 2 个导航分区、页内二级页签 `data-view`、高级与实验室 8 个页签的 3 个视觉分组、`VIEW_GROUPS`/`groupLastView`、设置核心字段/高级折叠/仅提交变更、MCP 两栏与工具卡片，以及 `.nav-section`/`.subnav.subnav-grouped`/`.settings-advanced`/`.mcp-layout` 样式存在。
 - P3 新增 `tests/unit/test_skills.py`、`test_deep_scan.py`、`test_p3_pages.py`；覆盖内置 skills 清单引用校验/无效拒绝原因/启用持久化/API/扫描规则组映射与全选等价、全行深审默认关闭/确认/提示注入隔离/有效与伪造证据/行块与成本限制/取消/Schema 失败降级/离线 stub 与 mock 响应、Docker 只读检测与日志脱敏/不可用提示、质量看板扫描/反馈/离线与 live 评测分组、P3 前端静态约束与实验文案。真实 live 深审与真实 Docker/桌面壳未实测。
 - 六项排查与优化新增 `tests/unit/test_llm_live_integration.py`（6 项）：覆盖真实 LLM 后端动态构建（`.env` 优先级与保存后即时生效）、`.env` 空值行保存不错位、GitHub/LLM 自定义 CA（`REPOGUARD_CA_BUNDLE`）与 TLS 错误分类、设置页 active model/模板静态约束、前端错误引导；另在 `test_ui_p2_static.py` 补充免插件文件/选区、真实模型展示与模板断言。
 - 后续改进路线（P0/P1/P2）新增测试：
@@ -111,7 +111,7 @@ TOTAL  Stmts 21996  Miss 3012  Cover 86%
 | `ui/schemas.py` | 462 | 63 | 86% |
 | `ui/security.py` | 108 | 12 | 89% |
 | `ui/services.py` | 555 | 160 | 71% |
-| `ui/settings.py` | 526 | 60 | 89% |
+| `ui/settings.py` | 534 | 61 | 89% |
 | `ui/settings_routes.py` | 38 | 7 | 82% |
 | `ui/skills_routes.py` | 31 | 1 | 97% |
 | `ui/tasks.py` | 892 | 218 | 76% |
@@ -176,4 +176,4 @@ TOTAL  Stmts 21996  Miss 3012  Cover 86%
 ## 说明
 
 - 本报告中的覆盖率数字来自上述一次完整 `pytest --cov` 运行；仅为 Python 语句覆盖率，不包含 Java 侧 `fixtures/`、IntelliJ 插件源码或评测语料。
-- 本地无 Docker daemon，Docker 相关测试仅做静态校验（见 `tests/unit/test_docker_t4.py`），未在本机执行真实容器构建/运行；真实 IntelliJ/VS Code 宿主、真实 GitHub 私有网络、真实 Worker 进程树、真实浏览器 DOM 与真实 LLM live 需按 P1/P2 文档手工验收。
+- 本地无 Docker daemon，Docker 相关测试仅做静态校验（见 `tests/unit/test_docker_t4.py`），未在本机执行真实容器构建/运行；本地浏览器关键路径已由 `tests/e2e/test_playwright_ui.py`（Playwright + 系统 Edge）覆盖；真实 IntelliJ/VS Code 宿主插件、真实 GitHub 私有网络、真实 Worker 进程树、真实付费模型线上调用与真实 LLM live 深审需按 P1/P2/P3 文档手工验收。

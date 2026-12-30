@@ -157,7 +157,7 @@ IDE Bridge 协议摘要（`protocol_version=1`）：
 ## 7. 当前未在真实环境验证的项目
 
 - 真实 VS Code / IntelliJ 宿主中的任务/外部工具菜单交互、IDE 命令行跳转未在本开发环境实际启动验证；免插件脚本与前端深链由单测、模拟 Popen/which 与静态检查覆盖，可选扩展/插件宿主交互仅通过协议/桥接单测验证。
-- 真实 GitHub 网络访问、限流与真实公开仓库归档未在线验证；测试使用 `httpx.MockTransport` 覆盖仓库、归档、错误与安全边界。
-- 真实 LLM live 模式需要配置 `REPOGUARD_LLM_*` 后另行验证；当前离线模式仅验证链路与 Schema。
-- 本环境无浏览器/jsdom/Playwright，前端页面仅做静态约束（DOM 引用、端点和禁用危险 API）与 Node 语法检查，未进行真实浏览器 DOM 交互自动化冒烟；建议按第 6 节在目标机器手工走一遍。
+- 真实 GitHub 私有仓库在线权限与限流未做持续回归；公开仓库 inspect/扫描已在本地通过自定义 CA 验证，测试使用 `httpx.MockTransport` 覆盖仓库、归档、错误与安全边界。
+- 真实 LLM live 模式需要配置 `REPOGUARD_LLM_*` 后另行验证；离线模式仅验证链路与 Schema。
+- 前端关键路径已由 Playwright + 系统 Edge E2E 覆盖（`tests/e2e/test_playwright_ui.py`，含导航、路径弹窗、逐行扫描、设置与质量看板）；真实 VS Code/IntelliJ 扩展宿主插件交互仍需按第 6 节在目标机器手工验证。
 - 服务重启/过期后源码查看器返回 `410 SOURCE_EXPIRED` 属预期降级；如需再次查看源码需重新扫描。

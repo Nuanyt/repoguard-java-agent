@@ -137,6 +137,18 @@ SETTING_FIELDS: tuple[SettingField, ...] = (
 
 _FIELD_BY_ENV: dict[str, SettingField] = {item.env_key: item for item in SETTING_FIELDS}
 _SECRET_ENVS: frozenset[str] = frozenset(item.env_key for item in SETTING_FIELDS if item.secret)
+# 非表单字段但需从 .env / 进程环境透传给 LLM 适配层与连接测试的可选覆盖项。
+_PASSTHROUGH_ENV_KEYS: frozenset[str] = frozenset(
+    {
+        "REPOGUARD_LLM_THINKING",
+        "REPOGUARD_LLM_MAX_RETRIES",
+        "REPOGUARD_LLM_RETRY_BACKOFF_S",
+        "REPOGUARD_LLM_MAX_BACKOFF_S",
+        "REPOGUARD_LLM_CONCURRENCY",
+        "REPOGUARD_LLM_MAX_TOKENS_CAP",
+        "REPOGUARD_LLM_CACHE_PATH",
+    }
+)
 
 _ALIASES: dict[str, str] = {item.env_key: item.env_key for item in SETTING_FIELDS}
 for _item in SETTING_FIELDS:
@@ -351,7 +363,7 @@ class SettingsManager:
             if not isinstance(key, str) or value is None:
                 continue
             cleaned = key.strip()
-            if cleaned in _FIELD_BY_ENV:
+            if cleaned in _FIELD_BY_ENV or cleaned in _PASSTHROUGH_ENV_KEYS:
                 result[cleaned] = str(value)
         return result
 
@@ -474,6 +486,13 @@ class SettingsManager:
                 app_value = self._app_value(field)
                 if app_value is not None and str(app_value).strip() != "":
                     merged[field.env_key] = str(app_value)
+        for key in sorted(_PASSTHROUGH_ENV_KEYS):
+            proc_raw = process_env.get(key)
+            file_raw = file_env.get(key)
+            if proc_raw is not None and str(proc_raw).strip() != "":
+                merged[key] = str(proc_raw)
+            elif file_raw is not None and str(file_raw).strip() != "":
+                merged[key] = str(file_raw)
         # 保留非受管但影响 load_api_settings 的别名（例如 LLM_PROVIDER）由默认值/进程环境处理。
         for key, value in process_env.items():
             if key not in merged and key in ("LLM_PROVIDER", "LLM_MODEL_ID", "LLM_API_KEY", "LLM_BASE_URL"):

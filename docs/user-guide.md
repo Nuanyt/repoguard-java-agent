@@ -50,12 +50,14 @@ CLI 子命令总览：
 | --- | --- |
 | `repoguard review` | 对本地 git 变更或 unified diff 文件运行完整审查，输出 JSON/Markdown |
 | `repoguard eval` | 在 `dev`/`val`/`test` 上运行 rules 或 agent 模式评测 |
+| `repoguard eval-compare` | 在同一 split 上依次运行规则基线与真实 LLM Agent，输出可复核 Live 对比报告 |
 | `repoguard index` | 建立/增量更新仓库 AST/XML/配置索引 |
 | `repoguard serve` | 启动 FastAPI 服务（`/health`、`/review`、`/feedback`、`/webhooks/github`） |
 | `repoguard ui` | 一键启动仅本机回环的图形工作台（P0 diff/git 审查 + P1 统一逐行扫描/IDE Bridge/公开 GitHub + P2 IntelliJ/私有仓库/Worker/eval/index/MCP/设置，默认自动打开浏览器） |
 | `repoguard worker` | 独立 Worker：轮询 SQLite 任务队列，拉取 PR diff 并审查/发布 |
 | `repoguard feedback stats` | 输出每规则反馈统计（Markdown/JSON） |
 | `repoguard mcp` | 以 stdio 启动只读 MCP 工具服务（5 个工具） |
+| `repoguard ide setup` | 为 Java 项目生成 VS Code 任务与 IntelliJ External Tools 免插件配置（`--ide all\|vscode\|intellij`） |
 
 ## 2. 快速体验：本地审查
 
@@ -100,7 +102,7 @@ repoguard review --repo . --base main --head HEAD \
 
 ### 2.4 接入真实 LLM（可选）
 
-除 `repoguard ui` 启动器外，CLI 与 `serve` 仍读取**进程环境变量**，不会自动读取仓库里的 `.env` 文件。先按 `.env.example` 准备变量，再在终端导出，例如 Git Bash：
+除 `repoguard ui` 与 `repoguard eval-compare` 会读取仓库 `.env` 外，其余 CLI（`review` / `serve` / `worker` / `eval`）仍只读取**进程环境变量**，不会自动读取仓库里的 `.env` 文件。先按 `.env.example` 准备变量，再在终端导出，例如 Git Bash：
 
 ```bash
 export REPOGUARD_LLM_PROVIDER=openai-compatible   # 支持 openai-compatible 或 helloagents（默认 helloagents）
@@ -227,6 +229,9 @@ P3 在默认关闭实验能力的前提下提供以下能力，完整说明、�
 | `REPOGUARD_MAX_STORED_REVIEWS` | API 最多保存的审查记录数，默认 1000 |
 | `REPOGUARD_LLM_PROVIDER` / `REPOGUARD_LLM_MODEL` / `REPOGUARD_LLM_API_KEY` / `REPOGUARD_LLM_BASE_URL` | 真实 LLM 后端配置：provider 支持 `openai-compatible` 与 `helloagents`（默认 `helloagents`）；留空或未配置时使用离线 stub |
 | `REPOGUARD_LLM_TEMPERATURE` / `REPOGUARD_LLM_TIMEOUT` / `REPOGUARD_LLM_INPUT_CNY_PER_1K` / `REPOGUARD_LLM_OUTPUT_CNY_PER_1K` | 温度、超时与估算单价（CNY/1K tokens） |
+| `REPOGUARD_LLM_THINKING` / `REPOGUARD_LLM_MAX_RETRIES` / `REPOGUARD_LLM_RETRY_BACKOFF_S` / `REPOGUARD_LLM_MAX_BACKOFF_S` / `REPOGUARD_LLM_CONCURRENCY` / `REPOGUARD_LLM_MAX_TOKENS_CAP` | 可选模型适配覆盖：思考开关（`auto` 默认按模型档位）、重试/退避/并发与截断扩容上限；留空按档位默认，详见 [`model-adaptation.md`](model-adaptation.md) |
+| `REPOGUARD_CA_BUNDLE` | 自定义 CA 证书 PEM 路径（优先于 `SSL_CERT_FILE`），用于 HTTPS 被本机加速工具/代理拦截时的 GitHub 与 LLM 连接 |
+| `REPOGUARD_SCAN_RETRIEVAL_CONTEXT` | 扫描时是否向 Reviewer 注入索引检索上下文，默认开启；`0/false/off/no/disabled` 关闭（进程环境变量，启动前设置，不通过 `.env`） |
 | `REPOGUARD_GITHUB_APP_ID` / `REPOGUARD_GITHUB_PRIVATE_KEY_PATH` | GitHub App ID 与 PEM 私钥路径（私钥放仓库外） |
 | `REPOGUARD_GITHUB_INSTALLATION_ID` | GitHub App 在目标账号/组织上的 Installation ID；私有仓库 App 模式必填 |
 | `REPOGUARD_GITHUB_WEBHOOK_SECRET` | Webhook HMAC-SHA256 密钥；未配置时 `POST /webhooks/github` 返回 503 |
@@ -456,7 +461,7 @@ PYTHONUTF8=1 PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe -m pytest -q \
 .venv/Scripts/python.exe -m compileall -q src tests
 ```
 
-当前基线（P0/P1/P2/P3 完成后）：**720 passed, 2 skipped**，Python 语句覆盖率 **86%**（20851 stmts / 2866 miss）；所有单测/集成测试离线运行（LLM 使用离线 stub/脚本化桩，GitHub API 使用 `httpx.MockTransport`，Worker/eval/index/MCP 使用受控 mock 子进程与模拟 Bridge，P3 深审使用离线 stub/mock、Docker 使用注入 runner）；P1/P2/P3 手工验收清单与真实环境未验证项（真实 VS Code/IntelliJ 宿主、真实 GitHub 私有网络、真实 Worker 进程树、真实浏览器 DOM 自动化、真实 LLM live、真实 Docker daemon、桌面壳）见 [`p1-scan-and-ide.md`](p1-scan-and-ide.md)、[`p2-intellij-private-services.md`](p2-intellij-private-services.md) 与 [`p3-enhancements.md`](p3-enhancements.md)。V1 端到端离线联调可单独运行：
+当前基线（P0/P1/P2/P3 + 后续改进路线完成后）：**774 passed, 2 skipped**（776 collected），Python 语句覆盖率 **86%**（22004 stmts / 3013 miss）；所有单测/集成测试离线运行（LLM 使用离线 stub/脚本化桩，GitHub API 使用 `httpx.MockTransport`，Worker/eval/index/MCP 使用受控 mock 子进程与模拟 Bridge，P3 深审使用离线 stub/mock、Docker 使用注入 runner）；前端关键路径已由 Playwright + 系统 Edge E2E 覆盖（`tests/e2e/test_playwright_ui.py`）。P1/P2/P3 手工验收清单与真实环境未验证项（真实 VS Code/IntelliJ 宿主插件、真实 GitHub 私有网络、真实 Worker 进程树、真实 LLM live、真实 Docker daemon、桌面壳）见 [`p1-scan-and-ide.md`](p1-scan-and-ide.md)、[`p2-intellij-private-services.md`](p2-intellij-private-services.md) 与 [`p3-enhancements.md`](p3-enhancements.md)。V1 端到端离线联调可单独运行：
 
 ```bash
 PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q tests/unit/test_v1_e2e.py
@@ -476,7 +481,7 @@ PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q tests/unit/test_v1_e2e.py
 | `/review` 返回 413 / 422 | diff 超出 `REPOGUARD_MAX_DIFF_BYTES`/`REPOGUARD_MAX_FILES`，或请求体含多余字段/非法 diff/未知规则；查看错误 `code`，响应不会回显输入或服务器路径 |
 | `repoguard ui` 启动失败或端口变化 | 仅允许回环地址（`127.0.0.1`/`localhost`/`::1`）；端口被占用会自动尝试后续端口，实际地址以终端输出、`.repoguard/run/ui.json` 或 `.repoguard/logs/ui.log` 为准 |
 | 本地工作台页面提示重新建立会话（401） | 重新访问首页 `http://127.0.0.1:<port>/` 刷新会话 Cookie；不要用其他站点页面或旧标签页调用 `/ui/api/*` |
-| 找不到文件夹扫描/IDE/GitHub/私有仓库/服务/任务/MCP/设置入口 | 入口已按 4 个主导航合并：`代码扫描`（页签：diff / git 范围、逐行扫描，含本地文件/文件夹、VS Code 与 IntelliJ 免插件/Bridge、公开/GitHub App/PAT 私有仓库）、`历史与质量`（页签：审查记录、质量看板）、`高级与实验室`（页签：设置与模型、能力中心、评测任务、索引任务、GitHub 与 Worker、MCP 配置、部署与 Docker）；P3 计划项（桌面安装包、自动修复）不提供入口 |
+| 找不到文件夹扫描/IDE/GitHub/私有仓库/服务/任务/MCP/设置入口 | 入口已按 4 个主导航合并：`代码扫描`（页签：diff / git 范围、逐行扫描，含本地文件/文件夹、VS Code 与 IntelliJ 免插件/Bridge、公开/GitHub App/PAT 私有仓库）、`历史与质量`（页签：审查记录、质量看板）、`高级与实验室`（页签：设置与模型、环境自检、能力中心、评测任务、索引任务、GitHub 与 Worker、MCP 配置、部署与 Docker）；P3 计划项（桌面安装包、自动修复）不提供入口 |
 | IntelliJ 插件无法构建或连接 | 改用免插件方式：`setup-ide.bat` 或 `python -m repoguard ide setup --project <Java项目>` 写入 `.idea/tools/External Tools.xml`，在 `Tools → External Tools → RepoGuard` 触发（先保存文件，工作台在项目根目录启动）；详见 [`ide-zero-plugin.md`](ide-zero-plugin.md)。如仍需可选插件，需要 JDK 17 与 IntelliJ 2023.3 平台构建 zip 后从磁盘安装；未连接时工作台明确提示仅扫描磁盘文件；`jump_to` 失败时复制 `文件路径:行号` |
 | GitHub 私有仓库返回 `GITHUB_REPO_NOT_FOUND`/认证错误 | 确认仓库在 `REPOGUARD_GITHUB_ALLOWED_REPOS` 精确 allowlist 内；App 模式检查 App ID、PEM 路径、Installation ID 与安装范围；PAT 模式检查 `REPOGUARD_GITHUB_PAT`/`PAT_FILE` 权限与 `contents: read`；错误信息已脱敏，不要粘贴 token |
 | Worker 启动失败/重复启动/停止不掉 | 查看「GitHub 与 Worker」脱敏日志与 `.repoguard/logs/worker.log`；启动前会检查 App ID/私钥/allowlist/数据库；重复启动会返回当前状态；停止/重启会处理受管进程树，超时显示脱敏错误；也可用 `repoguard worker --once` 单独验证队列 |

@@ -305,3 +305,41 @@ def test_non_reasoning_glm_does_not_send_thinking_param(model):
     )
     assert policy.thinking_disabled is False
     assert policy.send_thinking_param is False
+
+def test_settings_manager_passes_through_llm_adaptation_overrides_from_env_file(tmp_path):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\n".join(
+            [
+                "REPOGUARD_LLM_PROVIDER=openai-compatible",
+                "REPOGUARD_LLM_MODEL=deepseek-chat",
+                "REPOGUARD_LLM_API_KEY=sk-local-override",
+                "REPOGUARD_LLM_BASE_URL=https://api.deepseek.com/v1",
+                "REPOGUARD_LLM_THINKING=disabled",
+                "REPOGUARD_LLM_MAX_RETRIES=5",
+                "REPOGUARD_LLM_RETRY_BACKOFF_S=2.5",
+                "REPOGUARD_LLM_MAX_BACKOFF_S=30",
+                "REPOGUARD_LLM_CONCURRENCY=2",
+                "REPOGUARD_LLM_MAX_TOKENS_CAP=8192",
+                "REPOGUARD_LLM_CACHE_PATH=.repoguard/llm-cache.jsonl",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    manager = SettingsManager(tmp_path, environ={})
+    effective = manager.effective_env()
+    assert effective["REPOGUARD_LLM_MAX_RETRIES"] == "5"
+    assert effective["REPOGUARD_LLM_THINKING"] == "disabled"
+    assert effective["REPOGUARD_LLM_MAX_TOKENS_CAP"] == "8192"
+
+    backend = create_llm_backend_from_env(effective)
+    try:
+        policy = backend.adaptation_policy()
+        assert policy["max_retries"] == 5
+        assert policy["retry_backoff_s"] == 2.5
+        assert backend.policy.max_backoff_s == 30.0
+        assert policy["concurrency_limit"] == 2
+        assert policy["max_tokens_cap"] == 8192
+    finally:
+        backend.close()

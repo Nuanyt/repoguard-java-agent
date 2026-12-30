@@ -195,6 +195,6 @@ P2 新增测试：
 - 真实 IntelliJ IDEA 宿主中的插件构建、工具窗口/右键动作交互与跳转定位（本环境仅做 Java 源码/描述符/Gradle 静态检查与 Python 模拟客户端协议测试；本机 JDK 8 与隔离构建环境不满足 Java 17 / IntelliJ Platform 依赖下载）；
 - 真实 GitHub 私有仓库在线访问、App installation 权限与 PAT 权限（测试使用 `httpx.MockTransport` 与本地 mock）；
 - 真实 Worker 进程在 Windows/macOS/Linux 上的启停与进程树清理（单测使用 mock 子进程；真实子进程受宿主环境限制）；
-- 真实浏览器 DOM 交互自动化（本环境无浏览器/jsdom/Playwright），前端仅做静态约束与 `node --check`；
+- 真实浏览器关键路径交互已由 Playwright + 系统 Edge E2E 覆盖（`tests/e2e/test_playwright_ui.py`，含设置、质量看板、环境自检、路径弹窗与扫描流程）；真实 IntelliJ/VS Code 扩展宿主交互仍需手工验收；
 - 真实 LLM live 调用（测试连接使用本地 mock；不声称真实模型效果或成本指标）；
 - P2 不包含 P3 的桌面壳/安装包、内部 skills、全行 LLM 深审、自动修复或仓库代码执行。

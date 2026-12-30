@@ -25,7 +25,7 @@
 - 真实 LLM live eval（配置 `REPOGUARD_LLM_API_KEY` 后手动触发 `Live Eval`），记录召回/F1/误报/P95/成本。
 - 有 Docker daemon 的宿主机上执行 `docker compose up -d --build` 冒烟。
 - 真实 IntelliJ 2023.3 宿主（JDK 17）构建插件 zip、磁盘安装、连接与 `jump_to` 跳转。
-- 真实 VS Code 扩展宿主、真实浏览器 DOM 自动化与真实 Worker 进程树启停/重启。
+- 真实 VS Code 扩展宿主、真实 GitHub 私有仓库在线权限与真实 Worker 进程树启停/重启（本地浏览器关键路径已由 Playwright E2E 覆盖）。
 - 按 `docs/demo-script.md` 录制 5 分钟演示视频并补充真实截图/指标。
 - 在 GitHub 上手动同步 Phase 5 Issues 状态。
 

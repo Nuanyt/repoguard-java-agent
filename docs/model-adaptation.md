@@ -35,7 +35,7 @@
 
 ## 4. 验证结果（2026-12-29）
 
-- 自动化测试：`tests/unit/test_model_policy.py`（11 项）覆盖档位识别、智谱免费模型关闭思考、付费模型标准请求、o-series 参数、环境变量覆盖与夹取、截断扩容与 token 累加、429 Retry-After 退避、环境切换与连接测试适配。
+- 自动化测试：`tests/unit/test_model_policy.py`（12 项）覆盖档位识别、智谱免费模型关闭思考、付费模型标准请求、o-series 参数、环境变量覆盖与夹取、截断扩容与 token 累加、429 Retry-After 退避、环境切换、连接测试适配以及 `.env`/进程环境覆盖透传。
 - 真实结构化调用（同一 BigModel Key）：
   - 免费 `glm-4.7-flash`：返回 `{"ok": true, "msg": "pong"}`，耗时约 0.84s，适配器 `zhipu_glm_json_no_thinking`；
   - 免费 `glm-4-flash`：返回成功，耗时约 1.42s，适配器 `zhipu_glm_json`（不发送 thinking 字段）；

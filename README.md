@@ -101,7 +101,7 @@ repoguard eval --dataset eval/cases_v1.jsonl --split val --mode agent --agent-ba
   --output .repoguard/reports/agent-offline-v1-val.json --markdown-output .repoguard/reports/agent-offline-v1-val.md
 ```
 
-配置变量见 [`.env.example`](.env.example)。除 `repoguard ui` 启动器外，程序读取进程环境变量（不捆绑 `.env` 文件）；`repoguard ui` / `start.bat` / `start.sh` 会在首次运行时读取或生成仓库根目录 `.env`（优先级：进程环境变量 > `.env` > 默认值，已有 `.env` 不会被覆盖）。真实 LLM 需设置 `REPOGUARD_LLM_PROVIDER`、`REPOGUARD_LLM_MODEL`、`REPOGUARD_LLM_API_KEY`（以及可选 `REPOGUARD_LLM_BASE_URL` 等），再使用 `--agent-backend live`。**不要提交真实 `.env` 或 API Key。**
+配置变量见 [`.env.example`](.env.example)。`repoguard ui` 与 `repoguard eval-compare` 会读取仓库根目录 `.env`（优先级：进程环境变量 > `.env` > 默认值，已有 `.env` 不会被覆盖）；`review` / `serve` / `worker` / `eval` 等其余 CLI 仅读取进程环境变量，不自动加载 `.env`。真实 LLM 需设置 `REPOGUARD_LLM_PROVIDER`、`REPOGUARD_LLM_MODEL`、`REPOGUARD_LLM_API_KEY`（以及可选 `REPOGUARD_LLM_BASE_URL` 等；`ui` / `eval-compare` 也可写入 `.env`），再使用 `--agent-backend live`。**不要提交真实 `.env` 或 API Key。**
 
 ## 本地图形工作台（主线：扫描 → 结果 → 历史/质量）
 
@@ -180,7 +180,7 @@ flowchart LR
 | GitHub 仓库扫描弹 `GITHUB_FETCH_FAILED · 网络请求失败`，但浏览器能访问 GitHub | 本机 HTTPS 加速工具用自签根证书拦截 `api.github.com`，Python `httpx` 只信任 certifi，TLS 校验失败；并非仓库或认证问题 | 新增 `tls.py` 支持 `REPOGUARD_CA_BUNDLE`；GitHub 请求错误细分为 `GITHUB_TLS_ERROR`/`GITHUB_PROXY_ERROR` 并给出可操作提示；用合并 CA bundle 实测 inspect 与真实仓库扫描通过 |
 | 设置页保存 DeepSeek/GLM 后状态仍显示离线或 `live_llm_configured=false` | `.env` 空值行保存正则把换行吞进分组导致值错位；扫描器/状态接口只读启动时配置，设置保存未即时生效 | 修复 `.env` 生成正则；`SettingsManager.effective_env()` 动态构建 live 后端与状态；本地 mock OpenAI 端到端验证保存、连接测试、状态与界面一致 |
 | `glm-4.7-flash` 连接成功但 Agent 复核真实调用 429/JSON 截断，Schema 合法率仅 21% | GLM-4.7-Flash 默认深度思考占满 `max_tokens`，`content` 为空；免费通道限流且只有 1 次立即重试 | 新增 `model_policy.py`：免费思考模型关闭 `thinking`、429 指数退避（含 Retry-After）、并发 1、截断自动扩容；val 24 条 Live 复测 Schema 合法率 92.9%、降级率 20.8% |
-| 左侧菜单点击无反应、二级页签显示为原生按钮 | 首页 `no-store` 但静态资源被浏览器缓存：新版 HTML 配旧 `app.js`/`styles.css` | 静态资源加 `no-store` 与基于 mtime 的 `?v=` 版本号；真实无头浏览器点击 6 个导航与页签回归通过 |
+| 左侧菜单点击无反应、二级页签显示为原生按钮 | 首页 `no-store` 但静态资源被浏览器缓存：新版 HTML 配旧 `app.js`/`styles.css` | 静态资源加 `no-store` 与基于 mtime 的 `?v=` 版本号；真实无头浏览器点击主导航、高级页签与路径弹窗回归通过 |
 | IDE 菜单没有 External Tools / 顶部显示 IDE 未连接但扫描成功 | 配置在 IDEA 项目已打开时写入未热加载；免插件任务通过一次性 HTTP 提交，不建立 WebSocket 长连接 | 文档明确需 Close Project 重开或手动添加；顶栏在免插件任务扫描后显示 `IDE：免插件已扫描` 并解释与实时桥接的区别 |
 
 ### 安全边界（摘要）
@@ -232,7 +232,7 @@ curl http://127.0.0.1:8000/health
 - `GET /review/{id}`：从默认 SQLite（`.repoguard/repoguard.db`，WAL）回查持久化报告。
 - `POST /feedback`：提交 `accepted/false_positive/ignored`（需 `X-API-Key` 且服务端必须配置 `REPOGUARD_API_KEY`）；校验 finding 属于指定 `repo`/`pr_number` 的最新 run 后写入。
 - `GET /feedback/stats`：鉴权后输出按规则的反馈统计 JSON（`auto_rule_changes=false`，不修改规则）。
-- P1/P2/P3 本地工作台接口仅在 `repoguard ui` 启用：`POST/GET /ui/api/scans`、`GET /ui/api/scans/{id}/events`（SSE）、`POST /ui/api/scans/{id}/cancel`、`GET /ui/api/scans/{id}/code`（只读分块源码）、`POST /ui/api/scans/{id}/feedback`、`GET /ui/api/feedback/stats`、`POST /ui/api/github/repo/inspect`、`GET /ui/api/ide/status`、`POST /ui/api/ide/scan`、`POST /ui/api/ide/jump`、`WS /ui/ide/ws`；P2 新增 `GET/PUT /ui/api/settings`、`POST /ui/api/config/llm/test`、`/ui/api/mcp/*`（配置/工具/只读自检）、`/ui/api/services/worker/*`（status/start/stop/restart/logs）与 `/ui/api/jobs`、`/ui/api/tasks/*`（eval/index 创建/查询/取消/日志/下载）；P3 新增 `GET /ui/api/skills`、`PUT /ui/api/skills/{skill_id}`、`GET /ui/api/docker/status`、`GET /ui/api/docker/logs`、`GET /ui/api/dashboard`，扫描请求新增 `skill`/`confirm_deep_scan` 与实验模式 `deep_scan`（默认关闭）；详见 [`docs/p1-scan-and-ide.md`](docs/p1-scan-and-ide.md)、[`docs/p2-intellij-private-services.md`](docs/p2-intellij-private-services.md) 与 [`docs/p3-enhancements.md`](docs/p3-enhancements.md)。
+- P1/P2/P3 本地工作台接口仅在 `repoguard ui` 启用：`POST/GET /ui/api/scans`、`GET /ui/api/scans/{id}/events`（SSE）、`POST /ui/api/scans/{id}/cancel`、`GET /ui/api/scans/{id}/code`（只读分块源码）、`POST /ui/api/scans/{id}/feedback`、`GET /ui/api/feedback/stats`、`GET /ui/api/feedback/regression`（反馈回归候选导出）、`POST /ui/api/github/repo/inspect`、`GET /ui/api/ide/status`、`POST /ui/api/ide/scan`、`POST /ui/api/ide/jump`、`WS /ui/ide/ws`；P2 新增 `GET/PUT /ui/api/settings`、`POST /ui/api/config/llm/test`、`/ui/api/mcp/*`（配置/工具/只读自检）、`/ui/api/services/worker/*`（status/start/stop/restart/logs）与 `/ui/api/jobs`、`/ui/api/tasks/*`（eval/index 创建/查询/取消/日志/下载）；P3 新增 `GET /ui/api/skills`、`PUT /ui/api/skills/{skill_id}`、`GET /ui/api/docker/status`、`GET /ui/api/docker/logs`、`GET /ui/api/dashboard`、`GET /ui/api/diagnostics`（环境自检），扫描请求新增 `skill`/`confirm_deep_scan` 与实验模式 `deep_scan`（默认关闭）；详见 [`docs/p1-scan-and-ide.md`](docs/p1-scan-and-ide.md)、[`docs/p2-intellij-private-services.md`](docs/p2-intellij-private-services.md) 与 [`docs/p3-enhancements.md`](docs/p3-enhancements.md)。
 - 错误统一为 `{"error":{"code","message","details?"}}`；常见状态码：401 未授权、413 diff/请求体超限、422 请求/ diff 非法、503 未配置 LLM、504 审查超时、500 存储/内部错误。
 - 通过 `REPOGUARD_DB_PATH` 可覆盖数据库路径；运行时数据库、`.env` 与 `.repoguard/` 均已被 `.gitignore` 忽略。
 
@@ -293,7 +293,7 @@ curl http://127.0.0.1:8000/health
 # POST /review and GET /review/{id} require the X-API-Key header.
 ```
 
-镜像采用多阶段 `python:3.13-slim` 构建，以非 root（`non-root`）UID `10001` 运行，带 `/health` `HEALTHCHECK`，SQLite 数据位于 `/app/.repoguard` 卷；`.env`、测试、文档与运行时数据库不进入构建上下文。Compose 中 `app` 使用只读根文件系统、`tmpfs /tmp`、`cap_drop: ALL` 与 `no-new-privileges`，容器默认绑定 `0.0.0.0`，因此必须提供 `REPOGUARD_API_KEY`；`/health` 保持公开，审查接口要求 `X-API-Key`。
+镜像采用多阶段 `python:3.13-slim` 构建，以非 root（`non-root`）UID `10001` 运行，带 `/health` `HEALTHCHECK`，SQLite 数据位于 `/app/.repoguard` 卷；`.env`、测试、文档与运行时数据库不进入构建上下文。Compose 中 `app` 使用只读根文件系统、`tmpfs /tmp`、`cap_drop: ALL` 与 `no-new-privileges`；容器内监听 `0.0.0.0:8000`，Compose 默认仅映射宿主机 `127.0.0.1:8000`（可用 `REPOGUARD_BIND_ADDR` / `REPOGUARD_HOST_PORT` 覆盖），因容器内绑定非回环地址，必须提供 `REPOGUARD_API_KEY`；`/health` 保持公开，审查接口要求 `X-API-Key`。
 
 部署方式（本地 Compose / cloudflared 或 ngrok tunnel / 小 VPS + Caddy TLS）、SQLite 备份、GitHub App Worker 与 CI/live eval 说明见 [`docs/deployment.md`](docs/deployment.md)。仓库 CI（`.github/workflows/ci.yml`）在 PR 上运行 lint、离线单测/覆盖率与确定性 rules eval（dev/val）；live LLM 评测（`.github/workflows/live-eval.yml`）仅在手动或定时触发，并带 `--max-cost-cny` 预算上限，不会在 fork PR 上运行或消耗密钥。
 
@@ -304,13 +304,13 @@ python -m pytest -q
 python -m pytest -q --cov=repoguard --cov-report=term-missing:skip-covered
 ```
 
-当前结果：**773 passed, 2 skipped**（775 collected），Python 语句覆盖率 **86%**（21996 stmts / 3012 miss）；所有单测与集成测试离线运行（LLM 使用离线 stub/本地 mock，GitHub API 使用 `httpx.MockTransport`）；前端关键路径另有 Playwright + 系统 Edge E2E 与 Node ES 模块单测。安全用例覆盖路径穿越、提示注入边界、密钥脱敏、`.git` 等元数据目录拒绝读取、非法 API 请求、Schema 坏输出与降级路径、GitHub App JWT/token 缓存与权限清单、Webhook 验签/超限/重放/allowlist 日志脱敏、SQLite 任务队列并发领取/租约回收/幂等/Windows WAL 瞬时锁重试、发布器 HEAD 过期保护/摘要 upsert/422 降级/429/403/5xx 退避与去重、反馈评论指令解析/验签/权限/归属/重放幂等/鉴权 API 与统计、Compose/CI/部署静态校验、live eval 预算上限、V1 端到端离线联调，以及 P0 本地图形工作台的 Host/Origin/会话 Cookie/自定义请求头/API 边界、.env 生成与密钥不落日志、diff/Git 范围审查、历史筛选与导出测试；P1 覆盖统一扫描模型/事件脱敏、规则快扫与逐行状态、本地目录跳过原因与限制、GitHub 公开仓库 SHA 固定/归档安全/错误映射、扫描 API 生命周期/SSE/取消/超时/过期/恢复/反馈、IDE Bridge 握手/token/未保存/选区/过期/跳转与 VS Code 扩展静态边界；P2 覆盖 IntelliJ 模拟客户端协议/中文路径/未保存/选区/跳转与插件静态安全、GitHub 私有仓库 App/PAT/allowlist/脱敏、Worker 服务状态机/进程树/队列、eval/index 任务白名单/test split 确认/取消/下载、MCP 单一事实来源/只读自检、设置来源/掩码/原子保存/LLM 测试连接及 P2 前端静态约束；P3 覆盖内置 skills 清单引用校验/无效拒绝/启用持久化/API/扫描规则组映射、全行深审默认关闭/确认/提示注入隔离/有效与伪造证据/行块与成本限制/取消/Schema 失败降级/离线 stub 与 mock、Docker 只读状态与脱敏日志、质量看板离线/live 分组及 P3 前端静态约束；后续改进路线另覆盖真实模型适配/小样本 Live 对比、索引检索注入与 A/B、Agent 四阶段摘要/反思轨迹/反馈回归导出、环境自检、结构化日志脱敏与看板成本/降级率/耗时、红队用例与依赖扫描。本地另用真实 `uvicorn` + `curl` 验证了 Webhook 合法（202）、重放（200）、篡改/缺头（401）、超大（413）与不支持事件（204），并在隔离目录冒烟验证了 `repoguard ui` 启动、页面/接口鉴权与优雅退出。详见 [`docs/test-coverage.md`](docs/test-coverage.md)、[`docs/p1-scan-and-ide.md`](docs/p1-scan-and-ide.md)、[`docs/p2-intellij-private-services.md`](docs/p2-intellij-private-services.md) 与 [`docs/p3-enhancements.md`](docs/p3-enhancements.md)。
+当前结果：**774 passed, 2 skipped**（776 collected），Python 语句覆盖率 **86%**（22004 stmts / 3013 miss）；所有单测与集成测试离线运行（LLM 使用离线 stub/本地 mock，GitHub API 使用 `httpx.MockTransport`）；前端关键路径另有 Playwright + 系统 Edge E2E 与 Node ES 模块单测。安全用例覆盖路径穿越、提示注入边界、密钥脱敏、`.git` 等元数据目录拒绝读取、非法 API 请求、Schema 坏输出与降级路径、GitHub App JWT/token 缓存与权限清单、Webhook 验签/超限/重放/allowlist 日志脱敏、SQLite 任务队列并发领取/租约回收/幂等/Windows WAL 瞬时锁重试、发布器 HEAD 过期保护/摘要 upsert/422 降级/429/403/5xx 退避与去重、反馈评论指令解析/验签/权限/归属/重放幂等/鉴权 API 与统计、Compose/CI/部署静态校验、live eval 预算上限、V1 端到端离线联调，以及 P0 本地图形工作台的 Host/Origin/会话 Cookie/自定义请求头/API 边界、.env 生成与密钥不落日志、diff/Git 范围审查、历史筛选与导出测试；P1 覆盖统一扫描模型/事件脱敏、规则快扫与逐行状态、本地目录跳过原因与限制、GitHub 公开仓库 SHA 固定/归档安全/错误映射、扫描 API 生命周期/SSE/取消/超时/过期/恢复/反馈、IDE Bridge 握手/token/未保存/选区/过期/跳转与 VS Code 扩展静态边界；P2 覆盖 IntelliJ 模拟客户端协议/中文路径/未保存/选区/跳转与插件静态安全、GitHub 私有仓库 App/PAT/allowlist/脱敏、Worker 服务状态机/进程树/队列、eval/index 任务白名单/test split 确认/取消/下载、MCP 单一事实来源/只读自检、设置来源/掩码/原子保存/LLM 测试连接及 P2 前端静态约束；P3 覆盖内置 skills 清单引用校验/无效拒绝/启用持久化/API/扫描规则组映射、全行深审默认关闭/确认/提示注入隔离/有效与伪造证据/行块与成本限制/取消/Schema 失败降级/离线 stub 与 mock、Docker 只读状态与脱敏日志、质量看板离线/live 分组及 P3 前端静态约束；后续改进路线另覆盖真实模型适配/小样本 Live 对比、索引检索注入与 A/B、Agent 四阶段摘要/反思轨迹/反馈回归导出、环境自检、结构化日志脱敏与看板成本/降级率/耗时、红队用例与依赖扫描。本地另用真实 `uvicorn` + `curl` 验证了 Webhook 合法（202）、重放（200）、篡改/缺头（401）、超大（413）与不支持事件（204），并在隔离目录冒烟验证了 `repoguard ui` 启动、页面/接口鉴权与优雅退出。详见 [`docs/test-coverage.md`](docs/test-coverage.md)、[`docs/p1-scan-and-ide.md`](docs/p1-scan-and-ide.md)、[`docs/p2-intellij-private-services.md`](docs/p2-intellij-private-services.md) 与 [`docs/p3-enhancements.md`](docs/p3-enhancements.md)。
 
 ## 已知局限
 
 - **评测样本为受控合成数据**：v1 的 120 条虽有 5 仓库与 60 个合成 PR 切片组，但 70 条正样本仍为受控合成 diff，没有真实 PR 正例，`real_only` 正向指标为 N/A；不能用 `with_synthetic` 满分声称真实效果。
 - **真实 LLM Live 评测样本仍小**：已留档 val 24 条（GLM-4.7-Flash 免费通道，规则 vs 规则+Agent），适配后 Schema 合法率 92.9%、降级率 20.8%；尚未覆盖真实 PR 盲标、多模型/付费模型对比与更大规模仓库，不能把该结果外推为真实泛化效果（[`docs/live-eval-v1.md`](docs/live-eval-v1.md)）。
-- **MVP 范围有限**：仅 Java/Spring Boot diff 静态分析；不编译/运行仓库代码，不做自动修复，不处理纯文本/Python/Go 等项目；向量检索未启用。
+- **MVP 范围有限**：仅 Java/Spring Boot（含 MyBatis XML）静态分析（diff、本地文件/文件夹与 GitHub 仓库只读扫描）；不编译/运行仓库代码，不做自动修复，不处理纯文本/Python/Go 等项目；向量检索未启用。
 - **上下文受限**：索引/检索基于 diff head 重构文本与一跳关系，不等价于完整仓库构建/类型解析；Planner 可能因候选上限省略部分候选（在报告中可见）。
 - **演示视频**：5 分钟录屏脚本见 [`docs/demo-script.md`](docs/demo-script.md)；由于当前开发环境无图形录屏/ffmpeg 工具，仓库暂未附带录制好的视频文件，需按脚本在本机录制。
 - **API 安全模型**：提供单 API Key 与最小输入边界，不是多租户/细粒度权限系统；公网部署需自行加 TLS、网关与限流。
