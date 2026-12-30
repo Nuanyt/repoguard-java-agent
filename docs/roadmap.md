@@ -10,6 +10,7 @@
 - **P1 统一扫描与逐行可视化**：统一扫描任务/事件流/取消/过期与内存源码 TTL、本地文件/文件夹扫描、VS Code 扩展 Bridge（显式触发、未保存内容、跳转降级）、公开 GitHub 仓库 inspect/固定 SHA/安全解压、只读分块代码查看器、逐行状态、Agent 时间线与只反馈统计；详见 [`adr/0005-p1-scan-and-ide-bridge.md`](adr/0005-p1-scan-and-ide-bridge.md)。
 - **P2 IntelliJ、私有仓库与可选服务管理**：IntelliJ 插件（回环描述文件/token、显式扫描含未保存内容、选区、`jump_to` 失败降级）、GitHub 私有仓库 `public/app/pat` 认证与 allowlist/凭据脱敏、白名单 Worker 启停/日志/队列/Webhook 配置说明、白名单 eval/index 任务页（`test` split 警告确认与 live 预检）、MCP 配置助手与只读自检、设置页（来源/掩码/留空保持/原子保存 `.env`）与 LLM 分类测试；详见 [`adr/0006-p2-intellij-private-services.md`](adr/0006-p2-intellij-private-services.md)。
 - **P3 增强与实验**：内部 skills 适配层（内置清单引用校验、拒绝原因、能力中心与启用开关、扫描按技能选择规则组）、全行 LLM 深审实验（默认关闭、显式确认、行块/预算/超时/取消/降级、Schema+Verifier 校验，真实 live 待实测）、只读 Docker 管理页（固定只读命令、脱敏日志、不可用提示指向部署文档）、质量看板（历史扫描/反馈/离线与 live 评测分组、限制说明、不自动改规则）、桌面壳方案评估（仅评估未交付）；详见 [`adr/0007-p3-enhancements-experiments.md`](adr/0007-p3-enhancements-experiments.md) 与 [`p3-enhancements.md`](p3-enhancements.md)。
+- **T2-3 检索与打包（含 embedding 决策）**：BM25 + metadata 过滤 + 一跳结构化扩展 + `ContextPacker` 已完成；按 ADR-006 与 val BM25 对照记录，embedding 混合检索**当前阶段不实现**（接口 `VectorBackend` 保留、`DisabledVectorRetriever` 默认禁用，决策 `disabled_pending_val_evaluation`），任务状态已完成。
 
 ### 后续候选（P3 之后，不在本轮交付范围）
 
@@ -32,6 +33,6 @@
 
 - 补充真实 PR/commit 正例与人工盲评，降低对合成数据的依赖。
 - 用 live 评测校准规则阈值与 Verifier 严格度，记录误报归因。
-- 启用并评估向量检索与更大仓库索引性能。
+- 若未来重启向量检索：需先在 val 上证明相对 BM25 的召回或最终 F1 增益，再评估 embedding 后端与更大仓库索引性能。
 - 扩展更多 Java/Spring/MyBatis 规则与配置文件感知分析。
 - 多仓库/多租户部署与观测（指标、告警、队列监控），以及反馈驱动的规则评审流程。

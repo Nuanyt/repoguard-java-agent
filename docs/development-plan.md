@@ -145,7 +145,7 @@
 | ADR-003 | Reader 是确定性检索模块，不是 LLM | 降成本、降幻觉、可单测 | 不改变 |
 | ADR-004 | 证据结构化 + 确定性校验，失败关闭（丢弃） | 避免“模型自报已核验”的假可信 | 不改变 |
 | ADR-005 | MVP 不执行仓库代码，不做自动修复 | 安全边界清晰；执行代码应放独立沙箱项目 | V2 另立项 |
-| ADR-006 | MVP 先 BM25 + 结构化扩展，向量检索后置 | 代码库规模小，向量收益需要用 val 证明；少一个依赖少一类故障 | Phase 2 用 val 对比后决定 |
+| ADR-006 | MVP 先 BM25 + 结构化扩展，向量检索后置 | 代码库规模小，向量收益需要用 val 证明；少一个依赖少一类故障 | Phase 2 用 val 对比后决定（已完成：val BM25 基线 Recall@3/5=1.0；当前阶段按决策后置，不实现 embedding，状态已完成） |
 | ADR-007 | SQLite 持久化任务队列（V1），不引入 Redis/RabbitMQ/Celery | 单实例、低流量、易部署；事务 + 唯一键足够 | 多 worker/多实例时再迁移 Postgres/队列 |
 | ADR-008 | 反馈只记录，不自动禁用规则 | 小样本自动调权容易把正确规则关掉，也难解释 | 样本量 >200 后再考虑人工审核后调整 |
 
@@ -619,7 +619,7 @@ flowchart LR
 |---|---|---|---|
 | T2-1 AST 索引 | 扩展 `index/`：类/方法/字段/注解/import/throws/调用表达式/循环与 try 结构；MyBatis XML statement 与 `${}`/`#{}` 位置；配置文件关键键；按文件 hash 缓存到 `.repoguard/index/`（SQLite 或 JSON） | 对 fixture 与 1 个真实仓库模块建立索引；重复建立只重算变更文件；单文件索引 <2s | 6h |
 | T2-2 轻量关系 | 类内调用、已索引文件同名方法、Mapper 接口方法 ↔ XML id、简单注解/字段类型线索；无法确定时不连边并返回缺失说明 | 10 个 fixture 缺陷中至少 8 个能检索到关键关联片段（调用点、注解、XML、配置） | 4h |
-| T2-3 检索与打包 | BM25 + metadata 过滤 + 结构化扩展；`ContextPacker` 按 token 预算打包并输出引用坐标与截断信息；向量检索做成可选接口，先用 val 跑对照再决定是否实现/启用 | 检索结果带 `path:start-end`；预算超限有截断标记；val 上给出 BM25 对比记录 | 6h |
+| T2-3 检索与打包 | **已完成**：BM25 + metadata 过滤 + 结构化扩展；`ContextPacker` 按 token 预算打包并输出引用坐标与截断信息；向量检索做成可选接口，先用 val 跑对照再决定是否实现/启用。**决策结果**：val BM25 基线 Recall@3/5=1.0，按 ADR-006 当前阶段不实现/不启用 embedding（`DisabledVectorRetriever` 默认禁用，接口保留），对应任务/Issue #4 状态按已完成处理 | 检索结果带 `path:start-end`；预算超限有截断标记；val 上给出 BM25 对比记录 | 6h |
 | T2-4 MCP 工具服务 | 5 个只读工具的实现、Pydantic 参数校验、路径 jail、超时、响应上限、审计日志；官方 MCP SDK server；独立 MCP client 集成测试；`ToolGateway` 进程内后端 | 5 个工具可被 MCP client 调用；路径穿越（`..`、符号链接、绝对路径）、超时、超大响应测试全部拦截；Reviewer 不直接接触文件系统 | 6h |
 
 **Gate G2**：
